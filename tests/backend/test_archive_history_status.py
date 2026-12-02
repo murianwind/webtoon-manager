@@ -113,3 +113,13 @@ for r in legacy["archive_history"]: r.pop("status"); r.pop("error_msg")
 repository.restore_all(legacy)
 assert rows() and all(r["status"] == "success" and r["error_msg"] == "" for r in rows()), rows()[:2]
 print("7) 백업/복원 OK")
+
+# ── 8. 백업 형식 버전: status/error_msg가 들어간 백업은 구버전 프로그램이 복원하지 못하게 버전을 올린다(구버전이 두 칸을 무시하면 실패 줄이 성공 줄로 복원된다) ──
+assert repository.BACKUP_FORMAT_VERSION >= 3 and repository.export_all()["_meta"]["format_version"] >= 3, repository.BACKUP_FORMAT_VERSION
+old_backup = repository.export_all(); old_backup["_meta"]["format_version"] = 2                       # 이 칸이 생기기 전 버전(2)의 백업은 그대로 복원된다(모두 성공)
+for r in old_backup["archive_history"]: r.pop("status"); r.pop("error_msg")
+repository.restore_all(old_backup); assert rows() and all(r["status"] == "success" for r in rows())
+try:
+    repository.restore_all({**repository.export_all(), "_meta": {"format_version": repository.BACKUP_FORMAT_VERSION + 1}}); raise AssertionError("더 새로운 버전은 거부")
+except ValueError: pass
+print("8) 백업 형식 버전 OK")
