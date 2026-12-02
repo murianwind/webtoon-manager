@@ -9,7 +9,8 @@ from app.db import read_lock, write_transaction
 
 # 백업 파일 형식 버전. 새 버전의 백업은 구버전 프로그램이 복원하지 못하게 막고(데이터가 조용히 잘못 들어가는 것보다 낫다),
 # 버전이 없는(예전) 백업은 1로 보고 그대로 복원한다.
-BACKUP_FORMAT_VERSION = 2
+# 3: 아카이빙 이력에 status/error_msg가 생겼다 — 구버전이 이 백업을 복원하면 두 칸을 무시해서 실패한 이동 기록이 성공 기록으로 들어가므로 구버전이 거부하게 올렸다(2 이하 백업은 기본값 성공으로 복원).
+BACKUP_FORMAT_VERSION = 3
 
 
 # 백업에 넣지 않는 설정은 세 종류다. 복원할 때의 취급이 서로 다르다.
@@ -93,7 +94,7 @@ _ARCHIVE_TARGET_COLUMNS = (
 )
 
 
-_ARCHIVE_HISTORY_COLUMNS = ("id", "title_id", "title_name", "file_name", "archived_at", "trigger_type")
+_ARCHIVE_HISTORY_COLUMNS = ("id", "title_id", "title_name", "file_name", "archived_at", "trigger_type", "status", "error_msg")
 
 
 _ARCHIVE_PENDING_FINISH_COLUMNS = ("title_id", "marked_at")

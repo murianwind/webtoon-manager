@@ -837,6 +837,8 @@ select {
   border-top: 1px solid var(--border);
   border-radius: 0 0 6px 6px;
 }
+/* 아카이빙 이력의 실패 줄 — 사유 전문(원격/원본 바이트 수 등)을 줄 아래에 바로 보여 준다 */
+.archive-history-error { color: var(--danger); font-size: 0.85em; padding: 2px 10px 8px; overflow-wrap: anywhere; }
 .job-history-entry.expanded .job-log {
   display: block;
 }

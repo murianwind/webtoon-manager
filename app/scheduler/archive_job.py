@@ -10,6 +10,7 @@ import aiohttp
 from app import archiver, discord_notify, download_roots, job_status, rclone_updater, repository, retention, viewer_scan, webtoon_server_client
 from app.archiver import cancel
 from app.archiver.failure_reason import summarize as summarize_failure
+from app.archiver.params import NON_FILE_FAILURE_NAMES
 from app.archiver.title_archive import ReadNumbersProvider
 from app.config import get_settings
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
@@ -34,6 +35,7 @@ def _build_read_numbers_provider(
     return provider
 
 
+_MAX_PRECHECK_LINES = 10  # 로그에 사유까지 풀어서 적는 작품/폴더 단위 실패 수(나머지는 개수만)
 _MAX_LOOKUP_LINES = 30  # 실행 이력에 작품별로 풀어서 남기는 조회 수(나머지는 개수만)
 
 
@@ -74,6 +76,20 @@ async def read_numbers_provider_for(settings, source: str = "아카이빙"):
             _record_read_lookups(source, lookups)
 
 
+def log_failure_summary(failures: list, job_name: str = "archive") -> None:
+    """실행이 끝날 때 이동 실패가 있었으면 그 작업의 로그 끝에 한 줄로 알린다(정기/수동 아카이빙, 폴더 일괄 이동 공통) — 실패 줄은 로그에서 빨갛게 보이고, 사유 전문은 아카이빙 이력(실패)에 있다."""
+    precheck_failures = [f for f in failures if f[1] in NON_FILE_FAILURE_NAMES]
+    move_failures = len(failures) - len(precheck_failures)
+    if move_failures:
+        job_status.log_line(job_name, f"이동 실패 {move_failures}건 — 위 로그의 \"이동 실패\" 줄과 이력 탭의 아카이빙 이력(실패)에서 확인하세요")
+    if precheck_failures:  # 파일이 아니라 작품/폴더 단위라 이력 줄이 없다 — 사유를 여기에 직접 적는다
+        job_status.log_line(job_name, f"확인 실패 {len(precheck_failures)}건 — 해당 작품/폴더는 옮기지 않았고 다음 실행에서 다시 확인합니다")
+        for title_name, _file, reason in precheck_failures[:_MAX_PRECHECK_LINES]:
+            job_status.log_line(job_name, f"  · {title_name}: {reason}")
+        if len(precheck_failures) > _MAX_PRECHECK_LINES:
+            job_status.log_line(job_name, f"  · 외 {len(precheck_failures) - _MAX_PRECHECK_LINES}건")
+
+
 def _cleanup_old_archive_history() -> None:
     """설정된 보관 기간(일)보다 오래된 아카이빙 이력을 정리한다(실제로 옮겨진 파일은 그대로 유지됨). 설정 안 했으면 아무것도 안 함."""
     retention.cleanup_history("archive", "archive_history_retention_days", repository.delete_archive_history_older_than, "아카이빙 이력")
@@ -83,7 +99,7 @@ _MAX_CONFLICT_LINES = 5  # 알림에 풀어서 보여 주는 충돌 수(나머�
 _MAX_REASON_LINES = 5  # 알림에 보여 주는 실패 사유 가짓수(나머지는 한 줄로)
 _MAX_EXAMPLES_PER_REASON = 3  # 사유마다 보여 주는 예(제목: 파일) 수
 _MAX_MESSAGE_LENGTH = 1900  # 디스코드 글자 제한(2000자) 안에 들어오게 하는 한도
-_LOG_POINTER = "🔎 자세한 오류는 앱의 아카이빙 로그(수동 실행 화면 · 설정의 실행 이력)에서 확인하세요."
+_LOG_POINTER = "🔎 자세한 오류는 앱의 이력 탭(아카이빙 이력의 실패 줄 · 실행 이력)에서 확인하세요."
 
 
 def build_archive_issue_message(conflicts: list[tuple[str, str, str]], failures: list[tuple[str, str, str]]) -> str:
@@ -163,11 +179,12 @@ async def run_archive_job() -> None:
             viewer_scan.note_library_changed(moved + pending_moved, source="정기 아카이빙")  # 파일을 옮겼으면 뷰어 서버가 다시 훑게 한다(연동이 켜져 있을 때만)
             _cleanup_old_archive_history()
 
+            log_failure_summary(failures)
             if conflicts or failures:
                 async with aiohttp.ClientSession() as session:
                     await _notify_archive_issues(session, conflicts, failures)
 
-            job_status.finish("archive", success=True)
+            job_status.finish("archive", success=not failures)  # 파일 이동 실패가 하나라도 있으면 실패로 남긴다 — 이름 충돌만 있었던 실행은 문제가 아니다
         except Exception as e:
             log.error("아카이빙 잡 중 예외: %s", e)
             job_status.log_line("archive", f"오류: {e}")

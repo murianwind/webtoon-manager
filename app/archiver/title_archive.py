@@ -8,6 +8,7 @@ from typing import Callable
 
 from app import kakao_cover, rclone_client, repository
 from app.archiver import cancel
+from app.archiver.history_record import record_failed_move
 from app import kakao_records
 
 from app.archiver.folder_archive import (
@@ -17,7 +18,7 @@ from app.archiver.naming import (
     _list_episode_files_sorted,
     render_archive_filename,
 )
-from app.archiver.params import ProgressReport, TitleArchiveJob, TitleDestination
+from app.archiver.params import READ_LOOKUP_FAILED_FILE, ProgressReport, TitleArchiveJob, TitleDestination
 from app.archiver.read_filter import filter_read_files
 from app.archiver.settings import (
     _get_effective_filename_template,
@@ -153,6 +154,7 @@ def _move_title_files(files: list, dest: TitleDestination, report: ProgressRepor
             log.error("아카이빙 이동 실패 (%s): %s", src, e)
             report.progress(f"[{dest.title_name}] 이동 실패: {src.name} — {e}")
             report.failure(dest.title_name, src.name, str(e))
+            record_failed_move(dest.title_id, dest.title_name, src.name, dest.trigger_type, e)
     return moved
 
 
@@ -231,7 +233,7 @@ def _lookup_read_numbers(provider: ReadNumbersProvider | None, source, report: P
     read_numbers = provider(source.title, source.kakao)
     if read_numbers is None:
         report.progress(f"[{source.title}] 뷰어의 읽음 상태를 확인하지 못해 이번에는 옮기지 않습니다")
-        report.failure(source.title, "(읽음 상태 확인 실패)", "뷰어의 읽음 상태를 확인하지 못해 옮기지 않았습니다(다음 실행에서 다시 확인합니다)")
+        report.failure(source.title, READ_LOOKUP_FAILED_FILE, "뷰어의 읽음 상태를 확인하지 못해 옮기지 않았습니다(다음 실행에서 다시 확인합니다)")
         return True, None
     return False, read_numbers
 
@@ -279,7 +281,7 @@ def run_periodic_archive(
 def manual_archive_now(
     archive_root: str, download_root: str, title_ids: list[str], rclone_config_path: str = "",
     progress_callback=None, full_move: bool = False, kakao_download_root: str | None = None,
-    read_numbers_provider: ReadNumbersProvider | None = None,
+    read_numbers_provider: ReadNumbersProvider | None = None, failure_log: list | None = None,
 ) -> int:
     """수동 실행 — 기본은 지정된 것과 동일 규칙(마지막 파일 보존, 뷰어가 설정돼 있으면 읽은 회차만 — read_numbers_provider, 읽음 상태를 알 수 없는 작품은 옮기지 않음).
     완결 처리(full_move)와 폴더 대상은 읽음 상태를 보지 않는다.
@@ -288,7 +290,7 @@ def manual_archive_now(
     웹툰을 그때그때 수동으로 완전히 정리하고 싶을 때 쓰는 용도라, 연재 중인 웹툰에도
     (사용자 책임 하에) 쓸 수 있게 굳이 is_finished 여부를 확인하지 않는다 — 대신 화면
     쪽에서 체크박스 + 재확인으로 실수를 막는다. title_ids에는 웹툰 title_id와
-    폴더 대상의 합성 id(folder_로 시작)가 섞여서 올 수 있다."""
+    폴더 대상의 합성 id(folder_로 시작)가 섞여서 올 수 있다. failure_log(선택)에는 이동 실패가 (작품, 파일, 사유)로 쌓여, 호출부가 실행 결과를 정한다."""
     policy = get_conflict_policy()
     trigger_type = "manual_finish" if full_move else "manual"
     total = 0
@@ -304,6 +306,8 @@ def manual_archive_now(
                 target, policy, rclone_config_path, archive_root, keep_last=not full_move,
                 progress_callback=progress_callback, failure_log=folder_failures,
             )
+            if failure_log is not None:
+                failure_log.extend(folder_failures)
             if full_move:
                 _delete_target_after_full_move(title_id, target.display_name or title_id, not folder_failures, ProgressReport(progress_callback))
             continue
@@ -315,6 +319,8 @@ def manual_archive_now(
         report = ProgressReport(progress_callback, None, own_failures)
         skip, read_numbers = _lookup_read_numbers(None if full_move else read_numbers_provider, source, report)
         if skip:
+            if failure_log is not None:
+                failure_log.extend(own_failures)
             continue
         total += _archive_title(
             TitleArchiveJob(
@@ -324,6 +330,8 @@ def manual_archive_now(
             ),
             report,
         )
+        if failure_log is not None:
+            failure_log.extend(own_failures)
         if full_move:
             title_dir = _title_folder(root, source.title, source.kakao)
             _cleanup_empty_dirs(title_dir)

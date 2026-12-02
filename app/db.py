@@ -130,7 +130,9 @@ CREATE TABLE IF NOT EXISTS archive_history (
     title_name TEXT NOT NULL,
     file_name TEXT NOT NULL,
     archived_at TEXT NOT NULL,
-    trigger_type TEXT NOT NULL
+    trigger_type TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'success',   -- success | failed (이동을 시도한 회차는 성공이든 실패든 한 줄)
+    error_msg TEXT NOT NULL DEFAULT ''        -- 실패일 때 오류 전문
 );
 CREATE INDEX IF NOT EXISTS idx_archive_history_archived_at ON archive_history(archived_at DESC);
 
@@ -216,6 +218,8 @@ _MIGRATIONS = [
     ("episode_history", "platform", "ALTER TABLE episode_history ADD COLUMN platform TEXT NOT NULL DEFAULT 'naver'"),
     ("archive_targets", "display_name", "ALTER TABLE archive_targets ADD COLUMN display_name TEXT NOT NULL DEFAULT ''"),
     ("archive_targets", "filename_template_preset_id", "ALTER TABLE archive_targets ADD COLUMN filename_template_preset_id INTEGER"),
+    ("archive_history", "status", "ALTER TABLE archive_history ADD COLUMN status TEXT NOT NULL DEFAULT 'success'"),
+    ("archive_history", "error_msg", "ALTER TABLE archive_history ADD COLUMN error_msg TEXT NOT NULL DEFAULT ''"),
 ]
 
 
