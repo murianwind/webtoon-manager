@@ -686,8 +686,7 @@ async function refreshManualStatus() {
   const st = statuses.manual;
   if (!st) return;
   const badge = document.getElementById("manual-status-badge");
-  badge.textContent = st.status;
-  badge.className = `badge job-${st.status}`;
+  applyJobBadge(badge, st.status);
   renderJobLog("manual", st.log);
   if (st.status !== "running") {
     stopManualPolling();

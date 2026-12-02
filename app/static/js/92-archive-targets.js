@@ -423,8 +423,7 @@ async function refreshArchiveJobStatus() {
   const s = statuses.archive;
   if (!s) return;
   const archiveBadge = document.getElementById("archive-status-badge");
-  archiveBadge.textContent = s.status;
-  archiveBadge.className = s.status === "idle" ? "badge" : `badge job-${s.status}`;
+  applyJobBadge(archiveBadge, s.status);
   renderJobLog("archive", s.log || []);
   document.getElementById("btn-run-archive-now").disabled = s.status === "running";
   updateArchiveCancelButton(s.status === "running");
@@ -468,7 +467,7 @@ async function resumeArchiveJobStatusIfRunning() {
   const s = statuses.archive;
   if (!s) return;
   if (s.status === "running") {
-    document.getElementById("archive-status-badge").textContent = s.status;
+    applyJobBadge(document.getElementById("archive-status-badge"), s.status);
     renderJobLog("archive", s.log || []);
     document.getElementById("btn-run-archive-now").disabled = true;
     updateArchiveCancelButton(true);
@@ -476,9 +475,7 @@ async function resumeArchiveJobStatusIfRunning() {
     archiveRunFullMove = null; // 이 화면이 시작한 실행이 아니라서 종류를 모른다 — 끝나면 목록만 갱신
     startArchiveJobPolling();
   } else {
-    const badge = document.getElementById("archive-status-badge");
-    badge.textContent = s.status;
-    badge.className = s.status === "idle" ? "badge" : `badge job-${s.status}`;
+    applyJobBadge(document.getElementById("archive-status-badge"), s.status);
     renderJobLog("archive", s.log || []);
     document.getElementById("btn-run-archive-now").disabled = false;
   }
@@ -508,8 +505,7 @@ async function resumeBulkMoveStatusIfRunning() {
     if (!s) return;
     if (s.status === "running") {
       // 마침 실행 중이면 그 진행 상황을 이어서 보여준다.
-      document.getElementById("bulk-move-status-badge").textContent = s.status;
-      document.getElementById("bulk-move-status-badge").className = `badge job-${s.status}`;
+      applyJobBadge(document.getElementById("bulk-move-status-badge"), s.status);
       renderJobLog("bulk_move", s.log || []);
       document.getElementById("btn-run-bulk-move").disabled = true;
       startBulkMoveJobPolling();
@@ -517,8 +513,7 @@ async function resumeBulkMoveStatusIfRunning() {
       // 실행 중이 아니면(완료/오류/유휴) 이전 실행 로그는 다시 보여주지 않고
       // 빈 상태로 둔다 — 브라우저/탭을 닫았다 열면 초기화되어야 한다는 요청 반영.
       // 실제 이동 이력 자체는 "이력" 탭의 아카이빙 이력에 그대로 남아있다.
-      document.getElementById("bulk-move-status-badge").textContent = "idle";
-      document.getElementById("bulk-move-status-badge").className = "badge";
+      applyJobBadge(document.getElementById("bulk-move-status-badge"), "idle");
       renderJobLog("bulk_move", []);
       document.getElementById("btn-run-bulk-move").disabled = false;
     }
@@ -623,15 +618,12 @@ async function refreshBulkMoveJobStatus() {
   }
   const s = statuses.bulk_move;
   if (!s) return;
-  const badge = document.getElementById("bulk-move-status-badge");
-  badge.textContent = s.status;
-  badge.className = `badge job-${s.status}`;
+  applyJobBadge(document.getElementById("bulk-move-status-badge"), s.status);
   renderJobLog("bulk_move", s.log || []);
   if (s.status !== "running") {
     stopBulkMoveJobPolling();
     document.getElementById("btn-run-bulk-move").disabled = false;
     const resultEl = document.getElementById("bulk-move-result");
-    resultEl.style.color = s.status === "error" ? "" : "";
     resultEl.textContent = s.status === "success" ? "이동 완료했습니다." : "이동 중 오류가 발생했습니다 (아래 로그 확인).";
     loadArchiveHistory(1);
   }

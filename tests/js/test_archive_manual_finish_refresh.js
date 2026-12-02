@@ -36,7 +36,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   ok(JSON.stringify(listIds()) === JSON.stringify(["B", "C"]), "끝난 뒤 이동을 마친 웹툰은 사라짐: " + listIds());
   ok(JSON.stringify(checkedIds()) === JSON.stringify(["B"]), "남은 항목의 선택은 유지: " + checkedIds());
   ok($("archive-manual-full-move-toggle").checked === false && $("archive-manual-full-move-warning").classList.contains("hidden"), "성공하면 완결 처리로 이동 체크와 경고가 풀린다");
-  ok(/완결 처리 완료/.test($("archive-log").textContent) && $("archive-status-badge").textContent === "success", "진행 로그와 상태는 그대로 남는다: " + $("archive-log").textContent);
+  ok(/완결 처리 완료/.test($("archive-log").textContent) && $("archive-status-badge").textContent === "성공", "진행 로그와 상태는 그대로 남는다: " + $("archive-log").textContent);
   // 아카이빙 대상 목록(위 카드)도 같이 다시 그려진다 — 서버 목록을 다시 읽었다
   const getsBefore = targetGets; await poll(); ok(targetGets === getsBefore, "끝난 뒤 계속 폴링해도 다시 읽지 않는다(한 번만 갱신)");
 

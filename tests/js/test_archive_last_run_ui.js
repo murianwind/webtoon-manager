@@ -13,18 +13,18 @@ const { makeApp, idle, ok, done } = require("./harness");
   const lines = () => [...$("archive-log").querySelectorAll(".log-line")].map((e) => e.textContent);
 
   // Scenario 1: 한 번도 실행하지 않았으면(이력 없음) 비어 있다
-  await reopen(); ok(lines().length === 0 && $("archive-status-badge").textContent === "idle", "처음에는 빈 상태: " + $("archive-status-badge").textContent);
+  await reopen(); ok(lines().length === 0 && $("archive-status-badge").textContent === "대기", "처음에는 빈 상태: " + $("archive-status-badge").textContent);
 
   // Scenario 2: 마지막 실행이 실패로 끝났으면 그 결과와 로그가 그대로 보인다(실패 줄은 빨간색)
   server.status = "error"; server.log = ["2026-12-02T01:00:00+00:00 — [작품] 이동 실패: 0002.zip — 크기 불일치", "2026-12-02T01:00:05+00:00 — 지정 웹툰 3개 파일 이동 완료"];
   await reopen();
-  ok($("archive-status-badge").textContent === "error" && $("archive-status-badge").className.includes("job-error"), "결과 배지: " + $("archive-status-badge").textContent);
+  ok($("archive-status-badge").textContent === "실패" && $("archive-status-badge").className.includes("job-error"), "결과 배지: " + $("archive-status-badge").textContent);
   ok(lines().length === 2 && lines()[0].includes("[작품] 이동 실패: 0002.zip") && $("archive-log").querySelector(".log-error"), "마지막 실행 로그가 보인다: " + lines());
   ok(!$("btn-run-archive-now").disabled && $("btn-cancel-archive").classList.contains("hidden"), "지난 실행이 있어도 지금 이동은 누를 수 있고 중단은 숨는다");
   calls.length = 0; await idle(); ok(calls.filter((c) => c.url === "/api/jobs/status").length === 0, "진행 확인(폴링)은 시작하지 않는다");
 
   // Scenario 3: 성공으로 끝난 마지막 실행도 같다
   server.status = "success"; server.log = ["2026-12-02T01:00:00+00:00 — 지정 웹툰 3개 파일 이동 완료"];
-  await reopen(); ok($("archive-status-badge").textContent === "success" && $("archive-status-badge").className.includes("job-success") && lines().length === 1, "성공 배지와 로그");
+  await reopen(); ok($("archive-status-badge").textContent === "성공" && $("archive-status-badge").className.includes("job-success") && lines().length === 1, "성공 배지와 로그");
   done();
 })();

@@ -6,6 +6,19 @@ const STATUS_LABEL = {
   excluded: "목록제외",
 };
 
+// 작업 상태(서버 값 idle/running/success/error)를 화면에 보일 한글로 — 이력 화면의 성공/실패와 같은 말을 쓴다. 모르는 값은 그대로 보여 글자가 사라지지 않게 한다.
+const JOB_STATUS_LABEL = { idle: "대기", running: "실행 중", success: "성공", error: "실패", failed: "실패" };
+
+function jobStatusLabel(status) {
+  return JOB_STATUS_LABEL[status] || status;
+}
+
+// 상태 배지 하나를 상태에 맞게 — 글자는 한글, 색은 서버 상태값(job-<상태>) 그대로
+function applyJobBadge(badgeEl, status) {
+  badgeEl.textContent = jobStatusLabel(status);
+  badgeEl.className = `badge job-${status}`;
+}
+
 const DAY_LABEL = { mon: "월", tue: "화", wed: "수", thu: "목", fri: "금", sat: "토", sun: "일" };
 const SCHEDULE_JOB_IDS = ["discovery_job", "download_job", "archive_job"];
 
