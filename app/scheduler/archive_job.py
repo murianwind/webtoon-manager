@@ -74,10 +74,10 @@ async def read_numbers_provider_for(settings, source: str = "아카이빙"):
             _record_read_lookups(source, lookups)
 
 
-def log_failure_summary(failures: list) -> None:
-    """실행이 끝날 때 이동 실패가 있었으면 아카이빙 로그 끝에 한 줄로 알린다(정기/수동 공통) — 실패 줄은 로그에서 빨갛게 보이고, 사유 전문은 아카이빙 이력(실패)에 있다."""
+def log_failure_summary(failures: list, job_name: str = "archive") -> None:
+    """실행이 끝날 때 이동 실패가 있었으면 그 작업의 로그 끝에 한 줄로 알린다(정기/수동 아카이빙, 폴더 일괄 이동 공통) — 실패 줄은 로그에서 빨갛게 보이고, 사유 전문은 아카이빙 이력(실패)에 있다."""
     if failures:
-        job_status.log_line("archive", f"이동 실패 {len(failures)}건 — 위 로그의 \"이동 실패\" 줄과 이력 탭의 아카이빙 이력(실패)에서 확인하세요")
+        job_status.log_line(job_name, f"이동 실패 {len(failures)}건 — 위 로그의 \"이동 실패\" 줄과 이력 탭의 아카이빙 이력(실패)에서 확인하세요")
 
 
 def _cleanup_old_archive_history() -> None:

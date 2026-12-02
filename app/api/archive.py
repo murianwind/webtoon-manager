@@ -762,20 +762,22 @@ async def bulk_move(payload: BulkMoveIn):
 
     async def _run():
         try:
+            failures: list[tuple[str, str, str]] = []  # 이동 실패 (작업, 파일, 사유) — 하나라도 있으면 실행 결과를 실패로 남긴다
             moved = await asyncio.to_thread(
                 archiver.bulk_move_folder,
                 source_local_root, dest_local_root, settings.rclone_config_path,
                 payload.source_type, payload.source_path,
                 payload.dest_type, payload.dest_path,
                 lambda msg: job_status.log_line("bulk_move", msg), filename_template,
-                payload.regenerate_kakao_cover,
+                payload.regenerate_kakao_cover, failure_log=failures,
             )
             # 이력은 이제 bulk_move_folder 안에서 파일마다 한 줄씩 직접 남긴다
             # (주기/수동/완결 이동과 동일한 단위) — 여기서 요약 한 줄을 따로 더
             # 남기면 파일 단위 기록과 중복/불일치하므로 더 이상 남기지 않는다.
             job_status.log_line("bulk_move", f"완료 — {moved}개 파일 이동")
             viewer_scan.note_library_changed(moved, source="폴더 일괄 이동")  # 폴더 일괄 이동도 보관 폴더에 파일을 만들므로 뷰어 서버가 다시 훑게 한다
-            job_status.finish("bulk_move", success=True)
+            log_failure_summary(failures, "bulk_move")
+            job_status.finish("bulk_move", success=not failures)
         except ValueError as e:
             job_status.log_line("bulk_move", f"오류: {e}")
             job_status.finish("bulk_move", success=False)

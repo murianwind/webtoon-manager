@@ -73,3 +73,29 @@ print("6) 수동 실행 이동 실패 → 실패 + 이력 OK")
 make([11, 12, 13]); asyncio.run(run_manual(title_ids=["911"]))
 assert snap()["status"] == "success" and last_history()["status"] == "success"
 print("7) 수동 실행 정상 → 성공 OK")
+
+# ── 폴더 일괄 이동(POST /api/archive/bulk-move)도 같다: 파일 이동 실패가 하나라도 있으면 "bulk_move" 실행 결과가 실패, 없으면 성공 (Codex 리뷰 반영) ──
+def bulk_history(): return [e for e in repository.list_job_history(50) if e["job_name"] == "bulk_move"][0]
+async def run_bulk(source, dest):
+    body = {"source_type": "local", "source_path": source, "source_local_root": "archive", "dest_type": "local", "dest_path": dest, "dest_local_root": "archive"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:
+        assert (await c.post("/api/archive/bulk-move", json=body)).status_code == 200
+        for _ in range(400):
+            await asyncio.sleep(0.05)
+            if job_status.snapshot()["bulk_move"]["status"] != "running": return job_status.snapshot()["bulk_move"]
+    raise AssertionError("20초 안에 끝나지 않았다")
+def mkfolder(rel, files):
+    d = A / rel; d.mkdir(parents=True, exist_ok=True)
+    for name in files: (d / name).write_bytes(b"x")
+orig_single = archiver.folder_archive._bulk_move_single_file
+def flaky_single(**kw):
+    if kw["rel_path"].startswith("0002"): raise OSError("디스크 오류")
+    return orig_single(**kw)
+mkfolder("일괄원본1", ["0001_1화.zip", "0002_2화.zip"]); archiver.folder_archive._bulk_move_single_file = flaky_single
+status = asyncio.run(run_bulk("일괄원본1", "일괄대상1")); archiver.folder_archive._bulk_move_single_file = orig_single
+assert status["status"] == "error" and bulk_history()["status"] == "error" and any("실패" in line for line in bulk_history()["log"]), status
+assert any("이동 실패 1건" in line for line in status["log"]), status["log"]
+print("8) 일괄 이동 실패 → 실패 OK")
+mkfolder("일괄원본2", ["0001_1화.zip", "0002_2화.zip"])
+status = asyncio.run(run_bulk("일괄원본2", "일괄대상2")); assert status["status"] == "success" and bulk_history()["status"] == "success", status
+print("9) 일괄 이동 정상 → 성공 OK")

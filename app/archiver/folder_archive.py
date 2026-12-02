@@ -488,7 +488,7 @@ def bulk_move_folder(
     source_type: str, source_path: str,
     dest_type: str, dest_path: str,
     progress_callback=None, filename_template: str = "",
-    regenerate_kakao_cover: bool = False,
+    regenerate_kakao_cover: bool = False, failure_log: list | None = None,
 ) -> int:
     """1회성 폴더→폴더 전체 이동 (아카이빙 대상 지정 규칙과 무관, 백업 정리용).
     로컬-로컬/로컬-원격/원격-로컬/원격-원격 네 조합을 전부 지원한다.
@@ -512,6 +512,8 @@ def bulk_move_folder(
     (info.xml의 <Web> 태그로 판단) 표지를 카카오페이지 공식 표지로 새로 받아서 옮긴다
     — 아카이빙 대상(완결 처리)과 같은 로직이지만, 일괄 이동은 "완결/주기" 구분이
     없는 1회성 이동이라 매번 강제로 하지 않고 옵션으로만 켤 수 있게 했다.
+
+    failure_log(선택): 파일 하나가 실패하면 (작업 이름, 파일, 사유)를 쌓는다 — 호출부가 실행 결과(성공/실패)를 정하는 데 쓴다.
 
     progress_callback(선택): 파일 하나 처리할 때마다 사람이 읽을 진행 메시지
     문자열 하나를 넘겨서 호출한다. archiver.py는 이 메시지를 어디에 기록할지
@@ -565,6 +567,8 @@ def bulk_move_folder(
             log.error("일괄 이동 중 개별 파일 실패, 건너뜀 (%s): %s", rel_path, e)
             if progress_callback:
                 progress_callback(f"[{index}/{total}] 실패(건너뜀): {rel_path} — {e}")
+            if failure_log is not None:
+                failure_log.append((batch_label, rel_path, str(e)))
             record_failed_move("-", batch_label, rel_path, "bulk_move", e)
 
     if kakao_cover_temp_path:  # 원본에 cover 파일이 없어 쓰이지 않은 임시 표지
