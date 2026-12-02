@@ -18,7 +18,7 @@ from app.archiver.naming import (
     _list_episode_files_sorted,
     render_archive_filename,
 )
-from app.archiver.params import ProgressReport, TitleArchiveJob, TitleDestination
+from app.archiver.params import READ_LOOKUP_FAILED_FILE, ProgressReport, TitleArchiveJob, TitleDestination
 from app.archiver.read_filter import filter_read_files
 from app.archiver.settings import (
     _get_effective_filename_template,
@@ -233,7 +233,7 @@ def _lookup_read_numbers(provider: ReadNumbersProvider | None, source, report: P
     read_numbers = provider(source.title, source.kakao)
     if read_numbers is None:
         report.progress(f"[{source.title}] 뷰어의 읽음 상태를 확인하지 못해 이번에는 옮기지 않습니다")
-        report.failure(source.title, "(읽음 상태 확인 실패)", "뷰어의 읽음 상태를 확인하지 못해 옮기지 않았습니다(다음 실행에서 다시 확인합니다)")
+        report.failure(source.title, READ_LOOKUP_FAILED_FILE, "뷰어의 읽음 상태를 확인하지 못해 옮기지 않았습니다(다음 실행에서 다시 확인합니다)")
         return True, None
     return False, read_numbers
 

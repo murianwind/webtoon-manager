@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 
+READ_LOOKUP_FAILED_FILE = "(읽음 상태 확인 실패)"  # 뷰어에서 읽음 상태를 알 수 없어 작품을 옮기지 않았다는 failure_log 항목의 "파일 이름" — 실제 파일이 아니라 아카이빙 이력 줄은 없다
+
+
 @dataclass
 class ProgressReport:
     progress_callback: Callable[[str], None] | None = None

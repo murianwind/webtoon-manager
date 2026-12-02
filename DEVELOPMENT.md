@@ -464,7 +464,7 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 ## 아카이빙 이력의 성공/실패, 마지막 실행 복원
 
 - `archive_history`에 `status`(success|failed, 기본 success)와 `error_msg`가 있다(`db._MIGRATIONS`로 예전 DB에 추가, 백업 `_ARCHIVE_HISTORY_COLUMNS`에도 포함 — 칸이 없는 예전 백업은 기본값으로 복원). 백업 형식 버전을 3으로 올렸다 — 구버전이 이 백업을 복원하면 두 칸을 무시해 실패 줄이 성공 줄이 되기 때문에 거부시킨다. `repository.add_archive_history(..., status=, error_msg=)`, `list_archive_history(page, page_size, status=None)`, API `GET /api/archive/history?status=success|failed`.
-- **성공 줄은 파일을 옮긴 직후 각 이동 코드가, 실패 줄은 `archiver/history_record.record_failed_move` 한 곳이** 남긴다(웹툰 대상 `title_archive._move_title_files`, 폴더 대상 `folder_archive._move_folder_files`, 폴더 일괄 이동 `bulk_move_folder`). 기록 자체가 실패해도 이동 루프는 계속한다. 파일 이름이 없는 실패(읽음 상태 확인 실패 등 `failure_log` 전용)는 이력 줄을 만들지 않는다.
+- **성공 줄은 파일을 옮긴 직후 각 이동 코드가, 실패 줄은 `archiver/history_record.record_failed_move` 한 곳이** 남긴다(웹툰 대상 `title_archive._move_title_files`, 폴더 대상 `folder_archive._move_folder_files`, 폴더 일괄 이동 `bulk_move_folder`). 기록 자체가 실패해도 이동 루프는 계속한다. 파일 이름이 없는 실패(읽음 상태 확인 실패 = `params.READ_LOOKUP_FAILED_FILE`, `failure_log` 전용)는 이력 줄을 만들지 않는다 — 실행 결과는 실패로 남기되 `log_failure_summary`가 "이동 실패 N건"(이력에서 확인)과 "읽음 상태 확인 실패 N건"(뷰어 연결 확인)을 따로 안내한다.
 - **"이미 옮긴 파일" 판단은 성공 줄만 본다**(`list_archive_file_names`, 카카오 받은 회차 기록 만들기가 쓴다). 새로 `archive_history`를 읽는 코드는 status를 반드시 고려해야 한다.
 - 실행 결과: `archive_job.run_archive_job`과 `POST /api/archive/run`(`manual_archive_now(..., failure_log)`)은 이동 실패 목록이 비어 있지 않으면 `job_status.finish("archive", success=False)`로 끝내고 `log_failure_summary`로 로그 끝에 한 줄 남긴다(이름 충돌만 있었으면 성공).
 - `job_status.restore_last_runs()`(앱 시작 `lifespan`에서 한 번): idle인 작업만 실행 이력의 가장 최근 줄(결과, 시각, 로그)로 채운다. 종료 리스너는 부르지 않는다. 화면의 `resumeArchiveJobStatusIfRunning`은 실행 중이 아니어도 마지막 로그를 보여 준다(예전에는 비웠다).

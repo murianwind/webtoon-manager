@@ -39,6 +39,16 @@ assert snap()["status"] == "error" and last_history()["status"] == "error" and a
 print("3) 정기 실행 이동 실패 → 실패 OK")
 scheduled(pending_failures=[("완결작", "009.zip", "권한 없음")]); assert snap()["status"] == "error" and last_history()["status"] == "error"
 print("4) 완결 대기열 이동 실패 → 실패 OK")
+# 읽음 상태 조회 실패(뷰어 문제로 옮기지 못함, 이력 줄 없음)는 파일 이동 실패와 따로 센다 — "이동 실패 N건 → 이력에서 확인"이라고 안내하면 이력에서 찾을 수 없다 (Codex 리뷰 반영)
+LOOKUP = ("읽음작", "(읽음 상태 확인 실패)", "뷰어의 읽음 상태를 확인하지 못해 옮기지 않았습니다(다음 실행에서 다시 확인합니다)")
+scheduled(failures=[LOOKUP])
+log = "\n".join(snap()["log"])
+assert snap()["status"] == "error" and "읽음 상태 확인 실패 1건" in log and "이동 실패 1건" not in log, log      # 옮기지 못했으니 결과는 실패, 안내는 사실대로
+print("4-1) 읽음 조회 실패만 → 실패 + 따로 안내 OK")
+scheduled(failures=[LOOKUP, ("작품", "002.zip", "크기 불일치")])
+log = "\n".join(snap()["log"])
+assert "읽음 상태 확인 실패 1건" in log and "이동 실패 1건" in log, log
+print("4-2) 둘 다 있으면 각각 안내 OK")
 archiver.run_periodic_archive = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("디스크 오류"))
 scheduled(); assert snap()["status"] == "error" and last_history()["status"] == "error", "예외로 끝나도 실패(예전과 같다)"
 print("5) 예외 → 실패 OK")

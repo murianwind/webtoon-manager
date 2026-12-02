@@ -10,6 +10,7 @@ import aiohttp
 from app import archiver, discord_notify, download_roots, job_status, rclone_updater, repository, retention, viewer_scan, webtoon_server_client
 from app.archiver import cancel
 from app.archiver.failure_reason import summarize as summarize_failure
+from app.archiver.params import READ_LOOKUP_FAILED_FILE
 from app.archiver.title_archive import ReadNumbersProvider
 from app.config import get_settings
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
@@ -76,8 +77,12 @@ async def read_numbers_provider_for(settings, source: str = "아카이빙"):
 
 def log_failure_summary(failures: list, job_name: str = "archive") -> None:
     """실행이 끝날 때 이동 실패가 있었으면 그 작업의 로그 끝에 한 줄로 알린다(정기/수동 아카이빙, 폴더 일괄 이동 공통) — 실패 줄은 로그에서 빨갛게 보이고, 사유 전문은 아카이빙 이력(실패)에 있다."""
-    if failures:
-        job_status.log_line(job_name, f"이동 실패 {len(failures)}건 — 위 로그의 \"이동 실패\" 줄과 이력 탭의 아카이빙 이력(실패)에서 확인하세요")
+    lookup_failures = [f for f in failures if f[1] == READ_LOOKUP_FAILED_FILE]
+    move_failures = len(failures) - len(lookup_failures)
+    if move_failures:
+        job_status.log_line(job_name, f"이동 실패 {move_failures}건 — 위 로그의 \"이동 실패\" 줄과 이력 탭의 아카이빙 이력(실패)에서 확인하세요")
+    if lookup_failures:  # 파일이 아니라 작품 단위로, 이력 줄 없이 로그에만 남는다
+        job_status.log_line(job_name, f"읽음 상태 확인 실패 {len(lookup_failures)}건 — 뷰어 서버 연결을 확인하세요(해당 작품은 옮기지 않았고 다음 실행에서 다시 확인합니다)")
 
 
 def _cleanup_old_archive_history() -> None:
