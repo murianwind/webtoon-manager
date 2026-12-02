@@ -11,6 +11,7 @@ Docker Desktop이 WinFsp 가상 드라이브를 못 읽는 문제 자체를 우�
 import json
 import logging
 import subprocess
+import time
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -21,10 +22,19 @@ _TIMEOUT_SECONDS = 30
 # 그 짧은 타임아웃 때문에 "실제로는 업로드+원본삭제까지 다 끝났는데 rclone이
 # 마지막 정리 단계에서 죽어서 실패로 잘못 기록되는" 문제가 실제로 있었다.
 _UPLOAD_TIMEOUT_SECONDS = 1800
+# 올라간 크기를 확인하는 조회는 작품 폴더의 파일 목록 전체를 읽는다 — 회차가 많은 작품(수백 개)을 느린 원격(원드라이브)에서 읽으면 30초를 넘겨서,
+# 파일은 올라갔는데도 "확인 못 함"으로 실패 처리된 일이 있었다. 이 확인만 길게 기다리고, 시간 초과일 때만 몇 번 더 확인한다.
+_VERIFY_TIMEOUT_SECONDS = 120
+_VERIFY_ATTEMPTS = 3
+_VERIFY_RETRY_WAIT_SECONDS = 5
 
 
 class RcloneError(Exception):
     pass
+
+
+class RcloneTimeoutError(RcloneError):
+    """rclone 응답이 시간 안에 오지 않았다 — 다른 오류(인증 등)와 달리 다시 해 볼 만하다."""
 
 
 def _run(config_path: str, args: list[str], timeout: int = _TIMEOUT_SECONDS) -> str:
@@ -36,7 +46,7 @@ def _run(config_path: str, args: list[str], timeout: int = _TIMEOUT_SECONDS) -> 
     except FileNotFoundError as e:
         raise RcloneError("rclone 프로그램을 찾을 수 없습니다 (이미지에 설치되어 있어야 합니다).") from e
     except subprocess.TimeoutExpired as e:
-        raise RcloneError(f"rclone 응답이 {timeout}초 내에 오지 않았습니다 (원격 저장소 연결 상태를 확인하세요).") from e
+        raise RcloneTimeoutError(f"rclone 응답이 {timeout}초 내에 오지 않았습니다 (원격 저장소 연결 상태를 확인하세요).") from e
     if result.returncode != 0:
         raise RcloneError(result.stderr.strip() or f"rclone 명령 실패 (종료코드 {result.returncode})")
     return result.stdout
@@ -107,7 +117,7 @@ def move_file_to_remote(config_path: str, local_file_path: str, remote: str, des
     except RcloneError as e:
         copy_error = e
     try:
-        actual = file_size(config_path, remote, dest_path, dest_file_name)
+        actual = _uploaded_size(config_path, remote, dest_path, dest_file_name)
     except RcloneError as check_error:
         raise RcloneError(str(copy_error) if copy_error else f"올라간 파일을 확인하지 못했습니다: {check_error} — 원본을 그대로 둡니다") from check_error
     if actual != expected:
@@ -119,10 +129,25 @@ def move_file_to_remote(config_path: str, local_file_path: str, remote: str, des
     local.unlink()  # 올라간 것이 확인된 뒤에만 원본을 지운다
 
 
-def file_size(config_path: str, remote: str, path: str, file_name: str) -> int | None:
+def _uploaded_size(config_path: str, remote: str, path: str, file_name: str) -> int | None:
+    """올라간 파일의 크기 확인 — 긴 대기(_VERIFY_TIMEOUT_SECONDS)로 읽고, 시간 초과일 때만 최대 _VERIFY_ATTEMPTS번까지 다시 확인한다.
+    다른 오류(인증 등)는 다시 해도 소용없으니 바로 올린다. 끝내 시간 초과면 RcloneTimeoutError(원본은 호출부가 그대로 둔다)."""
+    last_error: RcloneTimeoutError | None = None
+    for attempt in range(1, _VERIFY_ATTEMPTS + 1):
+        try:
+            return file_size(config_path, remote, path, file_name, timeout=_VERIFY_TIMEOUT_SECONDS)
+        except RcloneTimeoutError as e:
+            last_error = e
+            if attempt < _VERIFY_ATTEMPTS:
+                log.warning("올라간 파일 확인이 시간 초과입니다(%d/%d번째) — 잠시 뒤 다시 확인합니다: %s", attempt, _VERIFY_ATTEMPTS, e)
+                time.sleep(_VERIFY_RETRY_WAIT_SECONDS)
+    raise RcloneTimeoutError(f"확인 시간 초과 ({_VERIFY_TIMEOUT_SECONDS}초씩 {_VERIFY_ATTEMPTS}번 시도했지만 응답이 없었습니다. 파일은 올라갔을 수 있습니다)") from last_error
+
+
+def file_size(config_path: str, remote: str, path: str, file_name: str, timeout: int = _TIMEOUT_SECONDS) -> int | None:
     """원격 폴더 안의 파일 크기(바이트). 그 이름의 파일이 없거나 크기 정보가 없으면 None, 목록을 읽지 못하면 RcloneError — 호출부가 "알 수 없음"으로 다루고 지우기 같은 일은 하지 않는다."""
     target = f"{remote}:{path}" if path else f"{remote}:"
-    entries = json.loads(_run(config_path, ["lsjson", target]))
+    entries = json.loads(_run(config_path, ["lsjson", target], timeout=timeout))
     for entry in entries:
         if entry.get("Name") == file_name:
             size = entry.get("Size")
