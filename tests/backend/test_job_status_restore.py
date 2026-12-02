@@ -1,0 +1,53 @@
+"""재시작 뒤에도 수동 실행 화면에 "마지막 실행"의 결과와 로그가 남는다 — 메모리 상태가 비어 있을 때(앱 시작) 실행 이력의 가장 최근 줄로 채우고, 다음 실행을 시작하면 지운다.
+이미 실행 중이거나 이번 실행 기록이 있으면 건드리지 않는다. 불러오기만 할 뿐 작업 종료 알림(리포트 등)은 일으키지 않는다."""
+from app import db, job_status, repository
+db.get_connection()
+import app.main as m
+
+finished = []
+job_status.add_finish_listener(finished.append)
+snap = lambda name: job_status.snapshot()[name]
+
+repository.add_job_history("archive", "2026-12-01T01:00:00+00:00", "2026-12-01T01:05:00+00:00", "success", ["a — 예전 실행"])
+repository.add_job_history("archive", "2026-12-02T01:00:00+00:00", "2026-12-02T01:05:00+00:00", "error", ["b — [작품] 이동 실패: 0002.zip — 크기 불일치"])
+repository.add_job_history("download", "2026-12-02T02:00:00+00:00", "2026-12-02T02:03:00+00:00", "success", ["c — 다운로드 완료"])
+
+# 1. 비어 있는 상태(idle)에서 복원하면 작업마다 가장 최근 실행이 보인다
+job_status.restore_last_runs()
+a = snap("archive")
+assert a["status"] == "error" and a["started_at"] == "2026-12-02T01:00:00+00:00" and a["finished_at"] == "2026-12-02T01:05:00+00:00" and a["log"] == ["b — [작품] 이동 실패: 0002.zip — 크기 불일치"], a
+assert snap("download")["status"] == "success" and snap("discovery")["status"] == "idle", "이력이 없는 작업은 그대로 idle"
+assert finished == [], "복원은 작업 종료 알림을 일으키지 않는다"
+print("1) 마지막 실행 복원 OK")
+
+# 2. 다음 실행을 시작하면 지난 로그는 지워진다
+job_status.start("archive"); assert snap("archive")["status"] == "running" and snap("archive")["log"] == []
+print("2) 다음 실행 시작 시 지움 OK")
+
+# 3. 실행 중이거나 이번 실행 기록이 있으면 덮어쓰지 않는다
+job_status.log_line("archive", "지금 실행 중")
+job_status.restore_last_runs(); assert snap("archive")["status"] == "running" and any("지금 실행 중" in l for l in snap("archive")["log"])
+job_status.finish("archive", success=True); finished.clear()
+job_status.restore_last_runs(); assert snap("archive")["status"] == "success" and any("지금 실행 중" in l for l in snap("archive")["log"]), "방금 끝난 실행을 이력으로 되돌리지 않는다"
+print("3) 덮어쓰지 않음 OK")
+
+# 4. 이력을 못 읽어도(DB 오류) 시작을 막지 않는다
+orig = repository.list_job_history
+repository.list_job_history = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("DB 오류"))
+job_status.restore_last_runs()
+repository.list_job_history = orig
+print("4) 이력 읽기 실패해도 계속 OK")
+
+# 5. 앱 시작(lifespan)에서 복원이 불린다 — 실제 서버는 lifespan을 거쳐 시작하므로 여기가 빠지면 화면은 계속 비어 보인다
+from starlette.testclient import TestClient
+from app import kakao_records
+async def fake_bot(): pass
+m.start_bot, m.stop_bot = fake_bot, fake_bot                                   # 네트워크로 나가는 디스코드 봇은 막는다
+kakao_records.backfill_and_log = lambda settings: None
+called = []
+orig_restore = job_status.restore_last_runs
+job_status.restore_last_runs = lambda: called.append(1)
+with TestClient(m.app): pass
+job_status.restore_last_runs = orig_restore
+assert called == [1], "lifespan이 restore_last_runs를 부르지 않았다"
+print("5) 앱 시작 시 복원 OK")

@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 
 from app import kakao_cover, rclone_client, repository
 from app.archiver import cancel
+from app.archiver.history_record import record_failed_move
 from app.zipper import _LEADING_DIGITS_RE
 
 from app.archiver.naming import (
@@ -283,6 +284,7 @@ def _move_folder_files(rel_files: list, move: FolderMove, report: ProgressReport
             log.error("폴더 대상 아카이빙 이동 실패 (%s/%s): %s", move.display_name, name, e)
             report.progress(f"[{move.display_name}] 이동 실패: {name} — {e}")
             report.failure(move.display_name, name, str(e))
+            record_failed_move(move.target.title_id, move.display_name, name, move.trigger_type, e)
     return moved
 
 
@@ -563,6 +565,7 @@ def bulk_move_folder(
             log.error("일괄 이동 중 개별 파일 실패, 건너뜀 (%s): %s", rel_path, e)
             if progress_callback:
                 progress_callback(f"[{index}/{total}] 실패(건너뜀): {rel_path} — {e}")
+            record_failed_move("-", batch_label, rel_path, "bulk_move", e)
 
     if kakao_cover_temp_path:  # 원본에 cover 파일이 없어 쓰이지 않은 임시 표지
         Path(kakao_cover_temp_path).unlink(missing_ok=True)

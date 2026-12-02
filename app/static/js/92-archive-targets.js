@@ -422,7 +422,9 @@ async function refreshArchiveJobStatus() {
   }
   const s = statuses.archive;
   if (!s) return;
-  document.getElementById("archive-status-badge").textContent = s.status;
+  const archiveBadge = document.getElementById("archive-status-badge");
+  archiveBadge.textContent = s.status;
+  archiveBadge.className = s.status === "idle" ? "badge" : `badge job-${s.status}`;
   renderJobLog("archive", s.log || []);
   document.getElementById("btn-run-archive-now").disabled = s.status === "running";
   updateArchiveCancelButton(s.status === "running");
@@ -453,10 +455,9 @@ async function onArchiveJobFinished(status) {
   await Promise.all([loadArchiveManualSelectList(true), loadArchiveTargetList(), loadArchiveTargetWebtoonOptions()]);
 }
 
-// 탭을 새로 열었을 때는, 마침 실행 중인 게 있으면 그 진행 상황을 이어서 보여주고
-// (기존과 동일), 실행 중이 아니면 지난번 완료된 로그를 다시 보여주지 않고 빈
-// 상태로 둔다 — 브라우저/탭을 닫았다 열면 이전 실행 기록이 안 보이는 게 맞는
-// 동작이라는 요청 반영. 실행 이력 자체(다운로드 이력 탭 등)는 그대로 DB에 남는다.
+// 탭을 새로 열었을 때는, 마침 실행 중인 게 있으면 그 진행 상황을 이어서 보여주고,
+// 실행 중이 아니면 마지막 실행의 결과와 로그를 그대로 보여준다(서버가 재시작돼도 실행 이력에서 복원된다) — 지난 실행이 실패했는지 바로 알 수 있게.
+// 다음 실행을 시작하면 지워진다. 한 번도 실행한 적이 없으면(상태 idle) 빈 상태.
 async function resumeArchiveJobStatusIfRunning() {
   let statuses;
   try {
@@ -475,8 +476,10 @@ async function resumeArchiveJobStatusIfRunning() {
     archiveRunFullMove = null; // 이 화면이 시작한 실행이 아니라서 종류를 모른다 — 끝나면 목록만 갱신
     startArchiveJobPolling();
   } else {
-    document.getElementById("archive-status-badge").textContent = "idle";
-    renderJobLog("archive", []);
+    const badge = document.getElementById("archive-status-badge");
+    badge.textContent = s.status;
+    badge.className = s.status === "idle" ? "badge" : `badge job-${s.status}`;
+    renderJobLog("archive", s.log || []);
     document.getElementById("btn-run-archive-now").disabled = false;
   }
 }
@@ -639,7 +642,8 @@ async function loadArchiveHistory(page) {
   const listContainer = document.getElementById("archive-history-list");
   listContainer.innerHTML = "";
   try {
-    const data = await apiCall(`/api/archive/history?page=${page}`);
+    const status = document.getElementById("archive-history-status").value;
+    const data = await apiCall(`/api/archive/history?page=${page}${status ? `&status=${encodeURIComponent(status)}` : ""}`);
     if (data.items.length === 0) {
       listContainer.innerHTML = "<p>기록이 없습니다.</p>";
     }
@@ -650,9 +654,11 @@ async function loadArchiveHistory(page) {
 
       const summary = document.createElement("div");
       summary.className = "job-history-summary";
+      const failed = item.status === "failed";
       summary.innerHTML = `
         <span class="job-history-name">${escapeHtml(item.title_name)}</span>
         <span class="job-history-time">${escapeHtml(item.file_name)} · ${escapeHtml(formatKoreanTime(item.archived_at))}</span>
+        <span class="badge job-${failed ? "failed" : "success"}">${failed ? "실패" : "성공"}</span>
         <span class="badge">${escapeHtml(triggerLabel)}</span>
       `;
       const deleteBtn = makeButton("삭제", async (ev) => {
@@ -663,6 +669,12 @@ async function loadArchiveHistory(page) {
       deleteBtn.className = "job-history-delete-btn";
       summary.appendChild(deleteBtn);
       wrap.appendChild(summary);
+      if (failed && item.error_msg) {  // 실패한 줄은 사유 전문(원격/원본 바이트 수 등)을 바로 보여 준다
+        const reason = document.createElement("div");
+        reason.className = "archive-history-error log-error";
+        reason.textContent = item.error_msg;
+        wrap.appendChild(reason);
+      }
       listContainer.appendChild(wrap);
     }
     renderArchiveHistoryPagination(data.page, data.total, data.page_size);
@@ -684,6 +696,7 @@ function renderArchiveHistoryPagination(page, total, pageSize) {
 }
 
 document.getElementById("btn-refresh-archive-history").addEventListener("click", () => loadArchiveHistory(1));
+document.getElementById("archive-history-status").addEventListener("change", () => loadArchiveHistory(1));
 
 document.getElementById("btn-clear-archive-history").addEventListener("click", async () => {
   if (!confirm("아카이빙 이력을 전부 지웁니다 (실제로 옮겨진 파일은 그대로 유지됩니다). 계속할까요?")) return;

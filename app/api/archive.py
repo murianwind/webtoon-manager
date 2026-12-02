@@ -5,6 +5,7 @@ import asyncio
 import logging
 import re
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
@@ -20,7 +21,7 @@ from app.archiver import cancel
 from app import rclone_client
 from app import rclone_updater
 from app.config import get_settings
-from app.scheduler.archive_job import read_numbers_provider_for
+from app.scheduler.archive_job import log_failure_summary, read_numbers_provider_for
 from app.path_guard import PathOutsideRootError, resolve_under_root
 
 from app.api.common import (
@@ -619,19 +620,20 @@ async def run_archive_now(payload: ArchiveRunIn):
         except Exception as e:
             job_status.log_line("archive", f"rclone 업데이트 확인 중 오류(무시하고 계속): {e}")
 
+        failures: list[tuple[str, str, str]] = []  # 이동 실패 (작품, 파일, 사유) — 하나라도 있으면 실행 결과를 실패로 남긴다
         try:
             # 뷰어 서버가 설정돼 있으면 읽은 회차만 옮기고 읽음 상태를 알 수 없는 작품은 옮기지 않는다(완결 처리 이동은 읽음 상태를 보지 않는다)
             async with read_numbers_provider_for(settings, source="지금 이동(수동)") as provider:
                 if payload.title_ids:
                     moved = await asyncio.to_thread(
                         archiver.manual_archive_now, settings.archive_root, download_roots.naver_root(settings), payload.title_ids, settings.rclone_config_path,
-                        lambda msg: job_status.log_line("archive", msg), payload.full_move, download_roots.kakao_root(settings), provider,
+                        lambda msg: job_status.log_line("archive", msg), payload.full_move, download_roots.kakao_root(settings), provider, failures,
                     )
                 else:
                     all_ids = [t.title_id for t in repository.list_archive_targets() if t.enabled]
                     moved = await asyncio.to_thread(
                         archiver.manual_archive_now, settings.archive_root, download_roots.naver_root(settings), all_ids, settings.rclone_config_path,
-                        lambda msg: job_status.log_line("archive", msg), False, download_roots.kakao_root(settings), provider,
+                        lambda msg: job_status.log_line("archive", msg), False, download_roots.kakao_root(settings), provider, failures,
                     )
             if cancel.is_requested():
                 job_status.log_line("archive", "사용자 요청으로 중단했습니다 (이미 옮긴 파일은 그대로, 남은 파일은 다음 실행에서 이어서 옮깁니다)")
@@ -643,12 +645,13 @@ async def run_archive_now(payload: ArchiveRunIn):
 
                 pending_moved = await asyncio.to_thread(
                     archiver.process_pending_finish_archives, settings.archive_root, download_roots.naver_root(settings), settings.rclone_config_path,
-                    lambda msg: job_status.log_line("archive", msg), None, None, download_roots.kakao_root(settings),
+                    lambda msg: job_status.log_line("archive", msg), None, failures, download_roots.kakao_root(settings),
                 )
                 job_status.log_line("archive", f"완결 구독해제 대기열 {pending_moved}개 파일 이동 완료")
                 viewer_scan.note_library_changed(moved + pending_moved, source="지금 이동(수동)")
 
-            job_status.finish("archive", success=True)
+            log_failure_summary(failures)
+            job_status.finish("archive", success=not failures)
         except Exception as e:
             job_status.log_line("archive", f"오류: {e}")
             job_status.finish("archive", success=False)
@@ -669,8 +672,8 @@ async def cancel_archive():
 
 
 @router.get("/archive/history")
-async def get_archive_history(page: int = 1):
-    items, total = await asyncio.to_thread(repository.list_archive_history, page)
+async def get_archive_history(page: int = 1, status: Literal["success", "failed"] | None = None):
+    items, total = await asyncio.to_thread(repository.list_archive_history, page, 30, status)
     return {"items": items, "total": total, "page": page, "page_size": 30}
 
 

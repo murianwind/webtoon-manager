@@ -93,7 +93,7 @@ _ARCHIVE_TARGET_COLUMNS = (
 )
 
 
-_ARCHIVE_HISTORY_COLUMNS = ("id", "title_id", "title_name", "file_name", "archived_at", "trigger_type")
+_ARCHIVE_HISTORY_COLUMNS = ("id", "title_id", "title_name", "file_name", "archived_at", "trigger_type", "status", "error_msg")
 
 
 _ARCHIVE_PENDING_FINISH_COLUMNS = ("title_id", "marked_at")

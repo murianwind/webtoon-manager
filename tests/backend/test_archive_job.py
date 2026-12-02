@@ -71,7 +71,7 @@ print("4) 뷰어 읽은 회차 조회 OK")
 # Scenario 5: 이름 충돌/이동 실패는 모아서 디스코드로 한 번에 알린다(건마다 알리면 스팸). 문제가 없으면 알리지 않는다
 reset(); sent.clear(); seen["with_issues"] = True; run()
 assert len(sent) == 1 and "📦 **아카이빙 실행 알림**" in sent[0] and "⚠️ 파일명 충돌 1건" in sent[0] and "- 충돌작품: 001.zip (이름 바꿔 저장)" in sent[0] and "❌ 이동 실패 1건" in sent[0] and "- 권한 없음 (1건): 실패작품: 002.zip" in sent[0], sent
-assert "🔎 자세한 오류는" in sent[0] and "로그" in sent[0], sent
+assert "🔎 자세한 오류는" in sent[0] and "아카이빙 이력" in sent[0], sent
 print("5) 문제 모아서 알림 OK")
 msg = []
 async def collect(session, text): msg.append(text)
@@ -89,7 +89,7 @@ five = [(f"작품{i}", f"00{i}_{i}화.zip", RCLONE_401) for i in range(1, 6)]
 m1 = build([], five)
 assert m1.count("❌ 이동 실패 5건") == 1 and "- 보관 위치 접근 거절(401) — 서비스 장애나 로그인 만료 가능 (5건): 작품1: 001_1화.zip, 작품2: 002_2화.zip, 작품3: 003_3화.zip 외 2건" in m1, m1
 assert "Attempt" not in m1 and "returned body" not in m1 and "2026/11/13" not in m1 and "Failed to copy" not in m1, m1                  # 오류 전문은 알림에 없다
-assert "🔎 자세한 오류는 앱의 아카이빙 로그(수동 실행 화면 · 설정의 실행 이력)에서 확인하세요." in m1 and len(m1) < 400, (len(m1), m1)
+assert "🔎 자세한 오류는 앱의 이력 탭(아카이빙 이력의 실패 줄 · 실행 이력)에서 확인하세요." in m1 and len(m1) < 400, (len(m1), m1)
 mixed = [("A", "1.zip", RCLONE_401), ("B", "2.zip", RCLONE_503), ("C", "3.zip", RCLONE_401), ("D", "4.zip", "특이한 오류"), ("E", "5.zip", RCLONE_503), ("F", "6.zip", RCLONE_401)]
 m2 = build([], mixed).split("\n")
 bullets = [l for l in m2 if l.startswith("- ")]

@@ -106,6 +106,9 @@ from app.repository.kakao_webtoons import (
     upsert_new_kakao_webtoon,
 )
 from app.repository.archive import (
+    ARCHIVE_STATUS_FAILED,
+    ARCHIVE_STATUS_SUCCESS,
+    ARCHIVE_STATUSES,
     FOLDER_FAVORITES_KEY,
     MAX_FOLDER_FAVORITES,
     add_archive_history,
@@ -174,6 +177,9 @@ __all__ = [
     "STATUS_EXCLUDED",
     "STATUS_UNREGISTERED",
     "STATUS_UNSUBSCRIBED",
+    "ARCHIVE_STATUSES",
+    "ARCHIVE_STATUS_FAILED",
+    "ARCHIVE_STATUS_SUCCESS",
     "acknowledge_finish",
     "acknowledge_kakao_finish",
     "add_archive_history",

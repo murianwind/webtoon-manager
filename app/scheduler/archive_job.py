@@ -74,6 +74,12 @@ async def read_numbers_provider_for(settings, source: str = "아카이빙"):
             _record_read_lookups(source, lookups)
 
 
+def log_failure_summary(failures: list) -> None:
+    """실행이 끝날 때 이동 실패가 있었으면 아카이빙 로그 끝에 한 줄로 알린다(정기/수동 공통) — 실패 줄은 로그에서 빨갛게 보이고, 사유 전문은 아카이빙 이력(실패)에 있다."""
+    if failures:
+        job_status.log_line("archive", f"이동 실패 {len(failures)}건 — 위 로그의 \"이동 실패\" 줄과 이력 탭의 아카이빙 이력(실패)에서 확인하세요")
+
+
 def _cleanup_old_archive_history() -> None:
     """설정된 보관 기간(일)보다 오래된 아카이빙 이력을 정리한다(실제로 옮겨진 파일은 그대로 유지됨). 설정 안 했으면 아무것도 안 함."""
     retention.cleanup_history("archive", "archive_history_retention_days", repository.delete_archive_history_older_than, "아카이빙 이력")
@@ -83,7 +89,7 @@ _MAX_CONFLICT_LINES = 5  # 알림에 풀어서 보여 주는 충돌 수(나머�
 _MAX_REASON_LINES = 5  # 알림에 보여 주는 실패 사유 가짓수(나머지는 한 줄로)
 _MAX_EXAMPLES_PER_REASON = 3  # 사유마다 보여 주는 예(제목: 파일) 수
 _MAX_MESSAGE_LENGTH = 1900  # 디스코드 글자 제한(2000자) 안에 들어오게 하는 한도
-_LOG_POINTER = "🔎 자세한 오류는 앱의 아카이빙 로그(수동 실행 화면 · 설정의 실행 이력)에서 확인하세요."
+_LOG_POINTER = "🔎 자세한 오류는 앱의 이력 탭(아카이빙 이력의 실패 줄 · 실행 이력)에서 확인하세요."
 
 
 def build_archive_issue_message(conflicts: list[tuple[str, str, str]], failures: list[tuple[str, str, str]]) -> str:
@@ -163,11 +169,12 @@ async def run_archive_job() -> None:
             viewer_scan.note_library_changed(moved + pending_moved, source="정기 아카이빙")  # 파일을 옮겼으면 뷰어 서버가 다시 훑게 한다(연동이 켜져 있을 때만)
             _cleanup_old_archive_history()
 
+            log_failure_summary(failures)
             if conflicts or failures:
                 async with aiohttp.ClientSession() as session:
                     await _notify_archive_issues(session, conflicts, failures)
 
-            job_status.finish("archive", success=True)
+            job_status.finish("archive", success=not failures)  # 파일 이동 실패가 하나라도 있으면 실패로 남긴다 — 이름 충돌만 있었던 실행은 문제가 아니다
         except Exception as e:
             log.error("아카이빙 잡 중 예외: %s", e)
             job_status.log_line("archive", f"오류: {e}")

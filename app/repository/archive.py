@@ -12,9 +12,12 @@ from app.repository.common import (
 )
 from app.repository.settings import get_setting, set_setting
 
+ARCHIVE_STATUS_SUCCESS, ARCHIVE_STATUS_FAILED = "success", "failed"
+ARCHIVE_STATUSES = (ARCHIVE_STATUS_SUCCESS, ARCHIVE_STATUS_FAILED)
+
 def list_archive_file_names(title_id: str) -> list[str]:
-    """이 아카이빙 대상(웹툰은 title_id, 카카오는 "kakao_<번호>")으로 옮긴 파일 이름들 — 이력 한 줄이 파일 하나다."""
-    return [r["file_name"] for r in fetchall("SELECT file_name FROM archive_history WHERE title_id = ?", (title_id,))]
+    """이 아카이빙 대상(웹툰은 title_id, 카카오는 "kakao_<번호>")으로 **옮긴** 파일 이름들 — 이력 한 줄이 파일 하나다. 실패한 줄은 옮기지 못한 것이라 뺀다."""
+    return [r["file_name"] for r in fetchall("SELECT file_name FROM archive_history WHERE title_id = ? AND status = ?", (title_id, ARCHIVE_STATUS_SUCCESS))]
 
 
 # ── archive_targets (아카이빙 대상 웹툰/폴더 + 목적지 그릇 폴더) ──────────────
@@ -164,12 +167,17 @@ def count_archive_targets_with_base_path(dest_base_path: str, dest_type: str = "
 
 # ── archive_history (아카이빙 실행 이력) ─────────────────────────────
 
-def add_archive_history(title_id: str, title_name: str, file_name: str, trigger_type: str) -> None:
+def add_archive_history(
+    title_id: str, title_name: str, file_name: str, trigger_type: str, status: str = ARCHIVE_STATUS_SUCCESS, error_msg: str = "",
+) -> None:
+    """이동을 시도한 회차 한 건을 남긴다 — 성공이면 옮겨진 파일 이름, 실패면 옮기려던 파일 이름과 오류(error_msg)."""
+    if status not in ARCHIVE_STATUSES:
+        raise ValueError(f"알 수 없는 아카이빙 이력 상태: {status!r}")
     with write_transaction() as conn:
         conn.execute(
-            "INSERT INTO archive_history (title_id, title_name, file_name, archived_at, trigger_type) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (title_id, title_name, file_name, _now(), trigger_type),
+            "INSERT INTO archive_history (title_id, title_name, file_name, archived_at, trigger_type, status, error_msg) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (title_id, title_name, file_name, _now(), trigger_type, status, error_msg),
         )
 
 
@@ -193,12 +201,14 @@ def remove_pending_finish_archive(title_id: str) -> None:
         conn.execute("DELETE FROM archive_pending_finish WHERE title_id = ?", (title_id,))
 
 
-def list_archive_history(page: int = 1, page_size: int = 30) -> tuple[list[dict], int]:
+def list_archive_history(page: int = 1, page_size: int = 30, status: str | None = None) -> tuple[list[dict], int]:
+    """최근 순 목록과 (필터를 건) 전체 개수. status를 주면(success/failed) 그 상태만."""
+    where, params = ("WHERE status = ?", (status,)) if status else ("", ())
     with read_lock() as conn:
-        total = conn.execute("SELECT COUNT(*) AS c FROM archive_history").fetchone()["c"]
+        total = conn.execute(f"SELECT COUNT(*) AS c FROM archive_history {where}", params).fetchone()["c"]  # where는 위에서 고정 문자열만 만든다
         rows = conn.execute(
-            "SELECT * FROM archive_history ORDER BY archived_at DESC LIMIT ? OFFSET ?",
-            (page_size, (page - 1) * page_size),
+            f"SELECT * FROM archive_history {where} ORDER BY archived_at DESC LIMIT ? OFFSET ?",
+            (*params, page_size, (page - 1) * page_size),
         ).fetchall()
     items = [
         {
@@ -208,6 +218,8 @@ def list_archive_history(page: int = 1, page_size: int = 30) -> tuple[list[dict]
             "file_name": r["file_name"],
             "archived_at": r["archived_at"],
             "trigger_type": r["trigger_type"],
+            "status": r["status"],
+            "error_msg": r["error_msg"],
         }
         for r in rows
     ]

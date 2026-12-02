@@ -105,6 +105,24 @@ def finish(job_name: str, success: bool) -> None:
             log.warning("작업 종료 리스너 실패 (%s): %s", job_name, e)  # 리스너 실패가 작업 결과에 영향을 주면 안 된다
 
 
+def restore_last_runs() -> None:
+    """앱이 시작될 때 메모리 상태가 비어 있는 작업(idle)에 실행 이력의 가장 최근 실행(결과와 로그)을 채운다 — 재시작해도 수동 실행 화면에 마지막 실행의 성공/실패와 로그가 남아 있게.
+    다음 실행을 시작(start)하면 지워진다. 이미 실행 중이거나 이번 실행 기록이 있는 작업은 건드리지 않고, 작업 종료 알림(리스너)도 일으키지 않는다. 이력을 못 읽어도 시작을 막지 않는다."""
+    from app import repository  # 순환 import 방지용 지연 import
+
+    try:
+        latest = repository.list_job_history(limit_per_job=1)
+    except Exception as e:
+        log.warning("마지막 실행 복원 실패(건너뜀): %s", e)
+        return
+    with _lock:
+        for entry in latest:
+            st = _statuses.get(entry["job_name"])
+            if st is None or st.status != "idle" or entry["status"] not in ("success", "error"):
+                continue
+            st.status, st.started_at, st.finished_at, st.log = entry["status"], entry["started_at"], entry["finished_at"], list(entry["log"])[-_MAX_LOG_LINES:]
+
+
 def snapshot() -> dict:
     with _lock:
         return {
