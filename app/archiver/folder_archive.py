@@ -16,7 +16,7 @@ from app.archiver.naming import (
     _list_episode_files_sorted,
     render_archive_filename,
 )
-from app.archiver.params import FolderMove, ProgressReport
+from app.archiver.params import NO_FILE_NAME, FolderMove, ProgressReport
 from app.archiver.settings import (
     _get_effective_filename_template,
     get_conflict_policy,
@@ -178,7 +178,7 @@ def _scan_folder_source(target, rclone_config_path: str, archive_root: str, disp
         src_ctx = _local_archive_path(archive_root, target.source_path)
         if not src_ctx.is_dir():
             if failure_log is not None:
-                failure_log.append((display_name, "-", "원본 폴더가 존재하지 않습니다."))
+                failure_log.append((display_name, NO_FILE_NAME, "원본 폴더가 존재하지 않습니다."))
             return None
         rel_files = [(n, p.name) for n, p in _list_episode_files_sorted(src_ctx)]
         return src_kind, src_ctx, rel_files, [p.name for p in _find_metadata_files(src_ctx)]
@@ -186,13 +186,13 @@ def _scan_folder_source(target, rclone_config_path: str, archive_root: str, disp
     remote, path = _parse_rclone_target(target.source_path)
     if not remote:
         if failure_log is not None:
-            failure_log.append((display_name, "-", "원본 원격 정보가 올바르지 않습니다."))
+            failure_log.append((display_name, NO_FILE_NAME, "원본 원격 정보가 올바르지 않습니다."))
         return None
     try:
         names = rclone_client.list_top_level_files(rclone_config_path, remote, path)
     except rclone_client.RcloneError as e:
         if failure_log is not None:
-            failure_log.append((display_name, "-", f"원본 원격 폴더 목록 조회 실패: {e}"))
+            failure_log.append((display_name, NO_FILE_NAME, f"원본 원격 폴더 목록 조회 실패: {e}"))
         return None
     rel_files = []
     for name in names:
@@ -239,7 +239,7 @@ def _prepare_folder_dest(target, rclone_config_path: str, archive_root: str, dis
     remote, path = _parse_rclone_target(target.dest_base_path)
     if not remote:
         if failure_log is not None:
-            failure_log.append((display_name, "-", "목적지 원격 정보가 올바르지 않습니다."))
+            failure_log.append((display_name, NO_FILE_NAME, "목적지 원격 정보가 올바르지 않습니다."))
         return None
     if path:
         rclone_client.create_folder(rclone_config_path, remote, path)

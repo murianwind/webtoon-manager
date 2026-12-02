@@ -14,7 +14,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-READ_LOOKUP_FAILED_FILE = "(읽음 상태 확인 실패)"  # 뷰어에서 읽음 상태를 알 수 없어 작품을 옮기지 않았다는 failure_log 항목의 "파일 이름" — 실제 파일이 아니라 아카이빙 이력 줄은 없다
+READ_LOOKUP_FAILED_FILE = "(읽음 상태 확인 실패)"  # 뷰어에서 읽음 상태를 알 수 없어 작품을 옮기지 않았다는 failure_log 항목의 "파일 이름"
+NO_FILE_NAME = "-"  # 폴더 대상의 사전 점검 실패(원본 폴더 없음, 원격 정보 오류 등)에서 쓰는 "파일 이름" 자리 표시
+# 위 두 값은 실제 파일이 아니라 작품/폴더 단위 실패다 — 아카이빙 이력에는 줄이 없고(파일을 옮기려다 실패한 게 아니다) 실행 로그에만 사유가 남는다.
+NON_FILE_FAILURE_NAMES = frozenset({READ_LOOKUP_FAILED_FILE, NO_FILE_NAME})
 
 
 @dataclass

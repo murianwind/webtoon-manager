@@ -43,12 +43,17 @@ print("4) 완결 대기열 이동 실패 → 실패 OK")
 LOOKUP = ("읽음작", "(읽음 상태 확인 실패)", "뷰어의 읽음 상태를 확인하지 못해 옮기지 않았습니다(다음 실행에서 다시 확인합니다)")
 scheduled(failures=[LOOKUP])
 log = "\n".join(snap()["log"])
-assert snap()["status"] == "error" and "읽음 상태 확인 실패 1건" in log and "이동 실패 1건" not in log, log      # 옮기지 못했으니 결과는 실패, 안내는 사실대로
+assert snap()["status"] == "error" and "확인 실패 1건" in log and "뷰어의 읽음 상태를 확인하지 못해" in log and "이동 실패 1건" not in log, log      # 옮기지 못했으니 결과는 실패, 안내는 사실대로(사유도 로그에)
 print("4-1) 읽음 조회 실패만 → 실패 + 따로 안내 OK")
 scheduled(failures=[LOOKUP, ("작품", "002.zip", "크기 불일치")])
 log = "\n".join(snap()["log"])
-assert "읽음 상태 확인 실패 1건" in log and "이동 실패 1건" in log, log
+assert "확인 실패 1건" in log and "이동 실패 1건" in log, log
 print("4-2) 둘 다 있으면 각각 안내 OK")
+# 폴더 대상 사전 점검 실패(원본 폴더 없음, 원격 정보 오류, 목록 조회 실패 — 파일 이름 자리에 "-")도 같다: 이력 줄이 없으니 이동 실패로 세지 않고 사유를 로그에 남긴다
+scheduled(failures=[("없는폴더", "-", "원본 폴더가 존재하지 않습니다."), ("원격폴더", "-", "원본 원격 폴더 목록 조회 실패: 연결 실패")])
+log = "\n".join(snap()["log"])
+assert snap()["status"] == "error" and "확인 실패 2건" in log and "없는폴더: 원본 폴더가 존재하지 않습니다." in log and "원격폴더: 원본 원격 폴더 목록 조회 실패: 연결 실패" in log and "이동 실패 " not in log, log
+print("4-3) 폴더 사전 점검 실패 → 따로 안내 + 사유 OK")
 archiver.run_periodic_archive = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("디스크 오류"))
 scheduled(); assert snap()["status"] == "error" and last_history()["status"] == "error", "예외로 끝나도 실패(예전과 같다)"
 print("5) 예외 → 실패 OK")
