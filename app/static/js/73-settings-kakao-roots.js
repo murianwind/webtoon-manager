@@ -471,8 +471,7 @@ async function refreshJobStatus() {
     const st = statuses[jobName];
     if (!st) continue;
     const badge = document.getElementById(`${jobName}-status-badge`);
-    badge.textContent = st.status;
-    badge.className = `badge job-${st.status}`;
+    applyJobBadge(badge, st.status);
     renderJobLog(jobName, st.log);
   }
 }

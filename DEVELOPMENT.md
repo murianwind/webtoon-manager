@@ -468,3 +468,4 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 - **"이미 옮긴 파일" 판단은 성공 줄만 본다**(`list_archive_file_names`, 카카오 받은 회차 기록 만들기가 쓴다). 새로 `archive_history`를 읽는 코드는 status를 반드시 고려해야 한다.
 - 실행 결과: `archive_job.run_archive_job`과 `POST /api/archive/run`(`manual_archive_now(..., failure_log)`)은 이동 실패 목록이 비어 있지 않으면 `job_status.finish("archive", success=False)`로 끝내고 `log_failure_summary`로 로그 끝에 한 줄 남긴다(이름 충돌만 있었으면 성공).
 - `job_status.restore_last_runs()`(앱 시작 `lifespan`에서 한 번): idle인 작업만 실행 이력의 가장 최근 줄(결과, 시각, 로그)로 채운다. 종료 리스너는 부르지 않는다. 화면의 `resumeArchiveJobStatusIfRunning`은 실행 중이 아니어도 마지막 로그를 보여 준다(예전에는 비웠다).
+- 작업 상태 글자: 서버가 주는 상태 값(`idle/running/success/error`)은 그대로고, 화면에는 `00-core.js`의 `jobStatusLabel`/`applyJobBadge`로 대기/실행 중/성공/실패를 보인다(배지 색 클래스 `job-<상태>`는 서버 값 기준). 새 작업을 추가하면 `72-settings-jobs.js`의 `JOB_NAME_LABEL`에도 이름을 넣는다. 화면에 상태를 새로 보일 때는 영문 값을 그대로 쓰지 말고 이 함수를 쓴다.

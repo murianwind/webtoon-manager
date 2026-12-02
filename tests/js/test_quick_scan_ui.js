@@ -24,7 +24,7 @@ const { listItem } = require("./factories");
   ok(scanRequests.length === 1 && scanRequests[0] === null, "범위 없이 요청: " + JSON.stringify(scanRequests));
   jobs = { quick_scan: { status: "running", log: ["2026-11-03T01:00:00+00:00 — 빠른 상태 스캔 시작 — 대상 12개", "2026-11-03T01:00:05+00:00 — 빠른 상태 스캔 진행 3/12개"] } };
   run("refreshJobStatus();"); await idle();
-  ok($("quick_scan-status-badge").textContent === "running" && $("quick_scan-log").textContent.includes("진행 3/12개"), "진행 중 표시: " + $("quick_scan-log").textContent.slice(-40));
+  ok($("quick_scan-status-badge").textContent === "실행 중" && $("quick_scan-log").textContent.includes("진행 3/12개"), "진행 중 표시: " + $("quick_scan-log").textContent.slice(-40));
 
   // Scenario 2: 전체목록 새로고침 — 오늘(화)과 기타, 선택한 요일 탭이 있으면 그것까지 범위로 스캔을 요청한다(중복 없이). 요청은 목록을 다시 받은 뒤에
   scanRequests.length = 0; jobs = { quick_scan: { status: "idle", log: [], started_at: null } };

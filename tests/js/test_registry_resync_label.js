@@ -16,7 +16,7 @@ const { makeApp, idle, ok, done } = require("./harness");
 
   // Scenario 2: 끝나면 "완료됨"(진행 문구는 사라진다), 오류면 안내
   registry = { status: "success", log: ["2026-11-03T01:05:00+00:00 — 끝"] }; await poll(); ok(label() === "완료됨", "완료: " + label());
-  registry = { status: "error", log: [] }; await poll(); ok(label().startsWith("오류 발생"), "오류: " + label());
+  registry = { status: "error", log: [] }; await poll(); ok(label().startsWith("실패") && label().includes("이력 탭"), "오류: " + label());
 
   // Scenario 3: 다른 화면에서 같은 함수를 부르는 곳은 진행 문구 없이 고정 문구(옵션을 켠 곳만 진행 상황을 보여 준다)
   const el = w.document.createElement("span"); el.id = "other-status"; w.document.body.appendChild(el);
