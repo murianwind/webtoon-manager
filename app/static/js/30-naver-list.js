@@ -358,7 +358,7 @@ async function refreshNaverListWithPriorityScan() {
   await loadNaverList(true);
   let previousStartedAt = null;
   try {
-    previousStartedAt = ((await apiCall("/api/jobs/status")).quick_scan || {}).started_at || null;
+    previousStartedAt = ((await apiCall("/api/jobs/status"))[manualStatusSlot("quick_scan")] || {}).started_at || null;
     await apiCall("/api/jobs/quick-scan/run", { method: "POST", body: JSON.stringify({ scope: priorityScanScope() }) });
   } catch (e) {
     return; // 스캔 요청이 안 돼도 새로고침 자체는 끝났다
@@ -374,7 +374,7 @@ async function watchQuickScanThenReload(previousStartedAt) {
     if (token !== quickScanWatchToken) return;
     let job;
     try {
-      job = (await apiCall("/api/jobs/status")).quick_scan;
+      job = (await apiCall("/api/jobs/status"))[manualStatusSlot("quick_scan")];
     } catch (e) {
       continue;
     }

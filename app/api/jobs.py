@@ -118,7 +118,10 @@ async def trigger_quick_scan(payload: QuickScanIn | None = None):
         if invalid:
             raise HTTPException(status_code=400, detail=f"알 수 없는 범위: {invalid}")
         scope = set(payload.scope)
-    asyncio.create_task(scheduler_mod.run_quick_scan_job(scope))
+    try:
+        await scheduler_mod.start_quick_scan_manual(scope)
+    except scheduler_mod.quick_scan_job.QuickScanBusy as busy:
+        raise HTTPException(status_code=409, detail=str(busy)) from busy
     return {"status": "started"}
 
 

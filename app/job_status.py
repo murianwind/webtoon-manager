@@ -29,11 +29,11 @@ class _JobStatus:
 # ── 정기/수동 구분 ──
 # 정기 실행과 수동 실행이 같은 작업을 쓰면 실시간 상태 칸도 둘로 나눈다(수동 실행 화면에 정기 실행 결과가 섞이지 않게).
 # 정기 칸은 작업 이름 그대로("archive"), 수동 칸은 이름 뒤에 "_manual"("archive_manual") — 실행 이력(통합 이력)에는 둘 다 같은 이름으로 남고 구분(trigger_type)만 다르다.
-# 아직 칸을 나누지 않은 작업(discovery/download/quick_scan/report 등)은 구분 없음("")으로 남는다 — 하나씩 나눠 간다.
+# 아직 칸을 나누지 않은 작업(discovery/download/report 등)은 구분 없음("")으로 남는다 — 하나씩 나눠 간다.
 MANUAL_SUFFIX = "_manual"
 TRIGGER_MANUAL = "manual"  # 실행 이력의 구분 값 — repository.JOB_TRIGGER_*와 같은 글자(순환 import 때문에 여기 따로 둔다)
 TRIGGER_SCHEDULED = "scheduled"
-_SPLIT_JOBS = frozenset({"archive"})  # 정기 칸과 수동 칸이 따로 있는 작업(정기 칸 이름)
+_SPLIT_JOBS = frozenset({"archive", "quick_scan"})  # 정기 칸과 수동 칸이 따로 있는 작업(정기 칸 이름)
 _MANUAL_ONLY_JOBS = frozenset({"manual", "registry", "metadata_sync", "bulk_move", "subscription"})  # 사용자가 눌러서만 일어나는 일
 
 
@@ -58,7 +58,8 @@ _statuses: dict[str, _JobStatus] = {
     "registry": _JobStatus(),
     "metadata_sync": _JobStatus(),
     "report": _JobStatus(),
-    "quick_scan": _JobStatus(),
+    "quick_scan": _JobStatus(),  # 정기(매일 새벽) 빠른 상태 스캔
+    "quick_scan_manual": _JobStatus(),  # 수동 빠른 상태 스캔(버튼·전체목록 새로고침) — 수동 실행 화면이 보는 칸
     "archive": _JobStatus(),  # 정기 아카이빙
     "archive_manual": _JobStatus(),  # 수동 아카이빙("지금 이동") — 수동 실행 화면이 보는 칸
     "bulk_move": _JobStatus(),
