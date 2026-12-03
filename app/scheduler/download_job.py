@@ -86,6 +86,9 @@ async def start_download_manual(target: str = "naver") -> asyncio.Task:
     if claim is None:
         raise JobBusy(LABEL, scheduled=_claimed_by_scheduled(target))
     platforms, partial = claim
+    job_status.start(MANUAL_SLOT)  # 순서를 기다리는 동안에도 수동 화면이 지난 결과가 아니라 이번 실행을 보여 주게 지금 연다(순서가 오면 다시 시작한다)
+    if _download_job_lock.locked():
+        job_status.log_line(MANUAL_SLOT, "다른 다운로드가 끝나기를 기다리는 중입니다 (같은 시간에 두 곳에서 받지 않도록 순서대로 실행합니다)")
     return asyncio.create_task(_run_claimed(platforms, partial, scheduled=False))
 
 

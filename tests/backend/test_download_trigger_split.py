@@ -172,7 +172,7 @@ async def main():
             assert res.status_code == 409 and "정기" in res.json()["detail"], (res.status_code, res.text)
             assert snap("download_manual") == manual_state_before
             assert (await post_run(c, "both")).status_code == 200            # 네이버만 — 순서 줄은 기다무 실행이 끝나야 비므로 아직 시작 전이다
-        await real_sleep(0.1); assert snap("download_manual") == manual_state_before and calls == {"naver": 0, "kakao": 0}, "순서를 기다려야 한다"
+        await real_sleep(0.1); assert snap("download_manual")["status"] == "running" and "기다리는 중" in text("download_manual") and calls == {"naver": 0, "kakao": 0}, "순서를 기다려야 한다"
         scheduled_kakao = asyncio.create_task(dj.run_download_job("kakao", scheduled=True))
         await real_sleep(0.1); assert not scheduled_kakao.done(), "정기 카카오 다운로드는 건너뛰지 않고 순서를 기다린다"
         skipped_before = len([e for e in history("scheduled") if "건너뜁니다" in "\n".join(e["log"])])
@@ -186,6 +186,20 @@ async def main():
     finally:
         waitfree_job._download_kakao_subscriptions, waitfree_sync.is_enabled, waitfree_sync.due_webtoons = real_wf
     print("9) 기다무 충전 시각 다운로드 중 → 수동 카카오 409 / 정기는 대기 OK")
+
+    # Scenario 10: 다른 플랫폼의 실행이 순서 줄을 잡고 있어서 수동 실행이 기다리는 동안에도 수동 칸은 "실행 중"(기다리는 중 안내)으로 보인다 — 지난 결과/로그가 그대로 남아 있으면 안 된다
+    mode["naver"] = "block"; gate.clear(); entered.clear(); calls.update(naver=0, kakao=0)
+    scheduled_run = asyncio.create_task(dj.run_download_job("naver", scheduled=True)); await asyncio.wait_for(entered.wait(), 3)
+    stale = dict(snap("download_manual")); assert stale["status"] == "success" and stale["log"], "지난 수동 결과가 남아 있는 상태에서 시작"
+    async with client() as c:
+        assert (await post_run(c, "kakao")).status_code == 200
+    waiting = snap("download_manual")
+    assert waiting["status"] == "running" and "기다리는 중" in text("download_manual") and "카카오 안쪽 줄" not in text("download_manual"), waiting
+    assert waiting["log"] != stale["log"] and waiting["started_at"] != stale["started_at"], "지난 로그를 비우고 새로 시작해야 한다"
+    gate.set(); await scheduled_run; await wait_finished("download_manual")
+    assert snap("download_manual")["status"] == "success" and "카카오 안쪽 줄" in text("download_manual") and "기다리는 중" not in text("download_manual"), text("download_manual")
+    assert not dj._download_claimed_platforms
+    print("10) 기다리는 수동 실행 → 수동 칸에 실행 중/대기 안내 OK")
 
 asyncio.run(main())
 print("ALL PASS")
