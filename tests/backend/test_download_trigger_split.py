@@ -9,10 +9,11 @@ import asyncio
 
 import httpx
 
-from app import cookie_health, daily_plus, db, job_status, report_dispatch, repository
+from app import cookie_health, daily_plus, db, job_status, report_dispatch, repository, waitfree_sync
 db.get_connection()
 import app.main as m
 import app.scheduler.download_job as dj
+from app.scheduler import waitfree_job
 from app.scheduler.split_job import JobBusy
 
 real_sleep = asyncio.sleep
@@ -154,6 +155,37 @@ async def main():
     gate.set(); await task
     assert not dj._download_claimed_platforms
     print("8) start_download_manual 겹침 → JobBusy OK")
+
+    # Scenario 9: 기다무 충전 시각 다운로드(정기 쪽, 카카오)가 도는 동안에도 카카오는 점유된 것으로 본다 — 수동 카카오는 409(정기 안내),
+    # 수동 "둘 다"는 네이버만 실행. 정기 카카오 다운로드는 건너뛰지 않고 순서를 기다린다(예전 규칙 그대로)
+    wf_gate, wf_entered = asyncio.Event(), asyncio.Event()
+    async def wf_kakao(settings, failures, only=None, now=None):
+        wf_entered.set(); await wf_gate.wait(); return []
+    real_wf = (waitfree_job._download_kakao_subscriptions, waitfree_sync.is_enabled, waitfree_sync.due_webtoons)
+    waitfree_job._download_kakao_subscriptions, waitfree_sync.is_enabled, waitfree_sync.due_webtoons = wf_kakao, (lambda: True), (lambda now: [{"title_id": 9, "title": "기다무작품"}])
+    mode["naver"] = "ok"; calls.update(naver=0, kakao=0)
+    try:
+        wf_run = asyncio.create_task(waitfree_job.run_waitfree_due_job()); await asyncio.wait_for(wf_entered.wait(), 3)
+        manual_state_before = dict(snap("download_manual"))
+        async with client() as c:
+            res = await post_run(c, "kakao")
+            assert res.status_code == 409 and "정기" in res.json()["detail"], (res.status_code, res.text)
+            assert snap("download_manual") == manual_state_before
+            assert (await post_run(c, "both")).status_code == 200            # 네이버만 — 순서 줄은 기다무 실행이 끝나야 비므로 아직 시작 전이다
+        await real_sleep(0.1); assert snap("download_manual") == manual_state_before and calls == {"naver": 0, "kakao": 0}, "순서를 기다려야 한다"
+        scheduled_kakao = asyncio.create_task(dj.run_download_job("kakao", scheduled=True))
+        await real_sleep(0.1); assert not scheduled_kakao.done(), "정기 카카오 다운로드는 건너뛰지 않고 순서를 기다린다"
+        skipped_before = len([e for e in history("scheduled") if "건너뜁니다" in "\n".join(e["log"])])
+        wf_gate.set(); await wf_run; await asyncio.wait_for(scheduled_kakao, 3)
+        for _ in range(100):
+            if snap("download_manual")["started_at"] != manual_state_before["started_at"] and snap("download_manual")["status"] != "running": break
+            await real_sleep(0.05)
+        assert calls["naver"] == 1 and "나머지만 실행" in text("download_manual"), (calls, text("download_manual"))
+        assert calls["kakao"] == 1 and len([e for e in history("scheduled") if "건너뜁니다" in "\n".join(e["log"])]) == skipped_before
+        assert not dj._download_job_lock.locked()
+    finally:
+        waitfree_job._download_kakao_subscriptions, waitfree_sync.is_enabled, waitfree_sync.due_webtoons = real_wf
+    print("9) 기다무 충전 시각 다운로드 중 → 수동 카카오 409 / 정기는 대기 OK")
 
 asyncio.run(main())
 print("ALL PASS")

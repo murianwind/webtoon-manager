@@ -3,6 +3,8 @@
 
 import asyncio
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import aiohttp
 
@@ -31,10 +33,28 @@ _DOWNLOAD_TARGET_PLATFORMS = {"naver": {"naver"}, "kakao": {"kakao"}, "both": {"
 _download_claimed_platforms: dict[str, str] = {}  # 지금 실행 중이거나 순서를 기다리는 실행이 맡은 플랫폼 → 맡은 실행의 칸(정기/수동)
 
 
-def _claim(target: str, slot: str) -> tuple[set[str], bool] | None:
-    """target 중 아직 아무도 맡지 않은 플랫폼을 slot 실행이 맡는다. 돌려주는 값: (맡은 플랫폼, 일부만 맡았는지). 하나도 못 맡으면 None."""
+_waitfree_running = False  # 기다무 충전 시각 다운로드(정기 쪽, 카카오)가 도는 중 — 순서 줄은 잡고 있지만 맡은 플랫폼 표에는 없다
+
+
+@contextmanager
+def waitfree_holds_kakao() -> Iterator[None]:
+    """기다무 충전 시각 다운로드가 도는 동안 수동 실행이 카카오를 시작하지 못하게 한다(정기 실행은 예전처럼 순서를 기다린다)."""
+    global _waitfree_running
+    _waitfree_running = True
+    try:
+        yield
+    finally:
+        _waitfree_running = False
+
+
+def _manual_blocked(target: str) -> set[str]:
+    return {"kakao"} & set(_DOWNLOAD_TARGET_PLATFORMS.get(target, {"naver"})) if _waitfree_running else set()
+
+
+def _claim(target: str, slot: str, blocked: set[str] = frozenset()) -> tuple[set[str], bool] | None:
+    """target 중 아직 아무도 맡지 않은(그리고 blocked가 아닌) 플랫폼을 slot 실행이 맡는다. 돌려주는 값: (맡은 플랫폼, 일부만 맡았는지). 하나도 못 맡으면 None."""
     wanted = set(_DOWNLOAD_TARGET_PLATFORMS.get(target, {"naver"}))
-    platforms = wanted - set(_download_claimed_platforms)
+    platforms = wanted - set(_download_claimed_platforms) - set(blocked)
     if not platforms:
         return None
     for platform in platforms:
@@ -44,7 +64,7 @@ def _claim(target: str, slot: str) -> tuple[set[str], bool] | None:
 
 def _claimed_by_scheduled(target: str) -> bool:
     wanted = _DOWNLOAD_TARGET_PLATFORMS.get(target, {"naver"})
-    return any(_download_claimed_platforms.get(platform) == SCHEDULED_SLOT for platform in wanted)
+    return bool(_manual_blocked(target)) or any(_download_claimed_platforms.get(platform) == SCHEDULED_SLOT for platform in wanted)
 
 
 async def _run_claimed(platforms: set[str], partial: bool, scheduled: bool) -> None:
@@ -62,7 +82,7 @@ async def _run_claimed(platforms: set[str], partial: bool, scheduled: bool) -> N
 async def start_download_manual(target: str = "naver") -> asyncio.Task:
     """수동 실행("지금 실행")을 시작한다 — 같은 플랫폼을 이미 다른 실행이 맡고 있으면 시작하지 않고 JobBusy를 낸다(API는 409로 바꾼다).
     일부 플랫폼만 비어 있으면 그것만 실행한다. 순서 줄을 기다렸다가 수동 칸("download_manual")에서 돈다."""
-    claim = _claim(target, MANUAL_SLOT)
+    claim = _claim(target, MANUAL_SLOT, _manual_blocked(target))
     if claim is None:
         raise JobBusy(LABEL, scheduled=_claimed_by_scheduled(target))
     platforms, partial = claim
