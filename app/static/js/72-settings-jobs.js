@@ -220,7 +220,7 @@ document.getElementById("btn-refresh-history").addEventListener("click", loadJob
 document.getElementById("job-history-trigger-filter").addEventListener("change", loadJobHistory);
 
 document.getElementById("btn-clear-job-history").addEventListener("click", async () => {
-  if (!confirm("통합 이력을 전부 지웁니다. 계속할까요?")) return;
+  if (!confirm("실행 이력을 전부 지웁니다. 계속할까요?")) return;
   await apiCall("/api/jobs/history", { method: "DELETE" });
   loadJobHistory();
 });

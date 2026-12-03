@@ -81,7 +81,7 @@ def log_failure_summary(failures: list, job_name: str = "archive") -> None:
     precheck_failures = [f for f in failures if f[1] in NON_FILE_FAILURE_NAMES]
     move_failures = len(failures) - len(precheck_failures)
     if move_failures:
-        job_status.log_line(job_name, f"이동 실패 {move_failures}건 — 위 로그의 \"이동 실패\" 줄과 이력 탭의 아카이빙 이력(실패)에서 확인하세요")
+        job_status.log_line(job_name, f"이동 실패 {move_failures}건 — 위 로그의 \"이동 실패\" 줄과 통합 이력 탭의 아카이빙 이력(실패)에서 확인하세요")
     if precheck_failures:  # 파일이 아니라 작품/폴더 단위라 이력 줄이 없다 — 사유를 여기에 직접 적는다
         job_status.log_line(job_name, f"확인 실패 {len(precheck_failures)}건 — 해당 작품/폴더는 옮기지 않았고 다음 실행에서 다시 확인합니다")
         for title_name, _file, reason in precheck_failures[:_MAX_PRECHECK_LINES]:
@@ -99,7 +99,7 @@ _MAX_CONFLICT_LINES = 5  # 알림에 풀어서 보여 주는 충돌 수(나머�
 _MAX_REASON_LINES = 5  # 알림에 보여 주는 실패 사유 가짓수(나머지는 한 줄로)
 _MAX_EXAMPLES_PER_REASON = 3  # 사유마다 보여 주는 예(제목: 파일) 수
 _MAX_MESSAGE_LENGTH = 1900  # 디스코드 글자 제한(2000자) 안에 들어오게 하는 한도
-_LOG_POINTER = "🔎 자세한 오류는 앱의 이력 탭(아카이빙 이력의 실패 줄 · 통합 이력)에서 확인하세요."
+_LOG_POINTER = "🔎 자세한 오류는 앱의 통합 이력 탭(아카이빙 이력의 실패 줄 · 실행 이력)에서 확인하세요."
 
 
 def build_archive_issue_message(conflicts: list[tuple[str, str, str]], failures: list[tuple[str, str, str]]) -> str:

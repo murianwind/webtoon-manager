@@ -1,4 +1,4 @@
-// 통합 이력(이력 탭) — 정기와 수동 실행을 한 목록에 모두 보여 주되 줄마다 [정기]/[수동]으로 구분하고, 구분으로 걸러 볼 수 있다. 구분이 없는 옛 기록은 표시 없이 그대로.
+// 통합 이력 탭의 실행 이력 — 정기와 수동 실행을 한 목록에 모두 보여 주되 줄마다 [정기]/[수동]으로 구분하고, 구분으로 걸러 볼 수 있다. 구분이 없는 옛 기록은 표시 없이 그대로.
 const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const T = "2026-12-02T01:00:00+00:00";
@@ -14,9 +14,9 @@ const { makeApp, idle, ok, done } = require("./harness");
   const summary = (el) => [el.querySelector(".job-history-name").textContent, (el.querySelector(".job-history-trigger") || { textContent: "" }).textContent];
   const historyCalls = () => calls.filter((c) => c.url.startsWith("/api/jobs/history") && c.method === "GET");
 
-  // Scenario 1: 제목이 통합 이력이고, 줄마다 이름과 [정기]/[수동] 구분이 보인다(구분 없는 옛 기록은 표시 없음)
+  // Scenario 1: 카드 제목은 실행 이력(탭 이름이 통합 이력이다)이고, 줄마다 이름과 [정기]/[수동] 구분이 보인다(구분 없는 옛 기록은 표시 없음)
   run("loadJobHistory();"); await idle();
-  ok([...w.document.querySelectorAll("h2")].some((h) => h.textContent.trim() === "통합 이력") && ![...w.document.querySelectorAll("h2")].some((h) => h.textContent.trim() === "실행 이력"), "제목: 통합 이력");
+  ok([...w.document.querySelectorAll("h2")].some((h) => h.textContent.trim() === "실행 이력") && ![...w.document.querySelectorAll("h2")].some((h) => h.textContent.trim() === "통합 이력"), "제목: 실행 이력");
   const got = entries().map(summary);
   ok(JSON.stringify(got) === JSON.stringify([["아카이빙", "정기"], ["아카이빙", "수동"], ["신작 스캔", ""], ["작가/태그 재동기화", "수동"]]), "이름과 구분: " + JSON.stringify(got));
   ok(entries()[0].querySelector(".job-history-trigger").className.includes("trigger-scheduled") && entries()[1].querySelector(".job-history-trigger").className.includes("trigger-manual"), "구분 배지 모양");
@@ -35,5 +35,11 @@ const { makeApp, idle, ok, done } = require("./harness");
   // Scenario 3: 새로고침 버튼도 고른 구분을 유지한다
   $("job-history-trigger-filter").value = "manual"; calls.length = 0; $("btn-refresh-history").click(); await idle();
   ok(new URL(historyCalls()[0].url, "http://x").searchParams.get("trigger_type") === "manual", "새로고침에서도 구분 유지");
+
+  // Scenario 4: 메인 탭 이름도 "통합 이력"이다(탭 안의 카드 이름과 맞춘다)
+  const tab = w.document.querySelector('.main-tab[data-page="history"]');
+  ok(tab && tab.textContent.trim() === "통합 이력", "탭 이름: " + (tab && tab.textContent));
+  const card = $("job-history-list").closest(".settings-card").querySelector("h2");
+  ok(card && card.textContent.trim() === "실행 이력", "탭 안의 작업 실행 기록 카드 이름은 그대로 실행 이력: " + (card && card.textContent));
   done();
 })();
