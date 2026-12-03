@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from fakes import run_manual_report
-from app import db, discord_config, job_status, list_alert, report_dispatch, report_seen, repository
+from app import db, discord_config, list_alert, report_dispatch, report_seen, repository
 db.get_connection()
 import app.scheduler as scheduler
 from app.scheduler import report_tick
