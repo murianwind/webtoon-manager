@@ -267,7 +267,11 @@ document.getElementById("btn-run-quick-scan").addEventListener("click", async ()
 
 document.getElementById("btn-run-download").addEventListener("click", async () => {
   const target = document.getElementById("run-download-target").value;
-  await apiCall(`/api/jobs/download/run${target ? `?target=${target}` : ""}`, { method: "POST" });
+  try {
+    await apiCall(`/api/jobs/download/run${target ? `?target=${target}` : ""}`, { method: "POST" });
+  } catch (e) {
+    alert(e.message); // 같은 플랫폼 다운로드가 정기 실행이나 수동 실행으로 이미 돌고 있으면 시작하지 않는다(409) — 사유를 알려 준다
+  }
   await refreshJobStatus();
 });
 

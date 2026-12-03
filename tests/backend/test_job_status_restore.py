@@ -10,13 +10,13 @@ snap = lambda name: job_status.snapshot()[name]
 
 repository.add_job_history("archive", "2026-12-01T01:00:00+00:00", "2026-12-01T01:05:00+00:00", "success", ["a — 예전 실행"], trigger_type="manual")
 repository.add_job_history("archive", "2026-12-02T01:00:00+00:00", "2026-12-02T01:05:00+00:00", "error", ["b — [작품] 이동 실패: 0002.zip — 크기 불일치"], trigger_type="manual")
-repository.add_job_history("download", "2026-12-02T02:00:00+00:00", "2026-12-02T02:03:00+00:00", "success", ["c — 다운로드 완료"])
+repository.add_job_history("download", "2026-12-02T02:00:00+00:00", "2026-12-02T02:03:00+00:00", "success", ["c — 다운로드 완료"], trigger_type="manual")
 
 # 1. 비어 있는 상태(idle)에서 복원하면 작업마다 가장 최근 실행이 보인다
 job_status.restore_last_runs()
 a = snap("archive_manual")
 assert a["status"] == "error" and a["started_at"] == "2026-12-02T01:00:00+00:00" and a["finished_at"] == "2026-12-02T01:05:00+00:00" and a["log"] == ["b — [작품] 이동 실패: 0002.zip — 크기 불일치"], a
-assert snap("download")["status"] == "success" and snap("discovery")["status"] == "idle", "이력이 없는 작업은 그대로 idle"
+assert snap("download_manual")["status"] == "success" and snap("download")["status"] == "idle" and snap("discovery")["status"] == "idle", "이력이 없는 작업은 그대로 idle"
 assert finished == [], "복원은 작업 종료 알림을 일으키지 않는다"
 print("1) 마지막 실행 복원 OK")
 

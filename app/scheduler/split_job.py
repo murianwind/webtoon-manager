@@ -13,6 +13,17 @@ from app import job_status
 log = logging.getLogger(__name__)
 
 
+async def run_guarded(label: str, slot: str, body: Callable[[str], Awaitable[None]]) -> None:
+    """본문을 돌리고, 본문이 스스로 끝내지 못한 예외(설정 읽기 실패 등)는 칸을 실패로 마무리해 이력에 남긴다(칸이 "실행 중"에 멈추지 않게)."""
+    try:
+        await body(slot)
+    except Exception as e:
+        log.exception("%s 중 예외 (%s)", label, slot)
+        if job_status.snapshot()[slot]["status"] == "running":
+            job_status.log_line(slot, f"오류: {e}")
+            job_status.finish(slot, success=False)
+
+
 class JobBusy(Exception):
     """이미 돌고 있어 수동 실행을 시작하지 않았다. scheduled: 돌고 있는 것이 정기 실행이면 True."""
 
@@ -29,14 +40,7 @@ class SplitJob:
         self.lock = asyncio.Lock()  # 정기와 수동이 함께 쓴다 — 둘이 동시에 돌면 같은 작품을 두 번 처리한다
 
     async def _guarded(self, slot: str, body: Callable[[str], Awaitable[None]]) -> None:
-        """본문을 돌리고, 본문이 스스로 끝내지 못한 예외(설정 읽기 실패 등)는 칸을 실패로 마무리해 이력에 남긴다."""
-        try:
-            await body(slot)
-        except Exception as e:
-            log.exception("%s 중 예외 (%s)", self.label, slot)
-            if job_status.snapshot()[slot]["status"] == "running":
-                job_status.log_line(slot, f"오류: {e}")
-                job_status.finish(slot, success=False)
+        await run_guarded(self.label, slot, body)
 
     async def start_manual(self, body: Callable[[str], Awaitable[None]]) -> asyncio.Task:
         """수동 실행을 시작한다 — 잠금을 잡고 백그라운드에서 body를 돌린 뒤 어떻게 끝나든 푼다."""

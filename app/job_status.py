@@ -9,6 +9,9 @@ job_history 테이블에도 남긴다 — 스케줄대로 자동 실행된 잡�
 
 import logging
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -29,11 +32,11 @@ class _JobStatus:
 # ── 정기/수동 구분 ──
 # 정기 실행과 수동 실행이 같은 작업을 쓰면 실시간 상태 칸도 둘로 나눈다(수동 실행 화면에 정기 실행 결과가 섞이지 않게).
 # 정기 칸은 작업 이름 그대로("archive"), 수동 칸은 이름 뒤에 "_manual"("archive_manual") — 실행 이력(통합 이력)에는 둘 다 같은 이름으로 남고 구분(trigger_type)만 다르다.
-# 아직 칸을 나누지 않은 작업(download 등)은 구분 없음("")으로 남는다 — 하나씩 나눠 간다.
+# 칸을 나누지 않은 작업(웹툰 서버 등)과 예전 기록은 구분 없음("")으로 남는다.
 MANUAL_SUFFIX = "_manual"
 TRIGGER_MANUAL = "manual"  # 실행 이력의 구분 값 — repository.JOB_TRIGGER_*와 같은 글자(순환 import 때문에 여기 따로 둔다)
 TRIGGER_SCHEDULED = "scheduled"
-_SPLIT_JOBS = frozenset({"archive", "quick_scan", "discovery", "report"})  # 정기 칸과 수동 칸이 따로 있는 작업(정기 칸 이름)
+_SPLIT_JOBS = frozenset({"archive", "quick_scan", "discovery", "report", "download"})  # 정기 칸과 수동 칸이 따로 있는 작업(정기 칸 이름)
 _MANUAL_ONLY_JOBS = frozenset({"manual", "registry", "metadata_sync", "bulk_move", "subscription"})  # 사용자가 눌러서만 일어나는 일
 
 
@@ -54,7 +57,8 @@ def trigger_of(job_name: str) -> str:
 _statuses: dict[str, _JobStatus] = {
     "discovery": _JobStatus(),  # 정기(스케줄) 신작 스캔
     "discovery_manual": _JobStatus(),  # 수동 신작 스캔("지금 실행") — 수동 실행 화면이 보는 칸
-    "download": _JobStatus(),
+    "download": _JobStatus(),  # 정기(스케줄)·기다무 충전 시각 다운로드
+    "download_manual": _JobStatus(),  # 수동 다운로드("지금 실행") — 수동 실행 화면이 보는 칸
     "manual": _JobStatus(),
     "registry": _JobStatus(),
     "metadata_sync": _JobStatus(),
@@ -88,6 +92,30 @@ def log_line(job_name: str, line: str) -> None:
         st.log.append(f"{_now()} — {line}")
         if len(st.log) > _MAX_LOG_LINES:
             st.log = st.log[-_MAX_LOG_LINES:]
+
+
+# 다운로드는 안쪽 깊은 곳(네이버/카카오 작품 처리)에서 로그를 남긴다 — 칸 이름을 일일이 넘기지 않고, 지금 도는 실행이 정해 둔 칸으로 가게 한다.
+# ContextVar라서 동시에 도는 정기/수동 실행(서로 다른 태스크)이 각자의 칸을 쓴다.
+_download_slot: ContextVar[str] = ContextVar("download_slot", default="download")
+
+
+@contextmanager
+def download_slot(slot: str) -> Iterator[None]:
+    """이 안에서 log_download가 남기는 로그를 slot 칸으로 보낸다."""
+    token = _download_slot.set(slot)
+    try:
+        yield
+    finally:
+        _download_slot.reset(token)
+
+
+def download_slot_name() -> str:
+    return _download_slot.get()
+
+
+def log_download(line: str) -> None:
+    """지금 도는 다운로드 실행의 칸(정기 "download" / 수동 "download_manual")에 로그를 남긴다."""
+    log_line(_download_slot.get(), line)
 
 
 def record_event(job_name: str, lines: list[str], success: bool = True) -> None:

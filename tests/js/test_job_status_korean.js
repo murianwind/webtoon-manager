@@ -4,7 +4,7 @@ const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const jobs = {
     manual: { status: "running", log: [] }, discovery_manual: { status: "idle", log: [] }, quick_scan_manual: { status: "success", log: [] },
-    download: { status: "error", log: [] }, metadata_sync: { status: "idle", log: [] }, report_manual: { status: "idle", log: [] },
+    download_manual: { status: "error", log: [] }, metadata_sync: { status: "idle", log: [] }, report_manual: { status: "idle", log: [] },
     archive_manual: { status: "error", log: [] }, bulk_move: { status: "success", log: [] }, registry: { status: "error", log: [] },
   };
   const T = "2026-12-02T02:00:00+00:00";
