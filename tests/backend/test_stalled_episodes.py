@@ -6,6 +6,7 @@ import asyncio
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from fakes import run_manual_report
 from app import db, discord_config, list_alert, report_dispatch, report_seen, repository, stalled_episodes
 db.get_connection()
 import app.scheduler as scheduler
@@ -103,7 +104,7 @@ sent = []
 async def fake_send(session, text): sent.append(text)
 scheduler.report_job.discord_notify.send_webhook_notification = fake_send
 rs = scheduler.report_sections
-async def _empty(session, settings): return []
+async def _empty(session, settings, **k): return []
 rs.collect_naver_new_titles = rs.collect_kakao_new_titles = rs.collect_unregistered_new_episodes = rs.collect_kakao_new_episodes = _empty
 counter = [0]
 async def batch(now):
@@ -143,7 +144,7 @@ async def flow():
     scheduler.report_job.discord_notify.send_webhook_notification = fake_send
     # Scenario 13: 테스트 발송 버튼은 대상이 있으면 보여 주되 알림 기록은 건드리지 않는다(받은 이력이 없어도 정체 작품만으로 보낸다)
     with db.write_transaction() as cx: cx.execute("DELETE FROM episode_history")
-    before = len(sent); await scheduler.run_test_report(); assert len(sent) == before + 1 and "회차가 늘지 않는 카카오 웹툰" in sent[-1] and row(13)["stall_notified"] is False
+    before = len(sent); await run_manual_report(scheduler); assert len(sent) == before + 1 and "회차가 늘지 않는 카카오 웹툰" in sent[-1] and row(13)["stall_notified"] is False
     print("5) 리포트 연동 OK")
 
 async def failing_send(session, text): raise RuntimeError("웹훅 실패")

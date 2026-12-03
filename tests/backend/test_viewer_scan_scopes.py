@@ -94,7 +94,7 @@ sent = []; discord_notify.send_webhook_notification = discord_fake(sent, result=
 from app import list_alert; list_alert.should_attach = lambda now: False
 async def _no_new(session, settings): return []
 scheduler.report_sections.collect_naver_new_titles = scheduler.report_sections.collect_kakao_new_titles = _no_new
-async def fake_sections(session, settings, *, force_test): return [], []
+async def fake_sections(session, settings, *, force_test, **k): return [], []
 scheduler.report_job.collect_new_episode_sections = fake_sections
 async def fake_reader(session, base, name, timeout): return None
 webtoon_server_client.fetch_reader_url = fake_reader

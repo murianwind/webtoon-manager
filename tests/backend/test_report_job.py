@@ -1,18 +1,19 @@
 """리포트 작업 특성 테스트 — 기준 시각이 없을 때, 묶음 발송, 테스트 발송(오늘/어제 대체), 뷰어 링크 조회, 수집 옵션. (리팩터링 전후 동작이 같음을 고정한다)
-옛 "until 없는 일반 발송" 경로는 운영에서 부르는 곳이 없어서 없앴다 — 일반 발송은 send_batch_report(묶음의 끝), 테스트 발송은 run_test_report다."""
+옛 "until 없는 일반 발송" 경로는 운영에서 부르는 곳이 없어서 없앴다 — 일반 발송은 send_batch_report(묶음의 끝), 테스트 발송(리포트 발송 버튼)은 start_report_manual이다."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 
 from app import db, repository, scheduler, job_status, discord_notify, webtoon_server_client
-from fakes import discord_fake
+from fakes import discord_fake, run_manual_report
+from app.scheduler.split_job import JobBusy
 db.get_connection()
 
 sent = []; lookups = []; collected = []
 fake_send = discord_fake(sent, result=None)
 discord_notify.send_webhook_notification = fake_send
 NEW = {"naver": [], "kakao": []}                                                                                        # 수집 결과(새 에피소드 요약) — 시나리오에서 바꾼다
-async def fake_naver(session, settings): collected.append("naver"); return list(NEW["naver"])
-async def fake_kakao(session, settings): collected.append("kakao"); return list(NEW["kakao"])
+async def fake_naver(session, settings, **k): collected.append("naver"); return list(NEW["naver"])
+async def fake_kakao(session, settings, **k): collected.append("kakao"); return list(NEW["kakao"])
 scheduler.report_sections.collect_unregistered_new_episodes = fake_naver; scheduler.report_sections.collect_kakao_new_episodes = fake_kakao
 async def no_new_titles(session, settings): return []                                                             # 신규 웹툰 수집은 이 테스트의 관심사가 아니다 — 실제 네이버/카카오 목록을 부르지 않게(CI에서만 실패한 적이 있다)
 scheduler.report_sections.collect_naver_new_titles = no_new_titles; scheduler.report_sections.collect_kakao_new_titles = no_new_titles
@@ -24,9 +25,9 @@ def reset():
     sent.clear(); lookups.clear(); collected.clear(); job_status.start("report")
 async def run(force=False):
     reset()
-    if force: await scheduler.run_test_report()                                                                         # 리포트 발송 버튼(테스트 발송)
+    if force: await run_manual_report(scheduler)                                                                         # 리포트 발송 버튼(테스트 발송)
     else: await scheduler.send_batch_report(datetime.now(timezone.utc).isoformat())                                    # 1분 확인이 묶음을 확정하고 부르는 발송(묶음의 끝 = 지금)
-    return list(sent), job_status.snapshot()["report"]
+    return list(sent), job_status.snapshot()["report_manual" if force else "report"]
 def log_of(s): return "\n".join(s["log"])
 def add_row(title_id, name, no, platform, when=None, status="success"):
     repository.add_episode_history(title_id, name, no, f"{no}화", status, platform=platform)
@@ -91,13 +92,14 @@ async def main():
     NEW["naver"] = []
     print("6) 요약만 있을 때 OK")
 
-    # ── 7. 이미 실행 중이면(리포트 작업 잠금) 테스트 발송은 건너뛴다 — 겹쳐서 두 번 보내지 않게 ──
+    # ── 7. 이미 실행 중이면(리포트 작업 잠금) 테스트 발송은 시작하지 않는다 — 겹쳐서 두 번 보내지 않게(수동 화면에는 409로 안내, test_report_trigger_split) ──
     NEW["naver"] = [("11", "겹침확인작", 1)]
     async def overlapped():
-        async with scheduler.report_job._report_job_lock:
-            reset(); await scheduler.run_test_report()
-    await asyncio.wait_for(overlapped(), 3)
-    assert sent == [] and "이미 실행 중이라 건너뜁니다" in log_of(job_status.snapshot()["report"]), sent
+        async with scheduler.report_job.JOB.lock:
+            reset()
+            try: await scheduler.start_report_manual()
+            except JobBusy: return True
+    assert await asyncio.wait_for(overlapped(), 3) is True and sent == [], sent
     NEW["naver"] = []
     print("7) 겹침 방지 OK")
 asyncio.run(main())

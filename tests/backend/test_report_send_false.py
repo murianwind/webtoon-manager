@@ -8,7 +8,7 @@ from fakes import discord_fake
 db.get_connection()
 
 sent = []
-async def none(session, settings): return []
+async def none(session, settings, **k): return []
 scheduler.report_sections.collect_unregistered_new_episodes = none; scheduler.report_sections.collect_kakao_new_episodes = none
 scheduler.report_sections.collect_naver_new_titles = none; scheduler.report_sections.collect_kakao_new_titles = none
 async def new_titles(session, settings): return [("12", "신규 네이버")]

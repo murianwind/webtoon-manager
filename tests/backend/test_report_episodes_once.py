@@ -3,19 +3,19 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 from app import db, repository, scheduler, job_status, discord_notify, report_seen
-from fakes import discord_fake
+from fakes import discord_fake, run_manual_report
 db.get_connection()
 
 sent = []
 fake_send = discord_fake(sent, result=None)
 discord_notify.send_webhook_notification = fake_send
-async def none(session, settings): return []
+async def none(session, settings, **k): return []
 scheduler.report_sections.collect_unregistered_new_episodes = none; scheduler.report_sections.collect_kakao_new_episodes = none
 async def no_new_titles(session, settings): return []                                                             # 신규 웹툰 수집은 이 테스트의 관심사가 아니다 — 실제 네이버/카카오 목록을 부르지 않게(CI에서만 실패한 적이 있다)
 scheduler.report_sections.collect_naver_new_titles = no_new_titles; scheduler.report_sections.collect_kakao_new_titles = no_new_titles
 
 async def report(force=False):
-    sent.clear(); job_status.start("report"); await (scheduler.run_test_report() if force else scheduler.send_batch_report(datetime.now(timezone.utc).isoformat())); return list(sent)
+    sent.clear(); job_status.start("report"); await (run_manual_report(scheduler) if force else scheduler.send_batch_report(datetime.now(timezone.utc).isoformat())); return list(sent)
 def add(title_id, name, no, platform, status="success"): repository.add_episode_history(title_id, name, no, f"{no}화", status, "오류" if status == "failed" else "", platform=platform)
 
 async def main():

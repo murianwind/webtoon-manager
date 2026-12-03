@@ -24,12 +24,15 @@ MIN = lambda n: timedelta(minutes=n)
 LAST_SENT = "report_last_sent_at"
 
 sent = []; SCAN = {}; SECTIONS = {"naver": [], "kakao": []}; VIEWER = {}
-fake_send = discord_fake(sent, result=None)
+_fake_send = discord_fake(sent, result=None)
+async def fake_send(session, message, *a, **k):
+    assert scheduler.report_job.JOB.lock.locked(), "1분 확인의 정기 발송은 리포트 잠금을 잡고 보낸다(수동 발송 버튼과 겹치지 않게)"
+    return await _fake_send(session, message, *a, **k)
 discord_notify.send_webhook_notification = fake_send
 async def fake_start(session, base, token, timeout, scope): SCAN["start"].append((base, token)); SCAN["scopes"].append(scope); return SCAN["start_result"], True
 async def fake_status(session, base, token, timeout, scope): SCAN["poll"] += 1; return {"running": SCAN["running"]}
 webtoon_server_client.start_scan = fake_start; webtoon_server_client.scan_status = fake_status
-async def fake_sections(session, settings, *, force_test): return list(SECTIONS["naver"]), list(SECTIONS["kakao"])
+async def fake_sections(session, settings, *, force_test, **k): return list(SECTIONS["naver"]), list(SECTIONS["kakao"])
 scheduler.report_job.collect_new_episode_sections = fake_sections
 async def fake_reader(session, base, name, timeout): return VIEWER.get(name)
 webtoon_server_client.fetch_reader_url = fake_reader

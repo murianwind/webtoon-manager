@@ -40,7 +40,7 @@ from app.scheduler import quick_scan_job
 from app.scheduler.quick_scan_job import run_quick_scan_nightly, start_quick_scan_manual
 from app.scheduler.report_job import (
     _SETTING_KEY_REPORT_LAST_SENT_AT,
-    run_test_report,
+    start_report_manual,
     send_batch_report,
     send_list_alert,
 )
@@ -91,7 +91,7 @@ __all__ = [
     "quick_scan_job",
     "run_download_job",
     "run_kakao_catalog_refresh_job",
-    "run_test_report",
+    "start_report_manual",
     "send_batch_report",
     "send_list_alert",
     "run_report_tick",

@@ -59,3 +59,8 @@ def capture_discord(sent, **options):
     fake_send = discord_fake(sent, **options)
     discord_notify.send_webhook_notification = fake_send
     return fake_send
+
+
+async def run_manual_report(scheduler):
+    """리포트 발송 버튼(수동 발송)을 눌러 끝날 때까지 기다린다 — 결과는 상태 칸 "report_manual"에 남는다."""
+    await (await scheduler.start_report_manual())
