@@ -26,7 +26,7 @@ DEFAULT_BATCH_MINUTES = 10
 SEND_RETRY_MINUTES = 10  # 리포트 전송이 실패하면 이만큼 뒤에 다시 시도한다
 MAX_SEND_ATTEMPTS = 6  # 한 묶음을 이 횟수만큼 시도해도 실패하면 포기한다(웹훅 주소가 잘못된 경우 영원히 반복하지 않게) — 이력은 남아서 다음 리포트에 같이 담긴다
 MAX_BATCH_MINUTES = 24 * 60
-DOWNLOAD_JOBS = ("download", "manual")  # 이 작업들이 끝나면 "다운로드가 끝났다"로 센다
+DOWNLOAD_JOBS = ("download", "download_manual", "manual")  # 이 작업들이 끝나면 "다운로드가 끝났다"로 센다
 
 _KST = ZoneInfo("Asia/Seoul")
 _DAY_LABELS = {"mon": "월", "tue": "화", "wed": "수", "thu": "목", "fri": "금", "sat": "토", "sun": "일"}

@@ -156,5 +156,8 @@ async def trigger_download_job(target: str | None = None):
         target = await asyncio.to_thread(_default_manual_download_target)
     if target not in schedule_config.VALID_TARGETS:
         raise HTTPException(status_code=400, detail=f"대상은 {schedule_config.VALID_TARGETS} 중 하나여야 합니다.")
-    asyncio.create_task(scheduler_mod.run_download_job(target))
+    try:
+        await scheduler_mod.start_download_manual(target)
+    except JobBusy as busy:
+        raise HTTPException(status_code=409, detail=str(busy)) from busy
     return {"status": "started", "target": target}

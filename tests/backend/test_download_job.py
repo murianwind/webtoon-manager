@@ -6,6 +6,7 @@ import asyncio
 from app import cookie_health, daily_plus, db, job_status, repository, waitfree_sync
 db.get_connection()
 import app.scheduler.download_job as dj
+from app.scheduler.split_job import JobBusy
 
 real_sleep = asyncio.sleep
 async def no_sleep(seconds, *a, **k): await real_sleep(0)
@@ -23,8 +24,11 @@ async def fake_finalize(session, tracker):
     if state["cookie_fail"]: raise RuntimeError("쿠키 판단 오류")
 dj._download_new_episodes_for_one, dj._download_kakao_subscriptions = fake_naver, fake_kakao
 cookie_health.finalize_and_notify = fake_finalize
-run = lambda target="naver", scheduled=False: asyncio.run(dj.run_download_job(target, scheduled))
-snap = lambda: job_status.snapshot()["download"]
+last = {"slot": "download_manual"}
+def run(target="naver", scheduled=False):
+    last["slot"] = "download" if scheduled else "download_manual"                                                              # 정기 실행은 "download" 칸, 수동 실행은 "download_manual" 칸에 남는다
+    asyncio.run(dj.run_download_job(target, scheduled))
+snap = lambda: job_status.snapshot()[last["slot"]]
 text = lambda: "\n".join(snap()["log"])
 def reset():
     calls.update(naver=[], kakao=[], finalize=0); boom.clear(); state.update(kakao_fail=False, cookie_fail=False)
@@ -62,15 +66,18 @@ reset(); state["cookie_fail"] = True; run("naver"); assert snap()["status"] == "
 print("4) 카카오/쿠키 판단 실패 OK")
 
 # Scenario 5: 겹치는 실행 — 같은 플랫폼을 이미 맡은 실행이 있으면 건너뛰고, 일부만 겹치면 나머지만 실행한다. 맡은 플랫폼은 끝나면(예외로 끝나도) 풀린다. 알 수 없는 대상은 네이버로
-reset(); dj._download_claimed_platforms.add("naver"); run("naver"); assert calls["naver"] == [] and "이미 실행 중이거나 대기 중이라 건너뜁니다" in text()
-reset(); dj._download_claimed_platforms.add("naver"); run("both"); assert calls == {"naver": [], "kakao": [False], "finalize": 1} and "나머지만 실행합니다" in text(), calls
-assert dj._download_claimed_platforms == {"naver"}, "다른 실행이 맡은 것은 그대로, 이 실행이 맡았던 것만 풀린다"
+reset(); dj._download_claimed_platforms["naver"] = "download"; run("naver", scheduled=True); assert calls["naver"] == [] and "이미 실행 중이거나 대기 중인 다운로드" in "\n".join(repository.list_job_history(1)[0]["log"]), "정기 실행은 건너뛰고 [정기] 이력에 남긴다"
+try: run("naver"); raise AssertionError("수동 실행은 겹치면 JobBusy")
+except JobBusy: pass
+assert calls["naver"] == []
+reset(); dj._download_claimed_platforms["naver"] = "download"; run("both"); assert calls == {"naver": [], "kakao": [False], "finalize": 1} and "나머지만 실행합니다" in text(), calls
+assert dj._download_claimed_platforms == {"naver": "download"}, "다른 실행이 맡은 것은 그대로, 이 실행이 맡았던 것만 풀린다"
 reset(); run("이상한대상"); assert sorted(calls["naver"]) == ["1", "2"]
-async def crash(platforms, scheduled=False, partial=False): raise RuntimeError("작업 자체가 죽음")
+async def crash(platforms, scheduled=False, partial=False, slot="download"): raise RuntimeError("작업 자체가 죽음")
 real_impl = dj._run_download_job_impl; dj._run_download_job_impl = crash; reset()
 try: run("naver")
 except RuntimeError: pass
-assert dj._download_claimed_platforms == set(), "예외로 끝나도 맡은 플랫폼이 풀려야 다음 실행이 막히지 않는다"
+assert dj._download_claimed_platforms == {}, "예외로 끝나도 맡은 플랫폼이 풀려야 다음 실행이 막히지 않는다"
 dj._run_download_job_impl = real_impl
 print("5) 중복 실행 방지 OK")
 

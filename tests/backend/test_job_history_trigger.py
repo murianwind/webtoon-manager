@@ -48,7 +48,9 @@ r = run("archive");        assert (r["job_name"], r["trigger_type"], r["status"]
 r = run("archive_manual", ok=False); assert (r["job_name"], r["trigger_type"], r["status"]) == ("archive", "manual", "error") and "archive_manual 로그" in r["log"][0], r
 for name in ("manual", "registry", "metadata_sync", "bulk_move"):
     r = run(name); assert (r["job_name"], r["trigger_type"]) == (name, "manual"), (name, r)
-r = run("download");      assert (r["job_name"], r["trigger_type"]) == ("download", ""), "아직 나누지 않은 작업은 구분 없음: %s" % r
+r = run("download");      assert (r["job_name"], r["trigger_type"]) == ("download", "scheduled"), r
+r = run("download_manual"); assert (r["job_name"], r["trigger_type"]) == ("download", "manual"), r
+r = run("viewer_server"); assert (r["job_name"], r["trigger_type"]) == ("viewer_server", ""), "나누지 않은 작업은 구분 없음: %s" % r
 print("4) 상태 칸 → 이력 이름/구분 OK")
 
 # Scenario 5: record_event도 같은 규칙 — 구독/작가 등록은 수동, 아카이빙(정기 칸 이름)은 정기, 웹툰 서버 연동은 구분 없음
@@ -82,8 +84,8 @@ reset_slots(); job_status.restore_last_runs()
 assert snap()["archive_manual"]["status"] == "success" and snap()["archive_manual"]["log"] == ["더 최근 수동 성공"], snap()["archive_manual"]
 assert snap()["archive"]["status"] == "idle" and snap()["archive"]["log"] == [], "정기 칸은 수동 화면이 보지 않으니 복원하지 않는다"
 repository.add_job_history("registry", T(1), T(1), "error", ["재동기화 실패"], trigger_type="manual")
-repository.add_job_history("download", T(1), T(1), "success", ["구분 없는 작업"])
+repository.add_job_history("viewer_server", T(1), T(1), "success", ["구분 없는 작업"])
 reset_slots(); job_status.restore_last_runs()
-assert snap()["registry"]["status"] == "error" and snap()["download"]["status"] == "success", "수동 전용/아직 나누지 않은 작업은 예전처럼 복원"
+assert snap()["registry"]["status"] == "error" and snap()["viewer_server"]["status"] == "success", "수동 전용/나누지 않은 작업은 예전처럼 복원"
 print("7) 복원 규칙 OK")
 print("ALL PASS")

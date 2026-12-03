@@ -33,14 +33,14 @@ async def _plan_naver_download(
     title_id = webtoon.title_id
     info = await naver_api.fetch_title_info(session, title_id, settings.request_timeout_seconds)
     if info is None:
-        job_status.log_line("download", f"[{webtoon.title}] 정보 조회 실패, 건너뜀")
+        job_status.log_download(f"[{webtoon.title}] 정보 조회 실패, 건너뜀")
         return None
 
     repository.update_is_adult(title_id, info.is_adult)
 
     cookies = get_adult_cookies(settings.cookie_file_path) if info.is_adult else {}
     if info.is_adult and not cookies:
-        job_status.log_line("download", f"[{info.title_name}] 성인 웹툰 인증 쿠키 없음, 건너뜀")
+        job_status.log_download(f"[{info.title_name}] 성인 웹툰 인증 쿠키 없음, 건너뜀")
         return None
     cookies = cookies or {}
 
@@ -49,7 +49,7 @@ async def _plan_naver_download(
         all_episodes = await naver_api.fetch_all_episodes(session, title_id, cookies, settings.request_timeout_seconds)
     except naver_api.NaverApiError as e:
         # 뒤쪽 페이지를 못 받은 불완전한 목록으로 진행하면 빠진 회차가 영영 누락될 수 있다 — 이 작품만 이번엔 건너뛰고 다음 실행에서 다시 시도한다.
-        job_status.log_line("download", f"[{info.title_name}] 회차 목록 조회 실패, 건너뜀 — {e}")
+        job_status.log_download(f"[{info.title_name}] 회차 목록 조회 실패, 건너뜀 — {e}")
         return None
     if info.is_adult:
         # 쿠키 만료 감지용 — 별도 API 호출 없이, 이번에 실제로 받아온 회차 개수를 그대로 신호로 쓴다.
@@ -65,9 +65,7 @@ async def _plan_naver_download(
     last_no = webtoon.last_downloaded_no
     folder_last_no = find_last_downloaded_episode_no(webtoon_dir, free_episodes)
     if folder_last_no > last_no:
-        job_status.log_line(
-            "download", f"[{info.title_name}] 폴더 확인 결과 {folder_last_no}화까지 완료 (DB 기록 {last_no}화에서 갱신)"
-        )
+        job_status.log_download(f"[{info.title_name}] 폴더 확인 결과 {folder_last_no}화까지 완료 (DB 기록 {last_no}화에서 갱신)")
         last_no = folder_last_no
         repository.update_last_downloaded_no(title_id, last_no)
 
@@ -75,7 +73,7 @@ async def _plan_naver_download(
     comicinfo.write_comicinfo_file(webtoon_dir, info)
     if comicinfo.needs_comicinfo(webtoon_dir):  # 지금은 커버 유무만 확인 — 커버는 없을 때만 받음
         await comicinfo.download_cover_image(session, webtoon_dir, info, settings.request_timeout_seconds)
-    job_status.log_line("download", f"[{info.title_name}] ComicInfo.xml 갱신 / 커버 이미지 확인")
+    job_status.log_download(f"[{info.title_name}] ComicInfo.xml 갱신 / 커버 이미지 확인")
 
     return _NaverDownloadPlan(info, cookies, webtoon_dir, [ep for ep in free_episodes if ep.episode_no > last_no])
 
@@ -88,7 +86,7 @@ async def _download_pending_batches(
     너무 오래 걸리기 때문. 하나라도 실패하면 그 즉시 이 작품은 전부 멈추고(실패 이력/알림 목록에 기록) 다음 실행에서 재시도한다."""
     info, pending = plan.info, list(plan.pending)
     total_pending = len(pending)
-    job_status.log_line("download", f"[{info.title_name}] 새 회차 {total_pending}개 다운로드 시작")
+    job_status.log_download(f"[{info.title_name}] 새 회차 {total_pending}개 다운로드 시작")
 
     while pending:
         cap, rest_minutes = download_pacing.limits(settings)  # 설정 화면에서 바꾼 값이 있으면 그 값(배치마다 다시 읽어서 재시작 없이 적용)
@@ -110,7 +108,7 @@ async def _download_pending_batches(
                 timeout_seconds=settings.request_timeout_seconds,
             )
             if not success:
-                job_status.log_line("download", f"[{info.title_name}] {episode.episode_no}화 다운로드 실패 — 다음 실행에서 재시도")
+                job_status.log_download(f"[{info.title_name}] {episode.episode_no}화 다운로드 실패 — 다음 실행에서 재시도")
                 repository.add_episode_history(
                     title_id, info.title_name, episode.episode_no, episode.subtitle, "failed", "이미지 URL 수집 또는 다운로드 오류"
                 )
@@ -120,11 +118,11 @@ async def _download_pending_batches(
             zip_episode_folders(plan.webtoon_dir)
             repository.update_last_downloaded_no(title_id, episode.episode_no)
             repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success")
-            job_status.log_line("download", f"[{info.title_name}] {episode.episode_no}화 완료 (압축 후 폴더 삭제)")
+            job_status.log_download(f"[{info.title_name}] {episode.episode_no}화 완료 (압축 후 폴더 삭제)")
             await asyncio.sleep(settings.delay_seconds)
 
         if pending:
-            job_status.log_line("download", f"[{info.title_name}] {cap}화 받음, 남은 {len(pending)}화는 {rest_minutes:g}분 쉬었다가 이어받기")
+            job_status.log_download(f"[{info.title_name}] {cap}화 받음, 남은 {len(pending)}화는 {rest_minutes:g}분 쉬었다가 이어받기")
             await asyncio.sleep(rest_minutes * 60)
 
 

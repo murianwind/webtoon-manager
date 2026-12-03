@@ -35,12 +35,12 @@ def _record_kakao_batch(webtoon: dict, result, failures: list[dict]) -> None:
     for number, subtitle in result.downloaded_items:
         repository.add_episode_history(series_id, result.title, number, subtitle, "success", platform="kakao")
     if result.error:
-        job_status.log_line("download", f"[{title}] {result.error}")
+        job_status.log_download(f"[{title}] {result.error}")
     elif result.failed is not None:
         repository.add_episode_history(series_id, result.title, result.failed, "", "failed", "이미지 받기 실패", platform="kakao")
         failures.append({"title_name": result.title, "episode_no": result.failed, "subtitle": "이미지 받기 실패"})
     elif not result.downloaded and result.plan.marker is not None and result.plan.marker.warning:
-        job_status.log_line("download", f"[{title}] ⚠ 폴더의 파일(표식)이 사이트 회차와 맞지 않아 번호대로 이어받았습니다")
+        job_status.log_download(f"[{title}] ⚠ 폴더의 파일(표식)이 사이트 회차와 맞지 않아 번호대로 이어받았습니다")
 
 
 async def _download_kakao_title(client, settings, webtoon: dict, root: str, failures: list[dict], *, use_rental_tickets: bool = False, session=None):
@@ -56,12 +56,12 @@ async def _download_kakao_title(client, settings, webtoon: dict, root: str, fail
         try:
             result = await kakao_page_download.run_download(
                 client, series_id=series_id, title=None, download_root=root, max_episodes=max_episodes,
-                on_progress=lambda line, t=title: job_status.log_line("download", f"[{t}] {line}"),
+                on_progress=lambda line, t=title: job_status.log_download(f"[{t}] {line}"),
                 use_rental_tickets=use_rental_tickets,
             )
         except Exception as e:
             log.error("카카오페이지 웹툰(series_id=%s) 다운로드 중 예외 — 다음으로 진행: %s", series_id, e)
-            job_status.log_line("download", f"[{title}] 처리 중 오류: {e}")
+            job_status.log_download(f"[{title}] 처리 중 오류: {e}")
             failures.append({"title_name": title, "episode_no": None, "subtitle": str(e)})
             return None
         _record_kakao_batch(webtoon, result, failures)
@@ -71,9 +71,9 @@ async def _download_kakao_title(client, settings, webtoon: dict, root: str, fail
         if remaining <= 0:
             break
         if batch == _KAKAO_MAX_BATCHES_PER_TITLE:
-            job_status.log_line("download", f"[{title}] 한 번에 받을 배치가 너무 많아 여기서 멈춥니다(남은 {remaining}화는 다음 실행에서)")
+            job_status.log_download(f"[{title}] 한 번에 받을 배치가 너무 많아 여기서 멈춥니다(남은 {remaining}화는 다음 실행에서)")
             break
-        job_status.log_line("download", f"[{title}] {len(result.downloaded)}화 받음, 남은 {remaining}화는 {rest_minutes:g}분 쉬었다가 이어받기")
+        job_status.log_download(f"[{title}] {len(result.downloaded)}화 받음, 남은 {remaining}화는 {rest_minutes:g}분 쉬었다가 이어받기")
         await asyncio.sleep(rest_minutes * 60)
     return result
 
@@ -87,7 +87,7 @@ async def _notify_kakao_rental_used(session, webtoon: dict, result) -> None:
     left = f" 남은 대여권 {result.rental_remaining}장" if result.rental_remaining is not None else ""
     message = f"[{result.title or webtoon['title']}] 대여권 {len(result.rental_used)}장을 사용했습니다 ({numbers}).{left}"
     if not await discord_notify.send_webhook_notification(session, message):
-        job_status.log_line("download", f"[{webtoon['title']}] 대여권 사용 알림을 보내지 못했습니다(웹훅 없음/전송 실패)")
+        job_status.log_download(f"[{webtoon['title']}] 대여권 사용 알림을 보내지 못했습니다(웹훅 없음/전송 실패)")
 
 
 async def _notify_kakao_ticket_needed(session, webtoon: dict, result) -> None:
@@ -99,7 +99,7 @@ async def _notify_kakao_ticket_needed(session, webtoon: dict, result) -> None:
     message = f"[{result.title or webtoon['title']}] 다음 회차 ({needed.number}번 '{needed.subtitle}')부터는 대여권 충전이 필요합니다."
     if await discord_notify.send_webhook_notification(session, message):
         repository.set_kakao_ticket_notified(webtoon["title_id"], needed.number)
-        job_status.log_line("download", f"[{webtoon['title']}] 대여권 필요 알림 전송 ({needed.number}번 회차)")
+        job_status.log_download(f"[{webtoon['title']}] 대여권 필요 알림 전송 ({needed.number}번 회차)")
 
 
 async def _notify_kakao_caught_up(session, webtoon: dict, result) -> None:
@@ -116,7 +116,7 @@ async def _notify_kakao_caught_up(session, webtoon: dict, result) -> None:
     message = f"[{result.title or webtoon['title']}] 더 이상 받을 회차가 없습니다. (마지막 {last.number}번 '{last.subtitle}')"
     if await discord_notify.send_webhook_notification(session, message):
         repository.set_kakao_caught_up_notified(webtoon["title_id"], last.number)
-        job_status.log_line("download", f"[{webtoon['title']}] 더 이상 받을 회차 없음 알림 전송 (마지막 {last.number}번)")
+        job_status.log_download(f"[{webtoon['title']}] 더 이상 받을 회차 없음 알림 전송 (마지막 {last.number}번)")
 
 
 def _kakao_download_summary(total: int, results: list, use_rental_tickets: bool) -> str:
@@ -146,28 +146,28 @@ async def _download_kakao_subscriptions(
         waiting = [w for w in subscribed if waitfree_sync.is_waiting(w, current)]
         if waiting:
             subscribed = [w for w in subscribed if w not in waiting]
-            job_status.log_line("download", f"충전 시각 전인 기다무 작품 {len(waiting)}개는 건너뜁니다(충전 시각에 맞춰 따로 받습니다)")
+            job_status.log_download(f"충전 시각 전인 기다무 작품 {len(waiting)}개는 건너뜁니다(충전 시각에 맞춰 따로 받습니다)")
     if not subscribed:
         return []
 
     async with kakao_page_download.download_lock:
         root = download_roots.kakao_root(settings)
-        job_status.log_line("download", f"카카오페이지 다운로드 시작 — 구독 중인 웹툰 {len(subscribed)}개 (저장 폴더: {root})")
+        job_status.log_download(f"카카오페이지 다운로드 시작 — 구독 중인 웹툰 {len(subscribed)}개 (저장 폴더: {root})")
         async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
             client = kakao_page_download.client_from_saved_cookies(session, settings.request_timeout_seconds)
             if client is None:
-                job_status.log_line("download", "카카오페이지 로그인 쿠키가 없어서 건너뜁니다(설정에서 쿠키를 저장해주세요)")
+                job_status.log_download("카카오페이지 로그인 쿠키가 없어서 건너뜁니다(설정에서 쿠키를 저장해주세요)")
                 return []
             logged_in = await client.check_login()
             status = kakao_page_auth.cookie_status(kakao_page_auth.load_cookies())
             await kakao_page_auth.notify_if_needed(session, logged_in, status["days_left"])
             if logged_in is False:
-                job_status.log_line("download", "카카오페이지 로그인이 풀려 있어서 건너뜁니다(쿠키를 다시 붙여넣어 주세요)")
+                job_status.log_download("카카오페이지 로그인이 풀려 있어서 건너뜁니다(쿠키를 다시 붙여넣어 주세요)")
                 return []
 
             use_rental_tickets = repository.is_kakao_rental_ticket_auto_use_enabled()
             if use_rental_tickets:
-                job_status.log_line("download", "대여권 자동 사용이 켜져 있습니다 — 기다무로 못 여는 회차는 작품의 보유 대여권으로 엽니다")
+                job_status.log_download("대여권 자동 사용이 켜져 있습니다 — 기다무로 못 여는 회차는 작품의 보유 대여권으로 엽니다")
             results = []  # 작품별 결과(예외로 중단되면 None) — 끝에 요약 한 줄을 남긴다
             for webtoon in subscribed:
                 result = await _download_kakao_title(client, settings, webtoon, root, failures, use_rental_tickets=use_rental_tickets, session=session)
@@ -184,7 +184,7 @@ async def _download_kakao_subscriptions(
                 await _notify_kakao_ticket_needed(session, webtoon, result)
                 await _notify_kakao_caught_up(session, webtoon, result)
                 await asyncio.sleep(settings.delay_seconds)
-            job_status.log_line("download", _kakao_download_summary(len(subscribed), results, use_rental_tickets))
+            job_status.log_download(_kakao_download_summary(len(subscribed), results, use_rental_tickets))
         await _notify_kakao_newly_finished()
     return list(zip(subscribed, results))
 
@@ -201,4 +201,4 @@ async def _notify_kakao_newly_finished() -> None:
         except Exception as e:
             log.error("카카오 완결 알림 전송 중 예외 (series_id=%s): %s", wt["title_id"], e)
     if sent:
-        job_status.log_line("download", f"카카오페이지 완결 확인 알림 {sent}건 전송")
+        job_status.log_download(f"카카오페이지 완결 확인 알림 {sent}건 전송")

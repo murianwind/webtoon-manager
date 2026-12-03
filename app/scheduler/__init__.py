@@ -31,6 +31,7 @@ from app.scheduler.kakao_download import (
 from app.scheduler.download_job import (
     _run_download_job_impl,
     run_download_job,
+    start_download_manual,
 )
 from app.scheduler.archive_job import (
     run_archive_job,
@@ -90,6 +91,7 @@ __all__ = [
     "start_quick_scan_manual",
     "quick_scan_job",
     "run_download_job",
+    "start_download_manual",
     "run_kakao_catalog_refresh_job",
     "start_report_manual",
     "send_batch_report",
