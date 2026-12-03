@@ -4,7 +4,7 @@ const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const server = { status: "idle", log: [], cancelAnswer: "requested", posts: [] };
   const { w, run } = makeApp({
-    "/api/jobs/status": () => ({ archive: { status: server.status, log: server.log } }),
+    "/api/jobs/status": () => ({ archive_manual: { status: server.status, log: server.log } }),
     "/api/archive/cancel": (opts) => { server.posts.push(opts && opts.method); return { status: server.cancelAnswer }; },
     "/api/archive/targets": [], "/api/webtoons": [],
   });

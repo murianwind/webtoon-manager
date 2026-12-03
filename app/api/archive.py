@@ -21,6 +21,7 @@ from app.archiver import cancel
 from app import rclone_client
 from app import rclone_updater
 from app.config import get_settings
+from app.scheduler import archive_job
 from app.scheduler.archive_job import log_failure_summary, read_numbers_provider_for
 from app.path_guard import PathOutsideRootError, resolve_under_root
 
@@ -607,67 +608,88 @@ class ArchiveRunIn(BaseModel):
     full_move: bool = False
 
 
+_MANUAL_JOB = "archive_manual"  # 수동 실행 화면이 보는 상태 칸 — 정기 아카이빙("archive")과 따로다
+
+
 @router.post("/archive/run")
 async def run_archive_now(payload: ArchiveRunIn):
+    """수동 "지금 이동" — 정기 아카이빙과 같은 잠금을 쓴다(둘이 같은 파일을 동시에 옮기지 않게). 정기 실행 중이면 시작하지 않는다."""
     settings = get_settings()
+    if archive_job.archive_lock.locked():
+        manual_running = job_status.snapshot()[_MANUAL_JOB]["status"] == "running"
+        raise HTTPException(
+            status_code=409,
+            detail="이미 아카이빙이 실행 중입니다." if manual_running else "정기 아카이빙이 실행 중이라 시작하지 않았습니다. 끝난 뒤 다시 눌러 주세요.",
+        )
+    await archive_job.archive_lock.acquire()  # 위에서 비어 있음을 확인했고 그 사이에 양보하지 않으므로 바로 잡힌다
     cancel.reset()  # 지난 중단 요청을 이어받지 않는다
-    job_status.start("archive")
+    job_status.start(_MANUAL_JOB)
 
     async def _run():
         try:
-            update_result = await rclone_updater.check_and_update()
-            job_status.log_line("archive", update_result)
-        except Exception as e:
-            job_status.log_line("archive", f"rclone 업데이트 확인 중 오류(무시하고 계속): {e}")
-
-        failures: list[tuple[str, str, str]] = []  # 이동 실패 (작품, 파일, 사유) — 하나라도 있으면 실행 결과를 실패로 남긴다
-        try:
-            # 뷰어 서버가 설정돼 있으면 읽은 회차만 옮기고 읽음 상태를 알 수 없는 작품은 옮기지 않는다(완결 처리 이동은 읽음 상태를 보지 않는다)
-            async with read_numbers_provider_for(settings, source="지금 이동(수동)") as provider:
-                if payload.title_ids:
-                    moved = await asyncio.to_thread(
-                        archiver.manual_archive_now, settings.archive_root, download_roots.naver_root(settings), payload.title_ids, settings.rclone_config_path,
-                        lambda msg: job_status.log_line("archive", msg), payload.full_move, download_roots.kakao_root(settings), provider, failures,
-                    )
-                else:
-                    all_ids = [t.title_id for t in repository.list_archive_targets() if t.enabled]
-                    moved = await asyncio.to_thread(
-                        archiver.manual_archive_now, settings.archive_root, download_roots.naver_root(settings), all_ids, settings.rclone_config_path,
-                        lambda msg: job_status.log_line("archive", msg), False, download_roots.kakao_root(settings), provider, failures,
-                    )
-            if cancel.is_requested():
-                job_status.log_line("archive", "사용자 요청으로 중단했습니다 (이미 옮긴 파일은 그대로, 남은 파일은 다음 실행에서 이어서 옮깁니다)")
-            if payload.title_ids:
-                job_status.log_line("archive", f"{moved}개 파일 이동 완료")
-                viewer_scan.note_library_changed(moved, source="지금 이동(수동)")  # 옮긴 파일이 있으면 뷰어 서버가 다시 훑게 한다(연동이 켜져 있을 때만)
-            else:
-                job_status.log_line("archive", f"지정 웹툰 {moved}개 파일 이동 완료")
-
-                pending_moved = await asyncio.to_thread(
-                    archiver.process_pending_finish_archives, settings.archive_root, download_roots.naver_root(settings), settings.rclone_config_path,
-                    lambda msg: job_status.log_line("archive", msg), None, failures, download_roots.kakao_root(settings),
-                )
-                job_status.log_line("archive", f"완결 구독해제 대기열 {pending_moved}개 파일 이동 완료")
-                viewer_scan.note_library_changed(moved + pending_moved, source="지금 이동(수동)")
-
-            log_failure_summary(failures)
-            job_status.finish("archive", success=not failures)
-        except Exception as e:
-            job_status.log_line("archive", f"오류: {e}")
-            job_status.finish("archive", success=False)
+            await _run_manual_archive(payload, settings)
+        finally:
+            archive_job.archive_lock.release()  # 어떻게 끝나든(성공/실패/예외) 풀어야 다음 실행이 막히지 않는다
 
     asyncio.create_task(_run())
     return {"status": "started"}
+
+
+async def _run_manual_archive(payload: ArchiveRunIn, settings) -> None:
+    try:
+        update_result = await rclone_updater.check_and_update()
+        job_status.log_line(_MANUAL_JOB, update_result)
+    except Exception as e:
+        job_status.log_line(_MANUAL_JOB, f"rclone 업데이트 확인 중 오류(무시하고 계속): {e}")
+
+    failures: list[tuple[str, str, str]] = []  # 이동 실패 (작품, 파일, 사유) — 하나라도 있으면 실행 결과를 실패로 남긴다
+    try:
+        # 뷰어 서버가 설정돼 있으면 읽은 회차만 옮기고 읽음 상태를 알 수 없는 작품은 옮기지 않는다(완결 처리 이동은 읽음 상태를 보지 않는다)
+        async with read_numbers_provider_for(settings, source="지금 이동(수동)") as provider:
+            if payload.title_ids:
+                moved = await asyncio.to_thread(
+                    archiver.manual_archive_now, settings.archive_root, download_roots.naver_root(settings), payload.title_ids, settings.rclone_config_path,
+                    lambda msg: job_status.log_line(_MANUAL_JOB, msg), payload.full_move, download_roots.kakao_root(settings), provider, failures,
+                )
+            else:
+                all_ids = [t.title_id for t in repository.list_archive_targets() if t.enabled]
+                moved = await asyncio.to_thread(
+                    archiver.manual_archive_now, settings.archive_root, download_roots.naver_root(settings), all_ids, settings.rclone_config_path,
+                    lambda msg: job_status.log_line(_MANUAL_JOB, msg), False, download_roots.kakao_root(settings), provider, failures,
+                )
+        if cancel.is_requested():
+            job_status.log_line(_MANUAL_JOB, "사용자 요청으로 중단했습니다 (이미 옮긴 파일은 그대로, 남은 파일은 다음 실행에서 이어서 옮깁니다)")
+        if payload.title_ids:
+            job_status.log_line(_MANUAL_JOB, f"{moved}개 파일 이동 완료")
+            viewer_scan.note_library_changed(moved, source="지금 이동(수동)")  # 옮긴 파일이 있으면 뷰어 서버가 다시 훑게 한다(연동이 켜져 있을 때만)
+        else:
+            job_status.log_line(_MANUAL_JOB, f"지정 웹툰 {moved}개 파일 이동 완료")
+
+            pending_moved = await asyncio.to_thread(
+                archiver.process_pending_finish_archives, settings.archive_root, download_roots.naver_root(settings), settings.rclone_config_path,
+                lambda msg: job_status.log_line(_MANUAL_JOB, msg), None, failures, download_roots.kakao_root(settings),
+            )
+            job_status.log_line(_MANUAL_JOB, f"완결 구독해제 대기열 {pending_moved}개 파일 이동 완료")
+            viewer_scan.note_library_changed(moved + pending_moved, source="지금 이동(수동)")
+
+        log_failure_summary(failures, _MANUAL_JOB)
+        job_status.finish(_MANUAL_JOB, success=not failures)
+    except Exception as e:
+        job_status.log_line(_MANUAL_JOB, f"오류: {e}")
+        job_status.finish(_MANUAL_JOB, success=False)
 
 
 @router.post("/archive/cancel")
 async def cancel_archive():
     """실행 중인 아카이빙을 중단한다 — 지금 옮기는 파일은 끝까지 옮긴 뒤 멈추고 남은 파일과 남은 작품은 옮기지 않는다(정기 실행과 "지금 이동" 모두).
     실행 중이 아니면 요청을 받지 않는다(남은 요청이 다음 실행에 영향을 주지 않게)."""
-    if job_status.snapshot()["archive"]["status"] != "running":
+    statuses = job_status.snapshot()
+    running = [name for name in ("archive", _MANUAL_JOB) if statuses[name]["status"] == "running"]  # 정기 칸/수동 칸 — 돌고 있는 쪽
+    if not running:
         return {"status": "idle"}
     cancel.request()
-    job_status.log_line("archive", "중단 요청을 받았습니다 — 지금 옮기는 파일을 끝낸 뒤 멈춥니다")
+    for name in running:
+        job_status.log_line(name, "중단 요청을 받았습니다 — 지금 옮기는 파일을 끝낸 뒤 멈춥니다")
     return {"status": "requested"}
 
 

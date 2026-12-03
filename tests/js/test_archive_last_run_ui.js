@@ -4,7 +4,7 @@ const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const server = { status: "idle", log: [] };
   const { w, run, calls } = makeApp({
-    "/api/jobs/status": () => ({ archive: { status: server.status, log: server.log } }),
+    "/api/jobs/status": () => ({ archive_manual: { status: server.status, log: server.log } }),
     "/api/archive/targets": [], "/api/webtoons": [],
   });
   await idle();

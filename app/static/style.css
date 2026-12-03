@@ -826,6 +826,9 @@ select {
   text-overflow: clip !important;
   overflow-wrap: anywhere;
 }
+.badge.job-history-trigger { margin-right: 6px; }
+.badge.trigger-scheduled { background: #eef2ff; color: #3949ab; }
+.badge.trigger-manual { background: #fff4e5; color: #b26a00; }
 .job-history-delete-btn {
   font-size: 11px;
   padding: 3px 8px;

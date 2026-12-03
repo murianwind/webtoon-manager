@@ -382,6 +382,7 @@ document.getElementById("btn-run-archive-now").addEventListener("click", async (
   } catch (e) {
     btn.disabled = false;
     alert(e.message);
+    await resumeArchiveJobStatusIfRunning(); // 정기 실행이 먼저 돌고 있어서 거절당한 경우 — 화면도 정기 실행 중 상태(안내 한 줄, 이동 잠금)로 바꾼다
   }
 });
 
@@ -413,6 +414,16 @@ document.getElementById("btn-cancel-archive").addEventListener("click", async ()
   }
 });
 
+// 수동 실행 화면의 아카이빙 칸 — 수동 실행("지금 이동", 서버의 archive_manual 칸)의 결과와 로그만 보여 준다.
+// 정기 아카이빙(archive 칸)은 로그를 섞지 않고, 실행 중일 때만 안내 한 줄과 "지금 이동" 잠금으로 나타난다(둘이 동시에 돌지 않게). 정기 실행의 기록은 이력 탭의 통합 이력에서 본다.
+function renderArchiveManualState(manual, scheduledRunning) {
+  applyJobBadge(document.getElementById("archive-status-badge"), manual.status);
+  renderJobLog("archive", manual.log || []);
+  document.getElementById("archive-scheduled-note").classList.toggle("hidden", !scheduledRunning);
+  document.getElementById("btn-run-archive-now").disabled = manual.status === "running" || scheduledRunning;
+  updateArchiveCancelButton(manual.status === "running"); // 중단 버튼은 이 화면에서 시작한 수동 실행에만 — 정기 실행은 이 화면이 다루지 않는다
+}
+
 async function refreshArchiveJobStatus() {
   let statuses;
   try {
@@ -420,20 +431,17 @@ async function refreshArchiveJobStatus() {
   } catch (e) {
     return;
   }
-  const s = statuses.archive;
-  if (!s) return;
-  const archiveBadge = document.getElementById("archive-status-badge");
-  applyJobBadge(archiveBadge, s.status);
-  renderJobLog("archive", s.log || []);
-  document.getElementById("btn-run-archive-now").disabled = s.status === "running";
-  updateArchiveCancelButton(s.status === "running");
-  if (s.status === "running") {
+  const manual = statuses.archive_manual;
+  if (!manual) return;
+  const scheduledRunning = statuses.archive?.status === "running";
+  renderArchiveManualState(manual, scheduledRunning);
+  if (manual.status === "running") {
     archiveWasRunning = true;
-  } else {
+  } else if (!scheduledRunning) { // 정기 실행이 도는 동안은 끝나서 "지금 이동"이 풀릴 때까지 계속 확인한다
     stopArchiveJobPolling();
     if (archiveWasRunning) {
       archiveWasRunning = false;
-      await onArchiveJobFinished(s.status);
+      await onArchiveJobFinished(manual.status);
     }
   }
 }
@@ -464,20 +472,16 @@ async function resumeArchiveJobStatusIfRunning() {
   } catch (e) {
     return;
   }
-  const s = statuses.archive;
-  if (!s) return;
-  if (s.status === "running") {
-    applyJobBadge(document.getElementById("archive-status-badge"), s.status);
-    renderJobLog("archive", s.log || []);
-    document.getElementById("btn-run-archive-now").disabled = true;
-    updateArchiveCancelButton(true);
+  const manual = statuses.archive_manual;
+  if (!manual) return;
+  const scheduledRunning = statuses.archive?.status === "running";
+  renderArchiveManualState(manual, scheduledRunning);
+  if (manual.status === "running") {
     archiveWasRunning = true;
     archiveRunFullMove = null; // 이 화면이 시작한 실행이 아니라서 종류를 모른다 — 끝나면 목록만 갱신
     startArchiveJobPolling();
-  } else {
-    applyJobBadge(document.getElementById("archive-status-badge"), s.status);
-    renderJobLog("archive", s.log || []);
-    document.getElementById("btn-run-archive-now").disabled = false;
+  } else if (scheduledRunning) {
+    startArchiveJobPolling(); // 정기 실행이 끝나면 안내가 사라지고 "지금 이동"이 풀리도록 계속 확인한다
   }
 }
 

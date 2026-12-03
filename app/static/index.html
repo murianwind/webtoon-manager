@@ -289,8 +289,8 @@
     </div>
 
     <div class="settings-card">
-      <h2>실행 이력</h2>
-      <p class="hint">스케줄에 따라 자동으로(또는 수동으로) 실행된 작업이 실제로 돌았는지/성공했는지 확인할 수 있습니다. 웹툰을 구독할 때마다 "구독/작가 등록" 항목이 한 건씩 남아서, 작가가 "작가/태그 관리"에 올라갔는지 볼 수 있습니다.</p>
+      <h2>통합 이력</h2>
+      <p class="hint">스케줄에 따라 자동으로 실행된 작업(<b>정기</b>)과 수동 실행 화면에서 직접 실행한 작업(<b>수동</b>)이 실제로 돌았는지/성공했는지 한곳에서 확인할 수 있습니다. 수동 실행 화면에는 수동 실행의 마지막 결과만 남습니다. 웹툰을 구독할 때마다 "구독/작가 등록" 항목이 한 건씩 남아서, 작가가 "작가/태그 관리"에 올라갔는지 볼 수 있습니다.</p>
       <div class="retention-row">
         <label for="job-history-retention-days">보관 기간(일)</label>
         <input id="job-history-retention-days" type="number" min="0" placeholder="0 = 자동삭제 끔" />
@@ -298,6 +298,12 @@
         <span id="job-history-retention-result" class="hint-inline"></span>
       </div>
       <div class="toolbar">
+        <label for="job-history-trigger-filter" class="hint-inline">구분</label>
+        <select id="job-history-trigger-filter">
+          <option value="">전체</option>
+          <option value="scheduled">정기</option>
+          <option value="manual">수동</option>
+        </select>
         <button id="btn-refresh-history">새로고침</button>
         <button id="btn-clear-job-history">전체 삭제</button>
       </div>
@@ -641,6 +647,7 @@
         아직 연재 중인 작품이어도 그대로 실행되니, 완결/보관 목적이 맞는 웹툰만 체크했는지 다시 한번 확인하세요. 되돌릴 수 없습니다.
       </p>
       <p class="hint" style="margin-top: 10px;">웹툰 뷰어 서버 주소가 설정돼 있으면 <strong>뷰어에서 읽은 회차만</strong> 옮깁니다(읽지 않았거나 읽는 중인 회차와 마지막 회차는 다운로드 폴더에 남습니다). 뷰어의 읽음 상태를 <strong>확인하지 못하면 그 작품은 옮기지 않습니다</strong>(다음 실행에서 다시 확인). "완결 처리로 이동"과 폴더 대상은 읽음 상태를 보지 않습니다.</p>
+  <p id="archive-scheduled-note" class="hint hidden">정기 아카이빙이 실행 중입니다. 끝난 뒤에 "지금 이동"을 누를 수 있습니다. (진행 내용은 이력 탭의 통합 이력에서 확인하세요)</p>
   <button id="btn-run-archive-now" style="margin-top: 10px;">지금 이동</button>
   <button id="btn-cancel-archive" class="hidden" style="margin-top: 10px;">중단</button>
       <div class="job-status-block">

@@ -16,8 +16,10 @@ async def no_update(*args, **kwargs): return "rclone 업데이트 확인 생략(
 rclone_updater.check_and_update = no_update
 sent = []; discord_notify.send_webhook_notification = discord_fake(sent)
 viewer_scan.note_library_changed = lambda *a, **k: None
-snap = lambda: job_status.snapshot()["archive"]
-last_history = lambda: [e for e in repository.list_job_history(50) if e["job_name"] == "archive"][0]
+snap = lambda: job_status.snapshot()["archive"]                    # 정기 칸
+snap_manual = lambda: job_status.snapshot()["archive_manual"]      # 수동 "지금 이동" 칸
+last_history = lambda: [e for e in repository.list_job_history(50, trigger_type="scheduled") if e["job_name"] == "archive"][0]
+last_manual_history = lambda: [e for e in repository.list_job_history(50, trigger_type="manual") if e["job_name"] == "archive"][0]
 
 # ── 정기 실행: 가짜 아카이버로 충돌/실패를 만들어 결과만 본다 ──
 case = {"conflicts": [], "failures": [], "pending_failures": []}
@@ -76,17 +78,17 @@ async def run_manual(**body):
         assert (await c.post("/api/archive/run", json=body)).status_code == 200
         for _ in range(400):
             await asyncio.sleep(0.05)
-            if snap()["status"] != "running": return
+            if snap_manual()["status"] != "running": return
     raise AssertionError("20초 안에 끝나지 않았다")
 make([1, 2, 3, 4]); archiver.title_archive._move_episode_file = flaky
 asyncio.run(run_manual(title_ids=["911"])); archiver.title_archive._move_episode_file = orig_move
-assert snap()["status"] == "error" and last_history()["status"] == "error", snap()["status"]
-assert any("이동 실패: 0002 2화.zip" in line for line in last_history()["log"]), last_history()["log"]
+assert snap_manual()["status"] == "error" and last_manual_history()["status"] == "error", snap_manual()["status"]
+assert any("이동 실패: 0002 2화.zip" in line for line in last_manual_history()["log"]), last_manual_history()["log"]
 failed = [r for r in repository.list_archive_history(1, 50, status="failed")[0] if r["title_id"] == "911"]
 assert [r["file_name"] for r in failed] == ["0002 2화.zip"] and failed[0]["trigger_type"] == "manual" and "원격 1, 원본 3바이트" in failed[0]["error_msg"], failed
 print("6) 수동 실행 이동 실패 → 실패 + 이력 OK")
 make([11, 12, 13]); asyncio.run(run_manual(title_ids=["911"]))
-assert snap()["status"] == "success" and last_history()["status"] == "success"
+assert snap_manual()["status"] == "success" and last_manual_history()["status"] == "success"
 print("7) 수동 실행 정상 → 성공 OK")
 
 # ── 폴더 일괄 이동(POST /api/archive/bulk-move)도 같다: 파일 이동 실패가 하나라도 있으면 "bulk_move" 실행 결과가 실패, 없으면 성공 (Codex 리뷰 반영) ──

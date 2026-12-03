@@ -26,6 +26,31 @@ class _JobStatus:
     log: list[str] = field(default_factory=list)
 
 
+# ── 정기/수동 구분 ──
+# 정기 실행과 수동 실행이 같은 작업을 쓰면 실시간 상태 칸도 둘로 나눈다(수동 실행 화면에 정기 실행 결과가 섞이지 않게).
+# 정기 칸은 작업 이름 그대로("archive"), 수동 칸은 이름 뒤에 "_manual"("archive_manual") — 실행 이력(통합 이력)에는 둘 다 같은 이름으로 남고 구분(trigger_type)만 다르다.
+# 아직 칸을 나누지 않은 작업(discovery/download/quick_scan/report 등)은 구분 없음("")으로 남는다 — 하나씩 나눠 간다.
+MANUAL_SUFFIX = "_manual"
+TRIGGER_MANUAL = "manual"  # 실행 이력의 구분 값 — repository.JOB_TRIGGER_*와 같은 글자(순환 import 때문에 여기 따로 둔다)
+TRIGGER_SCHEDULED = "scheduled"
+_SPLIT_JOBS = frozenset({"archive"})  # 정기 칸과 수동 칸이 따로 있는 작업(정기 칸 이름)
+_MANUAL_ONLY_JOBS = frozenset({"manual", "registry", "metadata_sync", "bulk_move", "subscription"})  # 사용자가 눌러서만 일어나는 일
+
+
+def history_name(job_name: str) -> str:
+    """실행 이력에 남길 작업 이름 — 수동 칸("archive_manual")도 정기 칸과 같은 이름("archive")으로 남긴다."""
+    return job_name[: -len(MANUAL_SUFFIX)] if job_name.endswith(MANUAL_SUFFIX) and job_name[: -len(MANUAL_SUFFIX)] in _SPLIT_JOBS else job_name
+
+
+def trigger_of(job_name: str) -> str:
+    """이 상태 칸의 실행이 정기인지 수동인지(실행 이력의 구분). 모르면 빈 문자열."""
+    if job_name in _MANUAL_ONLY_JOBS or history_name(job_name) != job_name:
+        return TRIGGER_MANUAL
+    if job_name in _SPLIT_JOBS:
+        return TRIGGER_SCHEDULED
+    return ""
+
+
 _statuses: dict[str, _JobStatus] = {
     "discovery": _JobStatus(),
     "download": _JobStatus(),
@@ -34,7 +59,8 @@ _statuses: dict[str, _JobStatus] = {
     "metadata_sync": _JobStatus(),
     "report": _JobStatus(),
     "quick_scan": _JobStatus(),
-    "archive": _JobStatus(),
+    "archive": _JobStatus(),  # 정기 아카이빙
+    "archive_manual": _JobStatus(),  # 수동 아카이빙("지금 이동") — 수동 실행 화면이 보는 칸
     "bulk_move": _JobStatus(),
     "viewer_server": _JobStatus(),  # 웹툰 서버(뷰어)와 주고받은 일 — 스캔 주기, 읽은 회차 조회, 바로가기 링크 조회
 }
@@ -68,7 +94,7 @@ def record_event(job_name: str, lines: list[str], success: bool = True) -> None:
 
     now = _now()
     try:
-        repository.add_job_history(job_name, now, now, "success" if success else "error", [f"{now} — {line}" for line in lines])
+        repository.add_job_history(history_name(job_name), now, now, "success" if success else "error", [f"{now} — {line}" for line in lines], trigger_of(job_name))
     except Exception as e:
         log.warning("실행 이력 저장 실패 (%s): %s", job_name, e)
 
@@ -94,7 +120,7 @@ def finish(job_name: str, success: bool) -> None:
     from app import repository  # 순환 import 방지용 지연 import
 
     try:
-        repository.add_job_history(job_name, started_at or finished_at, finished_at, st.status, log_copy)
+        repository.add_job_history(history_name(job_name), started_at or finished_at, finished_at, st.status, log_copy, trigger_of(job_name))
     except Exception as e:
         log.warning("실행 이력 저장 실패 (%s): %s", job_name, e)  # 이력 저장 실패가 잡 자체의 실행 결과에 영향을 주면 안 되지만, 흔적은 남긴다
 
@@ -103,6 +129,15 @@ def finish(job_name: str, success: bool) -> None:
             listener(job_name)
         except Exception as e:
             log.warning("작업 종료 리스너 실패 (%s): %s", job_name, e)  # 리스너 실패가 작업 결과에 영향을 주면 안 된다
+
+
+def _restore_target(entry: dict) -> str | None:
+    """실행 이력의 한 줄을 어느 상태 칸에 복원할지 — 정기/수동 칸이 나뉜 작업은 수동 칸에는 마지막 "수동" 기록만 넣는다(수동 화면에 정기 실행이나 구분 없는 옛 기록이 나오지 않게),
+    정기 칸은 수동 화면이 보지 않으니 복원하지 않는다. 나뉘지 않은 작업은 이름 그대로 복원한다."""
+    name = entry["job_name"]
+    if name not in _SPLIT_JOBS:
+        return name
+    return name + MANUAL_SUFFIX if entry.get("trigger_type") == TRIGGER_MANUAL else None
 
 
 def restore_last_runs() -> None:
@@ -115,12 +150,16 @@ def restore_last_runs() -> None:
     except Exception as e:
         log.warning("마지막 실행 복원 실패(건너뜀): %s", e)
         return
+    latest.sort(key=lambda entry: entry["started_at"], reverse=True)  # 같은 칸에 후보가 둘 이상이면(정기/수동이 섞인 이력) 가장 최근 것이 먼저 오게
     with _lock:
+        restored: set[str] = set()
         for entry in latest:
-            st = _statuses.get(entry["job_name"])
-            if st is None or st.status != "idle" or entry["status"] not in ("success", "error"):
+            target = _restore_target(entry)
+            st = _statuses.get(target) if target else None
+            if st is None or target in restored or st.status != "idle" or entry["status"] not in ("success", "error"):
                 continue
             st.status, st.started_at, st.finished_at, st.log = entry["status"], entry["started_at"], entry["finished_at"], list(entry["log"])[-_MAX_LOG_LINES:]
+            restored.add(target)
 
 
 def snapshot() -> dict:

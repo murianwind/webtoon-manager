@@ -8,27 +8,27 @@ finished = []
 job_status.add_finish_listener(finished.append)
 snap = lambda name: job_status.snapshot()[name]
 
-repository.add_job_history("archive", "2026-12-01T01:00:00+00:00", "2026-12-01T01:05:00+00:00", "success", ["a — 예전 실행"])
-repository.add_job_history("archive", "2026-12-02T01:00:00+00:00", "2026-12-02T01:05:00+00:00", "error", ["b — [작품] 이동 실패: 0002.zip — 크기 불일치"])
+repository.add_job_history("archive", "2026-12-01T01:00:00+00:00", "2026-12-01T01:05:00+00:00", "success", ["a — 예전 실행"], trigger_type="manual")
+repository.add_job_history("archive", "2026-12-02T01:00:00+00:00", "2026-12-02T01:05:00+00:00", "error", ["b — [작품] 이동 실패: 0002.zip — 크기 불일치"], trigger_type="manual")
 repository.add_job_history("download", "2026-12-02T02:00:00+00:00", "2026-12-02T02:03:00+00:00", "success", ["c — 다운로드 완료"])
 
 # 1. 비어 있는 상태(idle)에서 복원하면 작업마다 가장 최근 실행이 보인다
 job_status.restore_last_runs()
-a = snap("archive")
+a = snap("archive_manual")
 assert a["status"] == "error" and a["started_at"] == "2026-12-02T01:00:00+00:00" and a["finished_at"] == "2026-12-02T01:05:00+00:00" and a["log"] == ["b — [작품] 이동 실패: 0002.zip — 크기 불일치"], a
 assert snap("download")["status"] == "success" and snap("discovery")["status"] == "idle", "이력이 없는 작업은 그대로 idle"
 assert finished == [], "복원은 작업 종료 알림을 일으키지 않는다"
 print("1) 마지막 실행 복원 OK")
 
 # 2. 다음 실행을 시작하면 지난 로그는 지워진다
-job_status.start("archive"); assert snap("archive")["status"] == "running" and snap("archive")["log"] == []
+job_status.start("archive_manual"); assert snap("archive_manual")["status"] == "running" and snap("archive_manual")["log"] == []
 print("2) 다음 실행 시작 시 지움 OK")
 
 # 3. 실행 중이거나 이번 실행 기록이 있으면 덮어쓰지 않는다
-job_status.log_line("archive", "지금 실행 중")
-job_status.restore_last_runs(); assert snap("archive")["status"] == "running" and any("지금 실행 중" in l for l in snap("archive")["log"])
-job_status.finish("archive", success=True); finished.clear()
-job_status.restore_last_runs(); assert snap("archive")["status"] == "success" and any("지금 실행 중" in l for l in snap("archive")["log"]), "방금 끝난 실행을 이력으로 되돌리지 않는다"
+job_status.log_line("archive_manual", "지금 실행 중")
+job_status.restore_last_runs(); assert snap("archive_manual")["status"] == "running" and any("지금 실행 중" in l for l in snap("archive_manual")["log"])
+job_status.finish("archive_manual", success=True); finished.clear()
+job_status.restore_last_runs(); assert snap("archive_manual")["status"] == "success" and any("지금 실행 중" in l for l in snap("archive_manual")["log"]), "방금 끝난 실행을 이력으로 되돌리지 않는다"
 print("3) 덮어쓰지 않음 OK")
 
 # 4. 이력을 못 읽어도(DB 오류) 시작을 막지 않는다
