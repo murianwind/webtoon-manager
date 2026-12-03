@@ -111,5 +111,22 @@ async def main():
     assert snap("discovery_manual")["status"] == "success"
     print("6) 잠금 해제 뒤 정상 OK")
 
+    # Scenario 7: 단계 바깥에서 예상 못 한 예외(설정 읽기 실패 등)가 나도 상태가 "실행 중"에 멈추지 않는다 — 수동/정기 모두 실패로 끝나고 이력에 남으며 잠금이 풀린다
+    real_get_settings = dj.get_settings
+    def broken_settings(): raise RuntimeError("설정 읽기 장애")
+    dj.get_settings = broken_settings
+    try:
+        async with client() as c:
+            assert (await post_run(c)).status_code == 200
+            await wait_finished("discovery_manual")
+        assert snap("discovery_manual")["status"] == "error" and "설정 읽기 장애" in text("discovery_manual") and history("manual")[0]["status"] == "error", snap("discovery_manual")
+        assert not dj.JOB.lock.locked()
+        await dj.run_discovery_job()
+        assert snap("discovery")["status"] == "error" and "설정 읽기 장애" in text("discovery") and history("scheduled")[0]["status"] == "error", snap("discovery")
+        assert not dj.JOB.lock.locked()
+    finally:
+        dj.get_settings = real_get_settings
+    print("7) 단계 바깥 예외 → 실패로 끝남 + 잠금 해제 OK")
+
 asyncio.run(main())
 print("ALL PASS")
