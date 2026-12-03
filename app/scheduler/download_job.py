@@ -81,7 +81,9 @@ async def _run_claimed(platforms: set[str], partial: bool, scheduled: bool) -> N
 
 async def start_download_manual(target: str = "naver") -> asyncio.Task:
     """수동 실행("지금 실행")을 시작한다 — 같은 플랫폼을 이미 다른 실행이 맡고 있으면 시작하지 않고 JobBusy를 낸다(API는 409로 바꾼다).
-    일부 플랫폼만 비어 있으면 그것만 실행한다. 순서 줄을 기다렸다가 수동 칸("download_manual")에서 돈다."""
+    일부 플랫폼만 비어 있으면 그것만 실행한다. 순서 줄을 기다렸다가 수동 칸("download_manual")에서 돈다. 수동 실행이 이미 있으면(다른 플랫폼이어도) 시작하지 않는다."""
+    if MANUAL_SLOT in _download_claimed_platforms.values():  # 수동 칸은 하나라 수동 실행은 한 번에 하나만 — 받으면 돌고 있는 실행의 상태·로그를 덮어쓴다
+        raise JobBusy(LABEL, scheduled=False)
     claim = _claim(target, MANUAL_SLOT, _manual_blocked(target))
     if claim is None:
         raise JobBusy(LABEL, scheduled=_claimed_by_scheduled(target))

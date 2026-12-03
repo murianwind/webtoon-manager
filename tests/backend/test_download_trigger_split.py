@@ -201,5 +201,34 @@ async def main():
     assert not dj._download_claimed_platforms
     print("10) 기다리는 수동 실행 → 수동 칸에 실행 중/대기 안내 OK")
 
+    # Scenario 11: 수동 다운로드는 한 번에 하나만 — 수동 칸이 하나라서 다른 플랫폼이어도 수동 실행 중에는 새 수동 실행을 받지 않는다(받으면 돌고 있는 실행의 상태/시작 시각/로그가 덮어써진다)
+    mode["naver"] = "block"; gate.clear(); entered.clear(); calls.update(naver=0, kakao=0)
+    async with client() as c:
+        assert (await post_run(c, "naver")).status_code == 200; await asyncio.wait_for(entered.wait(), 3)
+        running = dict(snap("download_manual")); assert running["status"] == "running"
+        for target in ("kakao", "both"):
+            res = await post_run(c, target)
+            assert res.status_code == 409 and "이미" in res.json()["detail"] and "정기" not in res.json()["detail"], (target, res.status_code, res.text)
+        assert snap("download_manual") == running, "돌고 있는 수동 실행의 상태가 덮어써졌다"
+        assert list(dj._download_claimed_platforms) == ["naver"], dj._download_claimed_platforms
+        gate.set(); await wait_finished("download_manual")
+    assert snap("download_manual")["status"] == "success" and calls["kakao"] == 0 and not dj._download_claimed_platforms
+    print("11) 수동 실행 중 다른 플랫폼 수동 실행 → 409, 상태 보존 OK")
+
+    # Scenario 12: 카카오를 이미 받기로 접수된(순서를 기다리는) 실행이 있으면 기다무 충전 시각 확인은 이번 틱을 건너뛴다 — 잠금이 아직 비어 있어도(접수와 잠금 획득 사이) 새치기하지 않는다
+    ticks = []
+    async def wf_count(settings, failures, only=None, now=None): ticks.append(1); return []
+    waitfree_job._download_kakao_subscriptions, waitfree_sync.is_enabled, waitfree_sync.due_webtoons = wf_count, (lambda: True), (lambda now: [{"title_id": 9, "title": "기다무작품"}])
+    try:
+        dj._download_claimed_platforms["kakao"] = dj.MANUAL_SLOT
+        assert not dj._download_job_lock.locked()
+        await waitfree_job.run_waitfree_due_job(); assert ticks == [], "접수된 카카오 실행이 있으면 건너뛴다(1분 뒤 다시 확인)"
+        dj._download_claimed_platforms.clear()
+        await waitfree_job.run_waitfree_due_job(); assert ticks == [1], "점유가 없으면 돈다"
+    finally:
+        dj._download_claimed_platforms.clear()
+        waitfree_job._download_kakao_subscriptions, waitfree_sync.is_enabled, waitfree_sync.due_webtoons = real_wf
+    print("12) 접수된 카카오 실행이 있으면 기다무 틱은 건너뜀 OK")
+
 asyncio.run(main())
 print("ALL PASS")
