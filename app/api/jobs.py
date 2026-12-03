@@ -17,6 +17,7 @@ from app import (
     tracker,
 )
 from app import scheduler as scheduler_mod
+from app.scheduler.split_job import JobBusy
 from app.config import get_settings
 
 from app.api.common import (
@@ -120,14 +121,17 @@ async def trigger_quick_scan(payload: QuickScanIn | None = None):
         scope = set(payload.scope)
     try:
         await scheduler_mod.start_quick_scan_manual(scope)
-    except scheduler_mod.quick_scan_job.QuickScanBusy as busy:
+    except JobBusy as busy:
         raise HTTPException(status_code=409, detail=str(busy)) from busy
     return {"status": "started"}
 
 
 @router.post("/jobs/discovery/run")
 async def trigger_discovery_job():
-    asyncio.create_task(scheduler_mod.run_discovery_job())
+    try:
+        await scheduler_mod.start_discovery_manual()
+    except JobBusy as busy:
+        raise HTTPException(status_code=409, detail=str(busy)) from busy
     return {"status": "started"}
 
 

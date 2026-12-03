@@ -27,10 +27,10 @@ const { makeApp, idle, ok, done } = require("./harness");
   // Scenario 4: 정기 실행 중에 "빠른 상태 스캔"을 눌러 409로 거절되면 사유를 알려 준다
   const realFetch = w.fetch;
   w.fetch = async (url, opts = {}) => {
-    if (String(url) === "/api/jobs/quick-scan/run" && opts.method === "POST") return { ok: false, status: 409, json: async () => ({ detail: "정기 빠른 상태 스캔이 실행 중이라 시작하지 않았습니다. 끝난 뒤 다시 눌러 주세요." }) };
+    if (String(url) === "/api/jobs/quick-scan/run" && opts.method === "POST") return { ok: false, status: 409, json: async () => ({ detail: "정기 빠른 상태 스캔 실행이 진행 중이라 시작하지 않았습니다. 끝난 뒤 다시 눌러 주세요." }) };
     return realFetch(url, opts);
   };
   $("btn-run-quick-scan").click(); await idle(); await idle();
-  ok(w.__alerts.some((m) => m.includes("정기 빠른 상태 스캔이 실행 중이라 시작하지 않았습니다")), "거절 사유 안내: " + w.__alerts);
+  ok(w.__alerts.some((m) => m.includes("정기 빠른 상태 스캔 실행이 진행 중이라 시작하지 않았습니다")), "거절 사유 안내: " + w.__alerts);
   done();
 })();

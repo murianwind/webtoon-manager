@@ -1,5 +1,5 @@
 """신작 스캔 작업(scheduler/discovery_job.py) — 여덟 단계를 차례로 돌리고, 한 단계가 실패해도 나머지는 계속하며, 하나라도 실패하면 "오류"로 끝난다.
-겹치는 실행은 건너뛰고, 새로 완결된 작품은 디스코드 봇으로 확인을 요청한다(실패해도 다른 작품 알림은 계속). 카카오 목록 정기 갱신은 카카오 관리가 켜져 있을 때만.
+겹치는 실행은 건너뛰고(이력에 남김), 새로 완결된 작품은 디스코드 봇으로 확인을 요청한다(실패해도 다른 작품 알림은 계속). 카카오 목록 정기 갱신은 카카오 관리가 켜져 있을 때만.
 """
 import asyncio
 
@@ -27,7 +27,7 @@ STEPS = {  # 단계 이름: (가짜를 심을 곳, 돌려줄 값, 로그에 나�
 }
 for name, (module, attr, result, _) in STEPS.items(): setattr(module, attr, step(name, result))
 notified_calls = []
-async def fake_notify(): notified_calls.append("notify")
+async def fake_notify(*a, **k): notified_calls.append("notify")
 dj._notify_newly_finished_real = dj._notify_newly_finished                                                                          # 완결 알림 자체는 아래에서 따로 확인
 dj._notify_newly_finished = fake_notify
 repository.set_setting("kakao_webtoons_enabled", "1")                                                                                  # 카카오 관리가 켜져 있을 때의 전체 흐름(꺼진 경우는 시나리오 7)
@@ -57,13 +57,16 @@ tracker.exclude_auto_added_daily_plus = step("exclude_daily_plus", [])
 print("3) 매일+ 정리 로그 OK")
 
 # Scenario 4: 완결 알림 처리가 실패해도 작업은 끝나고(오류로), 이미 실행 중이면 겹쳐 돌리지 않고 건너뛴다
-async def bad_notify(): raise RuntimeError("봇 오류")
+async def bad_notify(*a, **k): raise RuntimeError("봇 오류")
 dj._notify_newly_finished = bad_notify; reset(); run(); assert status()["status"] == "error" and calls == list(STEPS)
 dj._notify_newly_finished = fake_notify
 async def overlap():
-    async with dj._discovery_job_lock:
+    async with dj.JOB.lock:
         await dj.run_discovery_job()
-reset(); asyncio.run(asyncio.wait_for(overlap(), 3)); assert calls == [] and "이미 실행 중이라 건너뜁니다" in log_text(), (calls, log_text())
+reset(); skipped_before = len([e for e in repository.list_job_history(50, trigger_type="scheduled") if e["job_name"] == "discovery"])
+asyncio.run(asyncio.wait_for(overlap(), 3)); assert calls == [], calls
+skipped = [e for e in repository.list_job_history(50, trigger_type="scheduled") if e["job_name"] == "discovery"]
+assert len(skipped) == skipped_before + 1 and "건너뜁니다" in "\n".join(skipped[0]["log"]), skipped[:1]   # 겹쳐서 건너뛴 사실이 [정기] 이력에 남는다(수동/정기 구분은 test_discovery_trigger_split)
 print("4) 알림 실패/중복 실행 방지 OK")
 
 # Scenario 5: 새로 완결된 작품 알림 — 구독 중이고 완결이면서 아직 알리지도 확인받지도 않은 것만 봇으로 보내고 "알림 기록"을 남긴다. 한 작품이 실패해도 다음 작품은 보낸다

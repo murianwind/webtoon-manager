@@ -105,7 +105,7 @@ async def main():
     # Scenario 7: 신작 스캔(discovery job)이 이 확인을 실제로 부른다
     calls = []
     async def noop(*a, **k): return 0
-    async def fake_run(session, settings_): calls.append("watch"); return 0
+    async def fake_run(session, settings_, **kw): calls.append("watch"); return 0
     for name in ("backfill_missing_thumbnails", "scan_subscriptions_for_updates", "discover_titles_for_unlinked_watched_authors",
                  "scan_curation_tags", "refresh_inactive_metadata", "scan_kakao_authors_for_new_titles"):
         setattr(tracker, name, noop)

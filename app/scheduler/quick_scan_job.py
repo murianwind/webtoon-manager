@@ -8,6 +8,7 @@ import logging
 
 from app import job_status, quick_scan, weekday_diagnostics
 from app.config import get_settings
+from app.scheduler.split_job import SplitJob
 
 log = logging.getLogger(__name__)
 
@@ -15,53 +16,22 @@ MANUAL_MAX_AGE_HOURS = 1  # 수동 실행/새로고침: 최근 1시간 안에 �
 NIGHTLY_MAX_AGE_HOURS = 12  # 매일 새벽 자동 실행: 12시간 안에 확인한 작품은 건너뛴다
 _DAY_LABELS = {"etc": "기타", "mon": "월", "tue": "화", "wed": "수", "thu": "목", "fri": "금", "sat": "토", "sun": "일"}
 
-quick_scan_lock = asyncio.Lock()  # 정기(매일 새벽)와 수동(버튼·새로고침)이 함께 쓴다 — 둘이 동시에 돌면 같은 작품을 두 번 확인한다
-SCHEDULED_SLOT = "quick_scan"  # 정기 실행의 상태 칸
-MANUAL_SLOT = "quick_scan_manual"  # 수동 실행 화면이 보는 상태 칸
-
-
-class QuickScanBusy(Exception):
-    """이미 빠른 상태 스캔이 돌고 있어 수동 실행을 시작하지 않았다. scheduled: 돌고 있는 것이 정기 실행이면 True."""
-
-    def __init__(self, scheduled: bool):
-        super().__init__("정기 빠른 상태 스캔이 실행 중이라 시작하지 않았습니다. 끝난 뒤 다시 눌러 주세요." if scheduled else "이미 빠른 상태 스캔이 실행 중입니다.")
-        self.scheduled = scheduled
-
-
-def _say(slot: str, line: str) -> None:
-    job_status.log_line(slot, line)
+JOB = SplitJob("quick_scan", "빠른 상태 스캔")  # 정기(매일 새벽) "quick_scan" 칸 / 수동 "quick_scan_manual" 칸, 잠금은 같이 쓴다
 
 
 async def start_quick_scan_manual(scope: set[str] | None = None) -> asyncio.Task:
-    """수동 실행(버튼/전체목록 새로고침) — 이미 돌고 있으면 시작하지 않고 QuickScanBusy를 낸다. 시작하면 잠금을 잡고 백그라운드에서 돌린 뒤 어떻게 끝나든 푼다.
-    scope: 확인할 그룹(etc/mon~sun) — 없으면 전부(기타 먼저, 오늘부터 요일별로)."""
-    if quick_scan_lock.locked():
-        raise QuickScanBusy(scheduled=job_status.snapshot()[MANUAL_SLOT]["status"] != "running")
-    await quick_scan_lock.acquire()  # 위에서 비어 있음을 확인했고 그 사이에 양보하지 않으므로 바로 잡힌다
-    job_status.start(MANUAL_SLOT)
-
-    async def _run() -> None:
-        try:
-            await _scan_and_report(MANUAL_SLOT, scope, MANUAL_MAX_AGE_HOURS)
-        finally:
-            quick_scan_lock.release()  # 어떻게 끝나든 풀어야 다음 실행이 막히지 않는다
-
-    return asyncio.create_task(_run())
+    """수동 실행(버튼/전체목록 새로고침) — 이미 돌고 있으면 JobBusy. scope: 확인할 그룹(etc/mon~sun) — 없으면 전부(기타 먼저, 오늘부터 요일별로)."""
+    return await JOB.start_manual(lambda slot: _scan_and_report(slot, scope, MANUAL_MAX_AGE_HOURS))
 
 
 async def run_quick_scan_nightly() -> None:
     """매일 새벽 자동 실행 — 전부, 12시간 안에 확인한 작품은 건너뛴다. 수동 실행이 돌고 있으면 건너뛰고 그 사실을 [정기] 이력에 남긴다."""
-    if quick_scan_lock.locked():
-        job_status.record_event(SCHEDULED_SLOT, ["이미 실행 중인 빠른 상태 스캔(수동 실행 또는 이전 정기 실행)이 있어 이번 정기 실행은 건너뜁니다"])
-        return
-    async with quick_scan_lock:
-        job_status.start(SCHEDULED_SLOT)
-        await _scan_and_report(SCHEDULED_SLOT, None, NIGHTLY_MAX_AGE_HOURS)
+    await JOB.run_scheduled(lambda slot: _scan_and_report(slot, None, NIGHTLY_MAX_AGE_HOURS))
 
 
 async def _scan_and_report(slot: str, scope: set[str] | None, max_age_hours: float) -> None:
     """대상 고르기 → 스캔 → slot 칸에 결과를 남긴다(칸은 호출한 쪽이 start 해 둔다)."""
-    say = lambda line: _say(slot, line)
+    say = lambda line: job_status.log_line(slot, line)
     try:
         today = quick_scan.today_key()
         targets, skipped = await asyncio.to_thread(quick_scan.collect_targets, today=today, max_age_hours=max_age_hours, scope=scope)
