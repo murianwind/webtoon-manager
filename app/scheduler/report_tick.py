@@ -15,7 +15,7 @@ from app import discord_config, job_status, list_alert, report_dispatch, report_
 from app.config import get_settings
 
 
-from app.scheduler.report_job import _SETTING_KEY_REPORT_LAST_SENT_AT, _report_job_lock, send_batch_report, send_list_alert, send_stalled_alert
+from app.scheduler.report_job import _SETTING_KEY_REPORT_LAST_SENT_AT, JOB, send_batch_report, send_list_alert, send_stalled_alert
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ async def run_report_tick(now: datetime | None = None) -> None:
     보낼 이력이 있으면 스캔이 끝날 때까지 대기 → 발송하지 않는 시간이면 끝날 때까지 대기 → 발송.
     ② 아카이빙 등이 요청한 뷰어 스캔도 같은 조정 장치(viewer_scan)가 이 확인에서 진행한다."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    if _report_tick_lock.locked() or _report_job_lock.locked():
+    if _report_tick_lock.locked() or JOB.lock.locked():
         return
     async with _report_tick_lock:
         scan = _TickScan()
@@ -64,7 +64,7 @@ async def _stalled_step(now: datetime) -> None:
     """회차가 늘지 않는 작품 알림을 단독으로 보낼 때가 됐으면 보낸다 — 그날 다운로드 리포트에 얹히지 못했을 때(얹혔으면 오늘은 이미 끝난 것이다). 하루 한 번(stalled_episodes)."""
     if not stalled_episodes.standalone_due(now):
         return
-    async with _report_job_lock:
+    async with JOB.lock:
         await send_stalled_alert(now)
 
 
@@ -73,7 +73,7 @@ async def _list_alert_step(now: datetime) -> None:
     안 나간 경우(그 사이 리포트가 나갔으면 거기 얹혔으므로 오늘은 이미 끝난 것이다). 하루 한 번(list_alert)."""
     if not list_alert.standalone_due(now):
         return
-    async with _report_job_lock:
+    async with JOB.lock:
         await send_list_alert(now)
 
 
@@ -109,7 +109,7 @@ async def _report_step(now: datetime, scan: _TickScan) -> None:
         return  # 발송하지 않는 시간 — 쌓아 둔 채 끝날 때까지 기다린다
     if report_dispatch.send_retry_blocked(now):
         return  # 전송이 실패해서 다시 시도할 시각을 기다린다
-    async with _report_job_lock:
+    async with JOB.lock:
         sent = await send_batch_report(cutoff)
     if sent:
         report_dispatch.finish_cycle(cutoff)

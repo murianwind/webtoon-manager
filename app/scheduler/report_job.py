@@ -17,11 +17,12 @@ from app.config import get_settings
 
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from app.scheduler.report_message import build_list_alert_message, build_report_message, build_stalled_message
+from app.scheduler.split_job import SplitJob
 from app.scheduler.report_sections import collect_new_episode_sections, collect_new_title_section
 
 log = logging.getLogger(__name__)
 
-_report_job_lock = asyncio.Lock()
+JOB = SplitJob("report", "다운로드 리포트")  # 정기 발송 "report" 칸 / 수동 발송(버튼) "report_manual" 칸. 잠금은 1분 확인(report_tick)과 버튼이 같이 쓴다
 
 
 _SETTING_KEY_REPORT_LAST_SENT_AT = report_dispatch.LAST_SENT_KEY
@@ -34,26 +35,24 @@ _MAX_LINK_LINES = 10  # 실행 이력에 풀어서 남기는 "링크를 못 찾�
 _KST = ZoneInfo("Asia/Seoul")
 
 
-async def run_test_report() -> None:
-    """리포트 발송 버튼(테스트 발송) — 오늘(없으면 어제) 기록과 새 에피소드 요약을 보낸다. 이미 알린 회차도 보여 주고, 발송 기준 시각과 "알렸다"는 기록은 건드리지 않는다."""
-    if _report_job_lock.locked():
-        job_status.log_line("report", "이미 실행 중이라 건너뜁니다 (중복 실행 방지)")
-        return
-    async with _report_job_lock:
-        await _run_report(test=True)
+async def start_report_manual() -> asyncio.Task:
+    """리포트 발송 버튼(테스트 발송) — 오늘(없으면 어제) 기록과 새 에피소드 요약을 보낸다. 이미 알린 회차도 보여 주고, 발송 기준 시각과 "알렸다"는 기록은 건드리지 않는다.
+    정기 발송 등이 돌고 있으면 시작하지 않고 JobBusy를 낸다."""
+    return await JOB.start_manual(lambda slot: _run_report(test=True, slot=slot))
 
 
 async def send_batch_report(until: str, now: datetime | None = None) -> bool:
-    """자동 발송 — 1분 확인(report_tick)이 묶음을 확정하고 부른다(그쪽에서 _report_job_lock을 잡고 있다). until: 이번 묶음의 끝 — 지난 발송 기준 시각부터 이 시각까지의 이력만 담고,
+    """자동 발송 — 1분 확인(report_tick)이 묶음을 확정하고 부른다(그쪽에서 JOB.lock을 잡고 있다). until: 이번 묶음의 끝 — 지난 발송 기준 시각부터 이 시각까지의 이력만 담고,
     보낸 뒤(또는 보낼 것이 없을 때) 발송 기준 시각도 이 값으로 둔다. 받은 이력이 있을 때만 보낸다. 웹툰 전체목록 알림(신규 웹툰 + 새 에피소드)은 하루 한 번,
     list_alert.should_attach가 허락하는 리포트에만 얹힌다(발송하지 않는 시간이 끝난 뒤 처음 나가는 리포트). now: 지금 시각(테스트에서 바꿀 수 있게).
     전송에 실패했으면 False(호출한 쪽이 묶음을 끝내지 않고 다시 시도한다). 보낼 것이 없었거나 보냈으면 True."""
-    return await _run_report(test=False, until=until, now=now)
+    job_status.start("report")
+    return await _run_report(test=False, until=until, now=now, slot="report")
 
 
 async def send_list_alert(now: datetime | None = None) -> None:
     """웹툰 전체목록 알림(신규 웹툰 + 새 에피소드)만 따로 보낸다 — 정해진 발송 시각이나, 발송하지 않는 시간이 끝난 뒤 30분 안에 다운로드 리포트가 안 나갔을 때(report_tick이 부른다,
-    그쪽에서 _report_job_lock을 잡고 있다). 보낼 것이 없으면 아무것도 안 보내고 그날은 확인한 것으로 친다. 전송이 실패하면 그날 안에 다시 시도한다(list_alert.RETRY_MINUTES 뒤)."""
+    그쪽에서 JOB.lock을 잡고 있다). 보낼 것이 없으면 아무것도 안 보내고 그날은 확인한 것으로 친다. 전송이 실패하면 그날 안에 다시 시도한다(list_alert.RETRY_MINUTES 뒤)."""
     now = now or datetime.now(timezone.utc)
     settings = get_settings()
     job_status.start("report")
@@ -79,7 +78,7 @@ async def send_list_alert(now: datetime | None = None) -> None:
 
 
 async def send_stalled_alert(now: datetime | None = None) -> None:
-    """회차가 늘지 않는 작품 알림만 따로 보낸다 — 다운로드 리포트에 못 얹힌 날(report_tick이 부른다, 그쪽에서 _report_job_lock을 잡고 있다). 보낼 작품이 없으면
+    """회차가 늘지 않는 작품 알림만 따로 보낸다 — 다운로드 리포트에 못 얹힌 날(report_tick이 부른다, 그쪽에서 JOB.lock을 잡고 있다). 보낼 작품이 없으면
     아무것도 안 보내고 그날은 확인한 것으로 친다. 전송이 실패하면 그날 안에 다시 시도한다(stalled_episodes.RETRY_MINUTES 뒤)."""
     now = now or datetime.now(timezone.utc)
     job_status.start("report")
@@ -179,12 +178,12 @@ async def _send_message(
     await _send_or_raise(session, message)
 
 
-async def _run_report(*, test: bool, until: str | None = None, now: datetime | None = None) -> bool:
+async def _run_report(*, test: bool, until: str | None = None, now: datetime | None = None, slot: str = "report") -> bool:
     """리포트 한 통을 만들어 보낸다(test: 테스트 발송, 아니면 until까지의 묶음 발송). 다시 시도해야 하는 실패(메시지를 못 보냄)면 False.
-    메시지가 이미 나간 뒤의 오류(기록 저장 등)는 같은 메시지를 또 보내지 않도록 True로 돌려준다(기록이 안 남아서 이력이 다음 리포트에 한 번 더 나올 수는 있다)."""
+    메시지가 이미 나간 뒤의 오류(기록 저장 등)는 같은 메시지를 또 보내지 않도록 True로 돌려준다(기록이 안 남아서 이력이 다음 리포트에 한 번 더 나올 수는 있다).
+    slot: 로그를 남기고 끝낼 상태 칸(칸의 시작은 부른 쪽이 한다)."""
     now = now or datetime.now(timezone.utc)
     settings = get_settings()
-    job_status.start("report")
     rows, used_fallback = _select_report_rows(test, until)
     attach_list_alert = test or list_alert.should_attach(now)  # 웹툰 전체목록 알림은 테스트 발송이거나 오늘 얹을 차례인 리포트에만
     attach_stalled = test or stalled_episodes.should_attach(now)  # 회차가 늘지 않는 작품 알림도 같은 식(각자 하루 한 번)
@@ -195,15 +194,15 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
             naver_new, kakao_new, unregistered_new_episodes, kakao_new_episodes = [], [], [], []
             if attach_list_alert:
                 naver_new, kakao_new = await collect_new_title_section(session, settings, force_test=test)
-                unregistered_new_episodes, kakao_new_episodes = await collect_new_episode_sections(session, settings, force_test=test)
+                unregistered_new_episodes, kakao_new_episodes = await collect_new_episode_sections(session, settings, force_test=test, job=slot)
             # 자동 발송은 받은 이력이 있을 때만 보낸다(웹툰 전체목록 알림은 이력과 함께만). 테스트 발송은 알림만 있어도 보낸다.
             stalled = stalled_episodes.due(now) if attach_stalled else []
             has_list_alert = bool(naver_new or kakao_new or unregistered_new_episodes or kakao_new_episodes or stalled)
             if not rows and (not test or not has_list_alert):
-                job_status.log_line("report", "발송할 내용 없음 (다운로드 기록도, 새 에피소드도 없음)")
+                job_status.log_line(slot, "발송할 내용 없음 (다운로드 기록도, 새 에피소드도 없음)")
                 if not test:
                     repository.set_setting(_SETTING_KEY_REPORT_LAST_SENT_AT, until)
-                job_status.finish("report", success=True)
+                job_status.finish(slot, success=True)
                 return True
 
             await _send_message(session, settings, rows, unregistered_new_episodes, kakao_new_episodes, used_fallback, naver_new, kakao_new, stalled)
@@ -221,11 +220,11 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
 
         if not test:
             repository.set_setting(_SETTING_KEY_REPORT_LAST_SENT_AT, until)
-        job_status.log_line("report", f"리포트 발송 완료 (성공 {sum(1 for r in rows if r['status'] == 'success')}건, 실패 {sum(1 for r in rows if r['status'] == 'failed')}건)")
-        job_status.finish("report", success=True)
+        job_status.log_line(slot, f"리포트 발송 완료 (성공 {sum(1 for r in rows if r['status'] == 'success')}건, 실패 {sum(1 for r in rows if r['status'] == 'failed')}건)")
+        job_status.finish(slot, success=True)
         return True
     except Exception as e:
         log.error("리포트 발송 중 예외: %s", e)
-        job_status.log_line("report", f"오류: {e}")
-        job_status.finish("report", success=False)
+        job_status.log_line(slot, f"오류: {e}")
+        job_status.finish(slot, success=False)
         return delivered

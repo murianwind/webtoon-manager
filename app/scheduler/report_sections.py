@@ -47,18 +47,18 @@ def _is_new_not_yet_announced(platform: str, title_id, is_new: bool) -> bool:
     return is_new and not report_seen.is_new_announced(platform, title_id)
 
 
-def _log_unchecked_adult(platform_label: str, titles: list[str], how_to_fix: str) -> None:
+def _log_unchecked_adult(platform_label: str, titles: list[str], how_to_fix: str, job: str = "report") -> None:
     """성인 작품의 새 회차를 쿠키 문제로 확인하지 못했을 때 조용히 넘기지 않고 리포트 실행 로그에 남긴다(리포트 메시지에는 넣지 않는다)."""
     if not titles:
         return
     shown = ", ".join(titles[:5]) + (" 등" if len(titles) > 5 else "")
     message = f"{platform_label} 성인 작품 {len(titles)}개는 새 에피소드를 확인하지 못했습니다({shown}) — {how_to_fix}"
     log.warning(message)
-    job_status.log_line("report", message)
+    job_status.log_line(job, message)
 
 
 async def collect_unregistered_new_episodes(
-    session: aiohttp.ClientSession, settings
+    session: aiohttp.ClientSession, settings, job: str = "report"
 ) -> list[tuple[str, str, int]]:
     """네이버 "웹툰 전체목록"에 보이는 **미구독** 작품 중 새 에피소드(UP 표시)가 있는 것만 골라서
     (title_id, title_name, 최신 회차 번호)로 반환한다(카카오 _collect_kakao_new_episodes와 같은 규칙).
@@ -105,7 +105,7 @@ async def collect_unregistered_new_episodes(
     results = await asyncio.gather(*[_fetch_one(item) for item in candidates])
     _log_unchecked_adult(
         "네이버", [item.title_name for item, episode_no in results if episode_no is None and item.is_adult],
-        "성인 인증 쿠키 파일(COOKIE_DIR_HOST_PATH)이 없거나 만료됐을 수 있습니다",
+        "성인 인증 쿠키 파일(COOKIE_DIR_HOST_PATH)이 없거나 만료됐을 수 있습니다", job,
     )
     return [
         (item.title_id, item.title_name, episode_no)
@@ -115,7 +115,7 @@ async def collect_unregistered_new_episodes(
 
 
 async def collect_kakao_new_episodes(
-    session: aiohttp.ClientSession, settings
+    session: aiohttp.ClientSession, settings, job: str = "report"
 ) -> list[tuple[int, str, str]]:
     """네이버의 _collect_unregistered_new_episodes와 같은 취지로, 카카오페이지 "웹툰 전체목록"에 있는 **미구독** 웹툰 중 새 회차(UP
     표시)가 있는 것만 골라 (title_id, title_name, 카카오페이지 바로가기 URL)로 반환한다. 구독을 안 해서 놓치고 있던 신작을 리포트에서
@@ -165,7 +165,7 @@ async def collect_kakao_new_episodes(
     results = await asyncio.gather(*[_fetch_one(item) for item in candidates])
     _log_unchecked_adult(
         "카카오", [item["title_name"] for item, url in results if url is None and item["is_adult"]],
-        "카카오페이지 로그인 쿠키가 없거나 만료됐을 수 있습니다(설정 > 카카오웹툰 관리)",
+        "카카오페이지 로그인 쿠키가 없거나 만료됐을 수 있습니다(설정 > 카카오웹툰 관리)", job,
     )
     final = [(item["title_id"], item["title_name"], url) for item, url in results if url is not None]
     if len(final) < len(candidates):
@@ -180,14 +180,14 @@ async def collect_kakao_new_episodes(
     return final
 
 
-async def collect_new_episode_sections(session: aiohttp.ClientSession, settings, *, force_test: bool) -> tuple[list, list]:
+async def collect_new_episode_sections(session: aiohttp.ClientSession, settings, *, force_test: bool, job: str = "report") -> tuple[list, list]:
     """등록 안 한 작품의 새 에피소드(네이버, 카카오 순). 다운로드 기록과 무관하게(rows가 비어 있어도) 항상 확인한다 — 구독을 안 해서
     기록 자체가 없는 작품을 발견하는 게 이 섹션의 목적이라, "받은 게 없으니 리포트도 없음"에 묻히면 안 된다. 일반 발송에서는 이미
     같은 회차로 알린 작품을 뺀다(UP 표시가 남아 있는 동안 리포트마다 반복되지 않게) — 테스트 발송은 전부 보여준다."""
     enabled = repository.get_setting("report_unregistered_new_episodes_enabled") != "0"
     kakao_enabled = repository.get_setting("kakao_webtoons_enabled") == "1"
-    naver_items = await collect_unregistered_new_episodes(session, settings) if enabled else []
-    kakao_items = await collect_kakao_new_episodes(session, settings) if enabled and kakao_enabled else []
+    naver_items = await collect_unregistered_new_episodes(session, settings, job=job) if enabled else []
+    kakao_items = await collect_kakao_new_episodes(session, settings, job=job) if enabled and kakao_enabled else []
     if not force_test:
         naver_items, kakao_items = report_seen.filter_unseen(naver_items, kakao_items)
     return naver_items, kakao_items

@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from app import db, discord_config, discord_notify, list_alert, report_dispatch as rd, report_seen, repository, scheduler, viewer_scan
 list_alert.should_attach = lambda now: False
-async def no_titles(session, settings): return []
+async def no_titles(session, settings, **k): return []
 for name in ("collect_naver_new_titles", "collect_kakao_new_titles", "collect_unregistered_new_episodes", "collect_kakao_new_episodes"): setattr(scheduler.report_sections, name, no_titles)
 db.get_connection()
 

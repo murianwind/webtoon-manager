@@ -1,9 +1,10 @@
 """다운로드 리포트: 등록 안 한 작품의 "새 에피소드"는 같은 회차를 한 번만 알린다(하루에 여러 번 받아도 반복 안 됨).
 자동 발송(send_batch_report)은 받은 이력이 있을 때만 나가고 새 에피소드 요약은 그 이력과 함께 나간다 — 그래서 매 묶음마다 새 다운로드 이력을 하나 넣고 보낸다.
-이력이 없으면(with_row=False) 새 에피소드가 있어도 아무것도 안 보낸다. 테스트 발송(run_test_report)은 요약만 있어도 보내고 기록을 남기지 않는다."""
+이력이 없으면(with_row=False) 새 에피소드가 있어도 아무것도 안 보낸다. 테스트 발송(리포트 발송 버튼)은 요약만 있어도 보내고 기록을 남기지 않는다."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 
+from fakes import run_manual_report
 from app import db, repository, scheduler, job_status, discord_notify
 db.get_connection()
 # 이 테스트는 리포트에 담기는 섹션의 내용/반복 여부를 본다 — 언제 얹히는지(하루 한 번)는 test_list_alert.py/test_list_alert_flow.py가 본다. 그래서 매 묶음에 얹히게 둔다.
@@ -19,8 +20,8 @@ async def fake_send(session, message):
     sent.append(message)
 discord_notify.send_webhook_notification = fake_send
 NAVER = []; KAKAO = []
-async def fake_naver(session, settings): return list(NAVER)
-async def fake_kakao(session, settings): return list(KAKAO)
+async def fake_naver(session, settings, **k): return list(NAVER)
+async def fake_kakao(session, settings, **k): return list(KAKAO)
 scheduler.report_sections.collect_unregistered_new_episodes = fake_naver; scheduler.report_sections.collect_kakao_new_episodes = fake_kakao
 
 counter = [0]
@@ -28,12 +29,12 @@ async def report(force=False, with_row=True):
     """한 번의 발송 — 자동 발송이면 새로 받은 이력(성공 1건)을 넣고 묶음의 끝을 지금으로 해서 보낸다."""
     job_status.start("report"); before = len(sent)
     if force:
-        await scheduler.run_test_report()
+        await run_manual_report(scheduler)
     else:
         if with_row:
             counter[0] += 1; repository.add_episode_history("90000", f"받은작품{counter[0]}", counter[0], f"{counter[0]}화", "success", platform="naver")
         await scheduler.send_batch_report(datetime.now(timezone.utc).isoformat())
-    return sent[before:], job_status.snapshot()["report"]["status"]
+    return sent[before:], job_status.snapshot()["report_manual" if force else "report"]["status"]
 
 async def main():
     repository.set_setting("kakao_webtoons_enabled", "1")

@@ -7,6 +7,7 @@ import asyncio
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from fakes import run_manual_report
 from app import db, discord_config, job_status, list_alert, report_dispatch, report_seen, repository
 db.get_connection()
 import app.scheduler as scheduler
@@ -24,8 +25,8 @@ scheduler.report_job.discord_notify.send_webhook_notification = fake_send
 NEW_N, NEW_K, EP_N, EP_K = [], [], [], []
 async def fake_new_n(session, settings): return list(NEW_N)
 async def fake_new_k(session, settings): return list(NEW_K)
-async def fake_ep_n(session, settings): return list(EP_N)
-async def fake_ep_k(session, settings): return list(EP_K)
+async def fake_ep_n(session, settings, **k): return list(EP_N)
+async def fake_ep_k(session, settings, **k): return list(EP_K)
 rs = scheduler.report_sections
 rs.collect_naver_new_titles, rs.collect_kakao_new_titles, rs.collect_unregistered_new_episodes, rs.collect_kakao_new_episodes = fake_new_n, fake_new_k, fake_ep_n, fake_ep_k
 repository.set_setting("kakao_webtoons_enabled", "1"); discord_config.set_webhook_url("https://discord.test/hook")
@@ -115,7 +116,7 @@ async def main():
 
     # Scenario 9: 테스트 발송 버튼은 알린 것도 포함해 전부 보여 주고, 하루 한 번 기록(done)이나 "알렸다" 기록을 건드리지 않는다
     reset(time="09:00"); report_seen.remember_new([("12", "신규 네이버")], [])
-    before = len(sent); job_status.start("report"); await scheduler.run_test_report()
+    before = len(sent); await run_manual_report(scheduler)
     m = sent[before]; assert has_sections(m) and "신규 네이버" in m, "테스트 발송은 알린 신규도 보여 준다"
     assert not list_alert.is_done(at(3, 12, 0)) and report_seen.is_new_announced("naver", "12") and not report_seen.is_new_announced("kakao", 22), "기록을 남기지 않는다"
     print("9) 테스트 발송 OK")

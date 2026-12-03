@@ -8,7 +8,7 @@ db.get_connection()
 
 sent = []
 discord_notify.send_webhook_notification = discord_fake(sent, result=None)
-async def none(session, settings): return []
+async def none(session, settings, **k): return []
 scheduler.report_sections.collect_unregistered_new_episodes = none; scheduler.report_sections.collect_kakao_new_episodes = none
 scheduler.report_sections.collect_naver_new_titles = none; scheduler.report_sections.collect_kakao_new_titles = none
 
