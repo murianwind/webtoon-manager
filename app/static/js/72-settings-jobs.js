@@ -248,7 +248,11 @@ document.getElementById("btn-save-job-history-retention").addEventListener("clic
 });
 
 document.getElementById("btn-run-discovery").addEventListener("click", async () => {
-  await apiCall("/api/jobs/discovery/run", { method: "POST" });
+  try {
+    await apiCall("/api/jobs/discovery/run", { method: "POST" });
+  } catch (e) {
+    alert(e.message); // 정기 실행 중이거나 이미 돌고 있으면 시작하지 않는다(409) — 사유를 알려 준다
+  }
   await refreshJobStatus();
 });
 

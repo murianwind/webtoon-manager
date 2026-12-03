@@ -111,7 +111,7 @@ async def jobs():
         setattr(tracker, name, noop)
     tracker.exclude_auto_added_daily_plus = fake_cleanup
     scheduler.discovery_job._notify_newly_finished = noop
-    async def fake_watch(session, settings_): return 0
+    async def fake_watch(session, settings_, **kw): return 0
     new_episode_watch.run = fake_watch
     await scheduler._run_discovery_job_impl()
     assert calls == ["cleanup"], calls

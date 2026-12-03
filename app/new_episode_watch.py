@@ -103,20 +103,20 @@ def record_seen(item: NewEpisode) -> None:
         repository.set_naver_new_episode_seen(item.title_id, item.marker)
 
 
-async def run(session: aiohttp.ClientSession, settings: Settings) -> int:
-    """네이버 + 카카오 구독해제 웹툰을 확인하고 새 에피소드가 있으면 한 메시지로 알린다. 알린 작품 수를 돌려준다."""
+async def run(session: aiohttp.ClientSession, settings: Settings, job: str = "discovery") -> int:
+    """네이버 + 카카오 구독해제 웹툰을 확인하고 새 에피소드가 있으면 한 메시지로 알린다. 알린 작품 수를 돌려준다. job: 로그를 남길 상태 칸(정기/수동 신작 스캔)."""
     items = await scan_naver(session, settings)
     async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as kakao_session:
         client = kakao_page_download.client_from_saved_cookies(kakao_session, settings.request_timeout_seconds)
         if client is None:
-            job_status.log_line("discovery", "카카오페이지 로그인 쿠키가 없어서 카카오 구독해제 웹툰의 새 에피소드 확인은 건너뜁니다")
+            job_status.log_line(job, "카카오페이지 로그인 쿠키가 없어서 카카오 구독해제 웹툰의 새 에피소드 확인은 건너뜁니다")
         else:
             items += await scan_kakao(client, settings)
             kakao_page_download.persist_refreshed_cookies(client)
     if not items:
         return 0
     if not await discord_notify.send_webhook_notification(session, format_message(items)):
-        job_status.log_line("discovery", f"구독해제 웹툰 새 에피소드 {len(items)}건을 알리지 못했습니다(웹훅 없음/전송 실패) — 다음 스캔 때 다시 시도합니다")
+        job_status.log_line(job, f"구독해제 웹툰 새 에피소드 {len(items)}건을 알리지 못했습니다(웹훅 없음/전송 실패) — 다음 스캔 때 다시 시도합니다")
         return 0
     for item in items:
         record_seen(item)

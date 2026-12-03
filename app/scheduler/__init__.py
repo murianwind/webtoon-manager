@@ -52,6 +52,7 @@ from app.scheduler.discovery_job import (
     _run_discovery_job_impl,
     run_discovery_job,
     run_kakao_catalog_refresh_job,
+    start_discovery_manual,
 )
 from app.scheduler.schedule import (
     MISFIRE_GRACE_SECONDS,
@@ -84,6 +85,7 @@ __all__ = [
     "reschedule_all",
     "run_archive_job",
     "run_discovery_job",
+    "start_discovery_manual",
     "run_quick_scan_nightly",
     "start_quick_scan_manual",
     "quick_scan_job",

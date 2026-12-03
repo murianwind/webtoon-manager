@@ -235,7 +235,7 @@ async def _notify_kakao_auto_add(session: aiohttp.ClientSession, author_name: st
         log.error("카카오 신작 알림 전송 실패: %s", e)
 
 
-async def scan_kakao_authors_for_new_titles(session: aiohttp.ClientSession, settings) -> int:
+async def scan_kakao_authors_for_new_titles(session: aiohttp.ClientSession, settings, job: str = "discovery") -> int:
     """
     등록된 카카오웹툰 작가(이름 기준) 각각을 검색해서, 그 작가의 작품 중 이번에 처음
     보는 것(kakao_seen_titles에 없는 title_id)이 있으면 구독 상태로 자동 추가하고 디스코드로 알린다
@@ -260,7 +260,7 @@ async def scan_kakao_authors_for_new_titles(session: aiohttp.ClientSession, sett
             results = await kakao_api.search_by_author(session, author.author_name, settings.request_timeout_seconds)
         except Exception as e:
             log.error("카카오 작가 검색 중 예외 (author=%s): %s", author.author_name, e)
-            job_status.log_line("discovery", f"[카카오/{author.author_name}] 검색 오류: {e}")
+            job_status.log_line(job, f"[카카오/{author.author_name}] 검색 오류: {e}")
             continue
 
         already_seen = repository.get_seen_kakao_title_ids(author.author_name)
@@ -271,7 +271,7 @@ async def scan_kakao_authors_for_new_titles(session: aiohttp.ClientSession, sett
             # 구분할 수 없어서 헷갈린다는 문제가 실제로 있었다 — 이번이 처음 등록한
             # 작가의 첫 스캔이라는 걸 명시적으로 남긴다.
             job_status.log_line(
-                "discovery",
+                job,
                 f"[카카오/{author.author_name}] 처음 등록된 작가라 기존 작품 {len(results)}개를 기준선으로만 저장했습니다 (알림 없음, 다음 스캔부터 진짜 신작만 알림)",
             )
 
@@ -288,16 +288,16 @@ async def scan_kakao_authors_for_new_titles(session: aiohttp.ClientSession, sett
                 new_titles_found += 1
                 await _record_kakao_title_authors(title_id, settings)
                 await _notify_kakao_auto_add(session, author.author_name, f"{item['title_name']} (제외됨에서 구독)", title_id)
-                job_status.log_line("discovery", f"[카카오/{author.author_name}] 제외됨에서 구독: {item['title_name']} (id={title_id})")
+                job_status.log_line(job, f"[카카오/{author.author_name}] 제외됨에서 구독: {item['title_name']} (id={title_id})")
                 continue
 
             if not unseen or is_first_scan:
                 continue  # 이미 본 작품이거나, 처음 등록한 작가의 기존 작품(기준선 저장만, 알림 없음)
             if row is not None:
-                job_status.log_line("discovery", f"[카카오/{author.author_name}] {item['title_name']}: 이미 추적 중이라 건너뜀")
+                job_status.log_line(job, f"[카카오/{author.author_name}] {item['title_name']}: 이미 추적 중이라 건너뜀")
                 continue
             if item.get("is_finished"):
-                job_status.log_line("discovery", f"[카카오/{author.author_name}] {item['title_name']}: 완결작이라 건너뜀")
+                job_status.log_line(job, f"[카카오/{author.author_name}] {item['title_name']}: 완결작이라 건너뜀")
                 continue
 
             new_titles_found += 1
@@ -307,7 +307,7 @@ async def scan_kakao_authors_for_new_titles(session: aiohttp.ClientSession, sett
             )
             await _record_kakao_title_authors(title_id, settings)
             await _notify_kakao_auto_add(session, author.author_name, item["title_name"], title_id)
-            job_status.log_line("discovery", f"[카카오/{author.author_name}] 신작 자동 추가: {item['title_name']} (id={title_id})")
+            job_status.log_line(job, f"[카카오/{author.author_name}] 신작 자동 추가: {item['title_name']} (id={title_id})")
 
         await asyncio.sleep(settings.delay_seconds)
 

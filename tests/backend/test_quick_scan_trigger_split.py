@@ -67,13 +67,14 @@ async def main():
             assert (await post_run(c)).status_code == 200
             await wait_finished("quick_scan_manual")
         assert snap("quick_scan_manual")["status"] == "error" and "오류: 스캔 장애" in text("quick_scan_manual") and history("manual")[0]["status"] == "error", kind
-        assert not qj.quick_scan_lock.locked(), f"{kind} 뒤에 잠금이 풀려야 한다"
+        assert not qj.JOB.lock.locked(), f"{kind} 뒤에 잠금이 풀려야 한다"
     print("3) 수동 예외 → 실패 기록 + 잠금 해제 OK")
 
     # Scenario 4: 정기 실행 중에 수동 실행을 누르면 시작하지 않는다 — 409와 안내, 수동 칸/이력 변화 없음. 범위를 정한 새로고침도 같다
     mode["scan"] = "block"; gate.clear(); entered.clear()
     nightly = asyncio.create_task(qj.run_quick_scan_nightly())
     await asyncio.wait_for(entered.wait(), 3)
+    assert snap("quick_scan")["status"] == "running" and "스캔 진행 1/1개" not in text("quick_scan"), "정기 실행이 돌면 정기 칸이 새로 시작해 지난 로그가 비워진다"
     manual_runs_before, manual_state_before = len(history("manual")), dict(snap("quick_scan_manual"))
     async with client() as c:
         for scope in (None, ["etc", "tue"]):
@@ -81,7 +82,7 @@ async def main():
             assert res.status_code == 409 and "정기" in res.json()["detail"] and "시작하지 않았습니다" in res.json()["detail"], (res.status_code, res.text)
     assert snap("quick_scan_manual") == manual_state_before and len(history("manual")) == manual_runs_before
     gate.set(); await nightly
-    assert not qj.quick_scan_lock.locked()
+    assert not qj.JOB.lock.locked()
     print("4) 정기 실행 중 수동 실행 → 409 OK")
 
     # Scenario 5: 수동 실행 중에 다시 누르거나 정기 실행 시간이 오면 — 다시 누르기는 409, 정기는 건너뛰고 [정기] 이력에 남긴다
@@ -98,7 +99,7 @@ async def main():
         skipped = history("scheduled")
         assert len(skipped) == scheduled_runs_before + 1 and "건너뜁니다" in "\n".join(skipped[0]["log"]) and "수동" in "\n".join(skipped[0]["log"]), skipped[0]
         gate.set(); await wait_finished("quick_scan_manual")
-    assert snap("quick_scan_manual")["status"] == "success" and not qj.quick_scan_lock.locked()
+    assert snap("quick_scan_manual")["status"] == "success" and not qj.JOB.lock.locked()
     print("5) 수동 실행 중 정기 실행 → 건너뜀 + [정기] 이력 OK")
 
     # Scenario 6: 다 끝나면 정기/수동 모두 다시 정상 실행된다

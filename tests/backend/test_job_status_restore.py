@@ -38,7 +38,11 @@ repository.add_job_history("quick_scan", "2026-12-03T01:00:00+00:00", "2026-12-0
 job_status.restore_last_runs()
 assert snap("quick_scan_manual")["status"] == "success" and snap("quick_scan_manual")["log"] == ["q — 수동 줄"], snap("quick_scan_manual")
 assert snap("quick_scan")["status"] == "idle" and snap("quick_scan")["log"] == [], "정기 칸은 복원하지 않는다"
-print("3-1) 빠른 스캔 수동 칸만 복원 OK")
+repository.add_job_history("discovery", "2026-12-01T02:00:00+00:00", "2026-12-01T02:05:00+00:00", "error", ["d — 수동 줄"], trigger_type="manual")
+repository.add_job_history("discovery", "2026-12-02T07:00:00+00:00", "2026-12-02T07:05:00+00:00", "success", ["d — 정기 줄"], trigger_type="scheduled")
+job_status.restore_last_runs()
+assert snap("discovery_manual")["status"] == "error" and snap("discovery_manual")["log"] == ["d — 수동 줄"] and snap("discovery")["status"] == "idle", "신작 스캔도 수동 칸만 복원"
+print("3-1) 빠른 스캔/신작 스캔 수동 칸만 복원 OK")
 
 # 4. 이력을 못 읽어도(DB 오류) 시작을 막지 않는다
 orig = repository.list_job_history

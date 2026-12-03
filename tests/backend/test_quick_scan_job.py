@@ -1,6 +1,6 @@
 """빠른 상태 스캔 작업(scheduler/quick_scan_job.py) — 수동 실행 버튼, 전체목록 새로고침(범위 지정), 매일 새벽 자동 실행이 같이 쓰는 작업.
 하는 일: 대상 고르기 → 스캔 → 결과를 작업 로그(실행 이력)에 남긴다. 화면에 띄우던 두 문구("기타 원인 …", "완결 웹툰 N개는 제외됨 목록에 표시하지 않습니다")도 여기서 로그로 남긴다.
-수동 실행은 이미 돌고 있으면 시작하지 않고(QuickScanBusy), 실패하면 "오류"로 끝난다. 매일 새벽 0시 30분(한국시간)에 자동으로 돈다(설정 화면에는 따로 두지 않는다).
+수동 실행은 이미 돌고 있으면 시작하지 않고(JobBusy), 실패하면 "오류"로 끝난다. 매일 새벽 0시 30분(한국시간)에 자동으로 돈다(설정 화면에는 따로 두지 않는다).
 """
 import asyncio
 
@@ -13,6 +13,7 @@ import app.main as m
 import app.api.jobs as jobs_api
 import app.scheduler as scheduler
 from app.scheduler import quick_scan_job as qj
+from app.scheduler.split_job import JobBusy
 from app.quick_scan import ScanStats, Target
 
 status = lambda: job_status.snapshot()["quick_scan_manual"]  # 수동 실행의 칸(정기/수동 구분은 test_quick_scan_trigger_split)
@@ -68,9 +69,9 @@ async def boom(targets, settings, progress=None): raise RuntimeError("스캔 장
 quick_scan.scan = boom; run(); assert status()["status"] == "error" and "오류: 스캔 장애" in text(), text()
 quick_scan.scan = fake_scan
 async def overlap():
-    async with qj.quick_scan_lock:
+    async with qj.JOB.lock:
         try: await qj.start_quick_scan_manual()
-        except qj.QuickScanBusy: return True
+        except JobBusy: return True
 calls.pop("scan", None); assert asyncio.run(asyncio.wait_for(overlap(), 3)) is True and "scan" not in calls
 print("4) 실패/겹침 OK")
 
