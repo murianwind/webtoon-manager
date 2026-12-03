@@ -89,7 +89,7 @@ five = [(f"작품{i}", f"00{i}_{i}화.zip", RCLONE_401) for i in range(1, 6)]
 m1 = build([], five)
 assert m1.count("❌ 이동 실패 5건") == 1 and "- 보관 위치 접근 거절(401) — 서비스 장애나 로그인 만료 가능 (5건): 작품1: 001_1화.zip, 작품2: 002_2화.zip, 작품3: 003_3화.zip 외 2건" in m1, m1
 assert "Attempt" not in m1 and "returned body" not in m1 and "2026/11/13" not in m1 and "Failed to copy" not in m1, m1                  # 오류 전문은 알림에 없다
-assert "🔎 자세한 오류는 앱의 이력 탭(아카이빙 이력의 실패 줄 · 실행 이력)에서 확인하세요." in m1 and len(m1) < 400, (len(m1), m1)
+assert "🔎 자세한 오류는 앱의 이력 탭(아카이빙 이력의 실패 줄 · 통합 이력)에서 확인하세요." in m1 and len(m1) < 400, (len(m1), m1)
 mixed = [("A", "1.zip", RCLONE_401), ("B", "2.zip", RCLONE_503), ("C", "3.zip", RCLONE_401), ("D", "4.zip", "특이한 오류"), ("E", "5.zip", RCLONE_503), ("F", "6.zip", RCLONE_401)]
 m2 = build([], mixed).split("\n")
 bullets = [l for l in m2 if l.startswith("- ")]
@@ -114,8 +114,10 @@ print("5b) 알림은 한 줄 사유로 묶어서 OK")
 
 # Scenario 6: 겹치는 실행은 건너뛴다(시간 제한 안에 끝나야 한다 — 건너뛰지 않으면 같은 락을 기다리며 멈춘다)
 async def overlap():
-    async with aj._archive_job_lock: await aj.run_archive_job()
-reset(); seen.pop("periodic", None); asyncio.run(asyncio.wait_for(overlap(), 3)); assert "periodic" not in seen and "이미 실행 중이라 건너뜁니다" in text()
+    async with aj.archive_lock: await aj.run_archive_job()
+reset(); seen.pop("periodic", None); slot_before = snap(); asyncio.run(asyncio.wait_for(overlap(), 3)); assert "periodic" not in seen
+skipped = [e for e in repository.list_job_history(50, trigger_type="scheduled") if e["job_name"] == "archive" and "건너뜁니다" in "\n".join(e["log"])]
+assert len(skipped) == 1 and "이미 실행 중인 아카이빙" in "\n".join(skipped[0]["log"]) and snap() == slot_before, "건너뛴 사실은 정기 이력에 남고 상태 칸은 시작하지 않는다"
 print("6) 중복 실행 방지 OK")
 
 # Scenario 7: 이력 보관 기간 — 설정 없음/0 이하는 아무것도 안 지우고, 양수면 그 일수로 지우고 개수를 로그에(0건이면 로그 없음)

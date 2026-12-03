@@ -14,39 +14,55 @@ from app.repository.common import (
 
 _JOB_HISTORY_KEEP_PER_JOB = 30
 
+# 실행 방식 구분 — 정기(스케줄)로 돈 실행, 사용자가 눌러서 한 수동 실행. 구분을 모르는 기록(옛 기록 등)은 빈 문자열.
+JOB_TRIGGER_SCHEDULED = "scheduled"
+JOB_TRIGGER_MANUAL = "manual"
+JOB_TRIGGERS = (JOB_TRIGGER_SCHEDULED, JOB_TRIGGER_MANUAL)
 
-def add_job_history(job_name: str, started_at: str, finished_at: str, status: str, log: list[str]) -> None:
+
+def _check_trigger(trigger_type: str | None, allow_empty: bool) -> None:
+    allowed = JOB_TRIGGERS + (("",) if allow_empty else ())
+    if trigger_type is not None and trigger_type not in allowed:
+        raise ValueError(f"알 수 없는 실행 방식입니다: {trigger_type!r} (가능: {', '.join(JOB_TRIGGERS)})")
+
+
+def add_job_history(job_name: str, started_at: str, finished_at: str, status: str, log: list[str], trigger_type: str = "") -> None:
+    _check_trigger(trigger_type, allow_empty=True)
     with write_transaction() as conn:
         conn.execute(
-            "INSERT INTO job_history (job_name, started_at, finished_at, status, log) VALUES (?, ?, ?, ?, ?)",
-            (job_name, started_at, finished_at, status, json.dumps(log)),
+            "INSERT INTO job_history (job_name, started_at, finished_at, status, log, trigger_type) VALUES (?, ?, ?, ?, ?, ?)",
+            (job_name, started_at, finished_at, status, json.dumps(log), trigger_type),
         )
-        # 잡마다 최근 N개만 남기고 오래된 이력은 정리한다.
+        # 작업마다(정기/수동은 따로) 최근 N개만 남기고 오래된 이력은 정리한다 — 수동을 여러 번 눌러도 정기 기록이 밀려나지 않게.
         conn.execute(
             """
             DELETE FROM job_history
-            WHERE job_name = ? AND id NOT IN (
-                SELECT id FROM job_history WHERE job_name = ? ORDER BY started_at DESC LIMIT ?
+            WHERE job_name = ? AND trigger_type = ? AND id NOT IN (
+                SELECT id FROM job_history WHERE job_name = ? AND trigger_type = ? ORDER BY started_at DESC LIMIT ?
             )
             """,
-            (job_name, job_name, _JOB_HISTORY_KEEP_PER_JOB),
+            (job_name, trigger_type, job_name, trigger_type, _JOB_HISTORY_KEEP_PER_JOB),
         )
 
 
-def list_job_history(limit_per_job: int = 10) -> list[dict]:
+def list_job_history(limit_per_job: int = 10, trigger_type: str | None = None) -> list[dict]:
+    """실행 이력 — 작업(이름+정기/수동)마다 최근 limit_per_job건씩, 시작 시각 최신순. trigger_type을 주면 그 방식의 기록만."""
+    _check_trigger(trigger_type, allow_empty=False)
     with read_lock() as conn:
-        job_names = [r["job_name"] for r in conn.execute("SELECT DISTINCT job_name FROM job_history").fetchall()]
+        where, params = ("WHERE trigger_type = ?", (trigger_type,)) if trigger_type else ("", ())
+        groups = conn.execute(f"SELECT DISTINCT job_name, trigger_type FROM job_history {where}", params).fetchall()
         results: list[dict] = []
-        for job_name in job_names:
+        for group in groups:
             rows = conn.execute(
-                "SELECT * FROM job_history WHERE job_name = ? ORDER BY started_at DESC LIMIT ?",
-                (job_name, limit_per_job),
+                "SELECT * FROM job_history WHERE job_name = ? AND trigger_type = ? ORDER BY started_at DESC LIMIT ?",
+                (group["job_name"], group["trigger_type"], limit_per_job),
             ).fetchall()
             for r in rows:
                 results.append(
                     {
                         "id": r["id"],
                         "job_name": r["job_name"],
+                        "trigger_type": r["trigger_type"],
                         "started_at": r["started_at"],
                         "finished_at": r["finished_at"],
                         "status": r["status"],

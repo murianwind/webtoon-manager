@@ -5,7 +5,7 @@ const { makeApp, idle, ok, done } = require("./harness");
   const jobs = {
     manual: { status: "running", log: [] }, discovery: { status: "idle", log: [] }, quick_scan: { status: "success", log: [] },
     download: { status: "error", log: [] }, metadata_sync: { status: "idle", log: [] }, report: { status: "idle", log: [] },
-    archive: { status: "error", log: [] }, bulk_move: { status: "success", log: [] }, registry: { status: "error", log: [] },
+    archive_manual: { status: "error", log: [] }, bulk_move: { status: "success", log: [] }, registry: { status: "error", log: [] },
   };
   const T = "2026-12-02T02:00:00+00:00";
   const history = [

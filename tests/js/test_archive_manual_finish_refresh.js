@@ -11,7 +11,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
     "/api/archive/targets": () => { targetGets++; return targets; }, "/api/archive/presets": [], "/api/archive/settings": { local_available: true, rclone_available: false, conflict_policy: "skip" },
     "/api/webtoons": [], "/api/kakao-webtoons": [],
     "/api/archive/run": (opts) => { const body = JSON.parse(opts.body); runs.push(body); jobStatus = { status: "running", log: ["[웹툰A] 이동 완료: 0001.zip"] }; onRun(body); return { status: "started" }; },
-    "/api/jobs/status": () => ({ archive: jobStatus }),
+    "/api/jobs/status": () => ({ archive_manual: jobStatus }),
   };
   const { w, run } = makeApp(routes); await idle();
   const $ = (id) => w.document.getElementById(id);

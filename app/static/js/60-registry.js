@@ -42,7 +42,7 @@ function applyJobStatusToLabel(st, elementId, runningText, showProgress = false)
     el.textContent = lastLine ? `${runningText} ${lastLine.split(" — ").slice(1).join(" — ") || lastLine}` : runningText;
   }
   else if (st.status === "success") el.textContent = "완료됨";
-  else if (st.status === "error") el.textContent = "실패 (이력 탭의 실행 이력 참고)";
+  else if (st.status === "error") el.textContent = "실패 (이력 탭의 통합 이력 참고)";
   else el.textContent = "";
 }
 

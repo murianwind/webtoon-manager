@@ -151,11 +151,14 @@ async function loadJobHistoryPage() {
 
 const JOB_NAME_LABEL = { discovery: "신작 스캔", download: "다운로드", manual: "수동 다운로드", registry: "작가/태그 재동기화", subscription: "구독/작가 등록", metadata_sync: "메타 동기화", report: "다운로드 리포트", quick_scan: "빠른 상태 스캔", viewer_server: "웹툰 서버 연동", archive: "아카이빙", bulk_move: "폴더 일괄 이동" };
 
+const JOB_TRIGGER_LABEL = { scheduled: "정기", manual: "수동" };  // 통합 이력의 실행 방식 표시 — 구분이 없는 옛 기록은 표시하지 않는다
+
 async function loadJobHistory() {
   const container = document.getElementById("job-history-list");
   container.innerHTML = "<p>불러오는 중...</p>";
   try {
-    const history = await apiCall("/api/jobs/history");
+    const trigger = document.getElementById("job-history-trigger-filter").value;
+    const history = await apiCall(trigger ? `/api/jobs/history?trigger_type=${encodeURIComponent(trigger)}` : "/api/jobs/history");
     container.innerHTML = "";
     if (history.length === 0) {
       container.innerHTML = "<p>아직 실행된 기록이 없습니다.</p>";
@@ -168,7 +171,10 @@ async function loadJobHistory() {
       const startedLabel = entry.started_at ? formatKoreanTime(entry.started_at) : "";
       const summary = document.createElement("div");
       summary.className = "job-history-summary";
+      const triggerLabel = JOB_TRIGGER_LABEL[entry.trigger_type];
+      const triggerBadge = triggerLabel ? `<span class="badge job-history-trigger trigger-${entry.trigger_type}">${triggerLabel}</span>` : "";
       summary.innerHTML = `
+        ${triggerBadge}
         <span class="job-history-name">${escapeHtml(JOB_NAME_LABEL[entry.job_name] || entry.job_name)}</span>
         <span class="job-history-time">${escapeHtml(startedLabel || "")}</span>
         <span class="badge job-${entry.status}">${escapeHtml(jobStatusLabel(entry.status))}</span>
@@ -211,9 +217,10 @@ async function loadJobHistory() {
 }
 
 document.getElementById("btn-refresh-history").addEventListener("click", loadJobHistory);
+document.getElementById("job-history-trigger-filter").addEventListener("change", loadJobHistory);
 
 document.getElementById("btn-clear-job-history").addEventListener("click", async () => {
-  if (!confirm("실행 이력을 전부 지웁니다. 계속할까요?")) return;
+  if (!confirm("통합 이력을 전부 지웁니다. 계속할까요?")) return;
   await apiCall("/api/jobs/history", { method: "DELETE" });
   loadJobHistory();
 });

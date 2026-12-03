@@ -109,24 +109,29 @@ async def api():
         r = await c.post("/api/archive/cancel"); assert r.json() == {"status": "requested"} and cancel.is_requested(), r.text
         assert "중단 요청을 받았습니다" in "\n".join(job_status.snapshot()["archive"]["log"])
         job_status.finish("archive", success=True); cancel.reset()
+        scheduled_log_before = list(job_status.snapshot()["archive"]["log"])
+        job_status.start("archive_manual")                                                                              # 수동 "지금 이동"이 돌고 있을 때도 중단 요청을 받고, 그 칸(수동 화면이 보는 로그)에 남긴다
+        r = await c.post("/api/archive/cancel"); assert r.json() == {"status": "requested"} and cancel.is_requested(), r.text
+        assert "중단 요청을 받았습니다" in "\n".join(job_status.snapshot()["archive_manual"]["log"]) and job_status.snapshot()["archive"]["log"] == scheduled_log_before, "돌고 있는 칸에만 남긴다"
+        job_status.finish("archive_manual", success=True); cancel.reset()
         # Scenario 8: "지금 이동"은 시작할 때 이전의 중단 요청을 비운다(남은 요청 때문에 새 실행이 아무것도 못 하면 안 된다). 중단으로 끝나면 로그에 그렇다고 남는다
         src = make("API중단작", [1, 2, 3, 4]); repository.upsert_new(title_id="951", title="API중단작", added_source=repository.SOURCE_MANUAL); repository.upsert_archive_target("951", "보관951", enabled=True)
         cancel.request()
-        job_status.start("archive"); job_status.finish("archive", success=True)
+        job_status.start("archive_manual"); job_status.finish("archive_manual", success=True)
         real_log = job_status.log_line
         def hooked(name, message):
             real_log(name, message)
-            if name == "archive" and "이동 완료" in message: cancel.request()      # 실행 도중 중단 버튼을 누른 상황
+            if name == "archive_manual" and "이동 완료" in message: cancel.request()      # 실행 도중 중단 버튼을 누른 상황
         job_status.log_line = hooked
         try:
             await c.post("/api/archive/run", json={"title_ids": ["951"]})
             for _ in range(400):
                 await asyncio.sleep(0.05)
-                if job_status.snapshot()["archive"]["status"] != "running": break
+                if job_status.snapshot()["archive_manual"]["status"] != "running": break
             else: raise AssertionError("20초 안에 끝나지 않았다")
         finally: job_status.log_line = real_log
-        log = "\n".join(job_status.snapshot()["archive"]["log"])
-        assert left(src) == ["0002 2화.zip", "0003 2화.zip".replace("2화", "3화"), "0004 4화.zip"] and job_status.snapshot()["archive"]["status"] == "success", (left(src), log)
+        log = "\n".join(job_status.snapshot()["archive_manual"]["log"])
+        assert left(src) == ["0002 2화.zip", "0003 2화.zip".replace("2화", "3화"), "0004 4화.zip"] and job_status.snapshot()["archive_manual"]["status"] == "success", (left(src), log)
         assert "사용자 요청으로 중단했습니다" in log, log
 asyncio.run(api())
 print("7~8) 중단 API/실행 시작 시 비움 OK")

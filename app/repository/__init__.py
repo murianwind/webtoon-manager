@@ -139,6 +139,9 @@ from app.repository.archive import (
     upsert_archive_target,
 )
 from app.repository.history import (
+    JOB_TRIGGER_MANUAL,
+    JOB_TRIGGER_SCHEDULED,
+    JOB_TRIGGERS,
     add_episode_history,
     add_job_history,
     clear_episode_history,
@@ -185,6 +188,9 @@ __all__ = [
     "add_archive_history",
     "add_episode_history",
     "add_folder_favorite",
+    "JOB_TRIGGER_MANUAL",
+    "JOB_TRIGGER_SCHEDULED",
+    "JOB_TRIGGERS",
     "add_job_history",
     "add_kakao_downloaded_numbers",
     "add_pending_finish_archive",

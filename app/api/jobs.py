@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -70,9 +71,9 @@ async def jobs_status():
 
 
 @router.get("/jobs/history")
-async def jobs_history(limit_per_job: int = 10):
-    """스케줄대로 자동 실행된 잡이 실제로 돌았는지/성공했는지 나중에 확인할 수 있는 이력."""
-    return await asyncio.to_thread(repository.list_job_history, limit_per_job)
+async def jobs_history(limit_per_job: int = 10, trigger_type: Literal["scheduled", "manual"] | None = None):
+    """통합 이력 — 정기(스케줄)로 돈 실행과 수동 실행이 실제로 돌았는지/성공했는지 나중에 확인할 수 있다. trigger_type으로 정기/수동만 거를 수 있다."""
+    return await asyncio.to_thread(repository.list_job_history, limit_per_job, trigger_type)
 
 
 @router.delete("/jobs/history/{entry_id}")

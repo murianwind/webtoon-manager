@@ -18,7 +18,7 @@ from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 log = logging.getLogger(__name__)
 
 _SETTING_KEY_WEBTOON_SERVER_URL = "webtoon_server_url"
-_archive_job_lock = asyncio.Lock()
+archive_lock = asyncio.Lock()  # 정기 실행과 수동 "지금 이동"(api/archive.py)이 함께 쓴다 — 둘이 동시에 돌면 같은 파일을 두 번 옮기려 한다
 
 
 def _build_read_numbers_provider(
@@ -99,7 +99,7 @@ _MAX_CONFLICT_LINES = 5  # 알림에 풀어서 보여 주는 충돌 수(나머�
 _MAX_REASON_LINES = 5  # 알림에 보여 주는 실패 사유 가짓수(나머지는 한 줄로)
 _MAX_EXAMPLES_PER_REASON = 3  # 사유마다 보여 주는 예(제목: 파일) 수
 _MAX_MESSAGE_LENGTH = 1900  # 디스코드 글자 제한(2000자) 안에 들어오게 하는 한도
-_LOG_POINTER = "🔎 자세한 오류는 앱의 이력 탭(아카이빙 이력의 실패 줄 · 실행 이력)에서 확인하세요."
+_LOG_POINTER = "🔎 자세한 오류는 앱의 이력 탭(아카이빙 이력의 실패 줄 · 통합 이력)에서 확인하세요."
 
 
 def build_archive_issue_message(conflicts: list[tuple[str, str, str]], failures: list[tuple[str, str, str]]) -> str:
@@ -144,10 +144,11 @@ async def _notify_archive_issues(
 
 
 async def run_archive_job() -> None:
-    if _archive_job_lock.locked():
-        job_status.log_line("archive", "이미 실행 중이라 건너뜁니다 (중복 실행 방지)")
+    if archive_lock.locked():
+        # 돈 적이 없는 실행이라 상태 칸(이전 실행의 로그)에는 쓰지 않고, 건너뛴 사실만 정기 이력에 한 건 남긴다
+        job_status.record_event("archive", ["이미 실행 중인 아카이빙(수동 \"지금 이동\" 또는 이전 정기 실행)이 있어 이번 정기 실행은 건너뜁니다"])
         return
-    async with _archive_job_lock:
+    async with archive_lock:
         settings = get_settings()
         cancel.reset()  # 지난 중단 요청을 이어받지 않는다
         job_status.start("archive")

@@ -31,13 +31,13 @@ webtoon_server_client.fetch_read_numbers = fake_read
 repository.upsert_new(title_id="911", title="수동API작", added_source=repository.SOURCE_MANUAL); repository.upsert_archive_target("911", "보관911", enabled=True)
 
 async def run_and_wait(c, **body):
-    job_status.start("archive"); job_status.finish("archive", success=True)               # 이전 실행 상태를 비운다
+    job_status.start("archive_manual"); job_status.finish("archive_manual", success=True)               # 이전 실행 상태를 비운다
     r = await c.post("/api/archive/run", json=body); assert r.status_code == 200
     for _ in range(400):
         await asyncio.sleep(0.05)
-        if job_status.snapshot()["archive"]["status"] != "running": break
+        if job_status.snapshot()["archive_manual"]["status"] != "running": break
     else: raise AssertionError("아카이빙이 20초 안에 끝나지 않았다")
-    return "\n".join(job_status.snapshot()["archive"]["log"])
+    return "\n".join(job_status.snapshot()["archive_manual"]["log"])
 
 async def main():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:
