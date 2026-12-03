@@ -468,7 +468,7 @@ async function refreshJobStatus() {
   }
 
   for (const jobName of ["discovery", "quick_scan", "download", "metadata_sync", "report"]) {
-    const st = statuses[jobName];
+    const st = statuses[manualStatusSlot(jobName)];
     if (!st) continue;
     const badge = document.getElementById(`${jobName}-status-badge`);
     applyJobBadge(badge, st.status);

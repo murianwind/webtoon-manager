@@ -1,6 +1,6 @@
 """빠른 상태 스캔 작업(scheduler/quick_scan_job.py) — 수동 실행 버튼, 전체목록 새로고침(범위 지정), 매일 새벽 자동 실행이 같이 쓰는 작업.
 하는 일: 대상 고르기 → 스캔 → 결과를 작업 로그(실행 이력)에 남긴다. 화면에 띄우던 두 문구("기타 원인 …", "완결 웹툰 N개는 제외됨 목록에 표시하지 않습니다")도 여기서 로그로 남긴다.
-겹치는 실행은 건너뛰고, 실패하면 "오류"로 끝난다. 매일 새벽 0시 30분(한국시간)에 자동으로 돈다(설정 화면에는 따로 두지 않는다).
+수동 실행은 이미 돌고 있으면 시작하지 않고(QuickScanBusy), 실패하면 "오류"로 끝난다. 매일 새벽 0시 30분(한국시간)에 자동으로 돈다(설정 화면에는 따로 두지 않는다).
 """
 import asyncio
 
@@ -15,7 +15,7 @@ import app.scheduler as scheduler
 from app.scheduler import quick_scan_job as qj
 from app.quick_scan import ScanStats, Target
 
-status = lambda: job_status.snapshot()["quick_scan"]
+status = lambda: job_status.snapshot()["quick_scan_manual"]  # 수동 실행의 칸(정기/수동 구분은 test_quick_scan_trigger_split)
 text = lambda: "\n".join(status()["log"])
 
 # ── 가짜: 대상 고르기/스캔 ──
@@ -30,7 +30,8 @@ async def fake_scan(targets, settings, progress=None):
     return ScanStats(scanned=3, failed=1, resolved_days=2, newly_finished=1)
 quick_scan.collect_targets, quick_scan.scan = fake_collect, fake_scan
 quick_scan.today_key = lambda now=None: "tue"
-run = lambda *a, **k: asyncio.run(qj.run_quick_scan_job(*a, **k))
+async def _manual(scope=None): await (await qj.start_quick_scan_manual(scope))
+run = lambda scope=None: asyncio.run(_manual(scope))
 
 # 화면에 띄우던 문구가 이 로그로 옮겨 온다: DB에 "기타 원인"과 "제외됨에서 가려지는 작품"이 있게 해 둔다
 repository.upsert_new("x1", "제외-완결"); repository.set_status("x1", repository.STATUS_EXCLUDED); repository.mark_finished("x1")
@@ -51,7 +52,7 @@ print("1) 전체 실행 OK")
 # Scenario 2: 범위를 지정한 실행(전체목록 새로고침) — 범위를 넘겨 그 그룹만, 로그에 범위(기타, 화)를 남긴다. 건너뛴 게 없으면 그 줄은 없다
 def collect_none_skipped(**k): calls["collect"] = k; return list(TARGETS[:2]), 0
 quick_scan.collect_targets = collect_none_skipped
-run({"etc", "tue"}, 1); assert calls["collect"]["scope"] == {"etc", "tue"} and calls["collect"]["max_age_hours"] == 1
+run({"etc", "tue"}); assert calls["collect"]["scope"] == {"etc", "tue"} and calls["collect"]["max_age_hours"] == 1
 assert "범위: 기타, 화" in text() and "건너뜁니다" not in text(), text()
 print("2) 범위 지정 OK")
 
@@ -67,8 +68,10 @@ async def boom(targets, settings, progress=None): raise RuntimeError("스캔 장
 quick_scan.scan = boom; run(); assert status()["status"] == "error" and "오류: 스캔 장애" in text(), text()
 quick_scan.scan = fake_scan
 async def overlap():
-    async with qj._quick_scan_lock: await qj.run_quick_scan_job()
-calls.pop("scan", None); asyncio.run(asyncio.wait_for(overlap(), 3)); assert "scan" not in calls and "이미 실행 중이라 건너뜁니다" in text()
+    async with qj.quick_scan_lock:
+        try: await qj.start_quick_scan_manual()
+        except qj.QuickScanBusy: return True
+calls.pop("scan", None); assert asyncio.run(asyncio.wait_for(overlap(), 3)) is True and "scan" not in calls
 print("4) 실패/겹침 OK")
 
 # Scenario 5: 매일 새벽 0시 30분(한국시간)에 자동으로 돈다 — 12시간 안에 확인한 작품은 건너뛴다. 사용자 설정 없이 고정된 내부 작업
@@ -81,8 +84,8 @@ print("5) 매일 새벽 자동 실행 OK")
 
 # Scenario 6: 수동 실행 API — POST /api/jobs/quick-scan/run: 범위 없이/있이, 잘못된 범위는 400
 started = []
-async def fake_job(scope=None, max_age_hours=qj.MANUAL_MAX_AGE_HOURS): started.append(scope)
-jobs_api.scheduler_mod.run_quick_scan_job = fake_job
+async def fake_start(scope=None): started.append(scope)
+jobs_api.scheduler_mod.start_quick_scan_manual = fake_start
 async def api():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:
         assert (await c.post("/api/jobs/quick-scan/run")).json() == {"status": "started"}

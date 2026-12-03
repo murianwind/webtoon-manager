@@ -13,6 +13,13 @@ function jobStatusLabel(status) {
   return JOB_STATUS_LABEL[status] || status;
 }
 
+// 정기 실행과 수동 실행의 상태 칸이 나뉜 작업 — 수동 실행 화면은 "<작업>_manual" 칸만 본다(정기 실행 결과가 섞이지 않게). 칸을 나누는 작업이 늘면 여기에 더한다.
+const SPLIT_STATUS_JOBS = new Set(["quick_scan"]);
+
+function manualStatusSlot(jobName) {
+  return SPLIT_STATUS_JOBS.has(jobName) ? `${jobName}_manual` : jobName;
+}
+
 // 상태 배지 하나를 상태에 맞게 — 글자는 한글, 색은 서버 상태값(job-<상태>) 그대로
 function applyJobBadge(badgeEl, status) {
   badgeEl.textContent = jobStatusLabel(status);

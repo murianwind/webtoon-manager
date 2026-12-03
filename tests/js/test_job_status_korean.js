@@ -3,7 +3,7 @@
 const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const jobs = {
-    manual: { status: "running", log: [] }, discovery: { status: "idle", log: [] }, quick_scan: { status: "success", log: [] },
+    manual: { status: "running", log: [] }, discovery: { status: "idle", log: [] }, quick_scan_manual: { status: "success", log: [] },
     download: { status: "error", log: [] }, metadata_sync: { status: "idle", log: [] }, report: { status: "idle", log: [] },
     archive_manual: { status: "error", log: [] }, bulk_move: { status: "success", log: [] }, registry: { status: "error", log: [] },
   };
