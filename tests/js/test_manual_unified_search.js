@@ -78,6 +78,15 @@ const { makeApp, idle, ok, done } = require("./harness");
   ok(urls().length === 0 || !urls().includes("/api/kakao-manual/analyze"), "카카오 주소도 분석하지 않는다");
   run("kakaoWebtoonsEnabled = true;");
 
+  console.log("6-1) 느린 검색이 끝나기 전에 주소로 분석하면, 늦게 온 검색 결과가 분석 화면을 덮지 않는다");
+  let release; const gate = new Promise((r) => { release = r; });
+  routes["/api/manual-download/search"] = async () => { await gate; return naverSearch; };
+  $("manual-query").value = "느린검색"; $("btn-manual-analyze").click();
+  $("manual-query").value = "https://page.kakao.com/content/55"; $("btn-manual-analyze").click(); await new Promise((r) => setTimeout(r, 20));
+  release(); await idle();
+  ok(!$("kakao-manual-result").classList.contains("hidden") && $("manual-search-results").classList.contains("hidden"), "분석 화면이 유지되고 늦은 검색 결과는 그려지지 않는다");
+  routes["/api/manual-download/search"] = naverSearch;
+
   console.log("7) 결과가 없으면 안내 문구");
   routes["/api/manual-download/search"] = []; routes["/api/kakao-manual/search"] = [];
   await go("없는작품");

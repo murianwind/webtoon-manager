@@ -172,12 +172,12 @@ let manualSearchSeq = 0; // 검색이 겹쳤을 때(앞의 느린 응답이 뒤�
 // 제목/작가/숫자 검색 — 네이버와 카카오페이지를 함께 찾아 한 목록으로 보여 준다(카카오 관리를 껐으면 네이버만).
 // 숫자를 입력하면 그 번호의 작품(네이버 titleId, 카카오 작품 번호)을 맨 위에 두고, 제목 검색 결과를 그 아래에 둔다. 한쪽이 실패해도 다른 쪽 결과는 보여 준다.
 async function manualSearch(query) {
+  const seq = ++manualSearchSeq; // 주소로 바로 분석하는 경우에도 갱신한다 — 앞서 시작한 느린 검색이 나중에 분석 화면을 덮지 않게
   const kakaoUrlId = kakaoWebtoonsEnabled ? parseKakaoSeriesUrl(query) : null;
   if (kakaoUrlId) return runKakaoManualAnalyze(kakaoUrlId);
   const naverUrlId = parseNaverTitleUrl(query);
   if (naverUrlId) return runManualAnalyze(naverUrlId);
 
-  const seq = ++manualSearchSeq;
   const encoded = encodeURIComponent(query);
   const platforms = kakaoWebtoonsEnabled ? ["naver", "kakao"] : ["naver"];
   const searchPaths = { naver: `/api/manual-download/search?query=${encoded}`, kakao: `/api/kakao-manual/search?query=${encoded}` };
