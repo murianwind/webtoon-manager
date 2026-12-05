@@ -108,7 +108,7 @@ async def naver_uses_saved_values():
     scheduler.naver_download.zip_episode_folders = lambda d: None
     download_roots.naver_root = lambda s: DL
     repository.upsert_new("1", "네이버 작품")
-    plan = NS(info=NS(title_name="네이버 작품", webtoon_type="webtoon"), pending=[NS(episode_no=n, subtitle=f"{n}화") for n in range(1, 8)], cookies={}, webtoon_dir=Path(DL))
+    plan = NS(info=NS(title_name="네이버 작품", webtoon_type="webtoon"), pending=[NS(episode_no=n, subtitle=f"{n}화") for n in range(1, 8)], cookies={}, page_cookies={}, webtoon_dir=Path(DL))
     NS_S = NS(delay_seconds=0, folder_zero_fill=4, image_zero_fill=4, max_concurrent_downloads=1, request_timeout_seconds=5, max_new_episodes_per_title=10, batch_rest_minutes=5.0, download_root=DL)
     sleeps.clear()
     await scheduler._download_pending_batches(None, NS_S, "1", plan, [])      # 저장한 값 3회차/0.5분이 그대로 남아 있다

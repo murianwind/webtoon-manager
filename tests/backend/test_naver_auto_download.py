@@ -23,12 +23,13 @@ naver_api.fetch_title_info = fake_info; naver_api.fetch_all_episodes = fake_all;
 scheduler.naver_download.download_single_episode = fake_single; scheduler.naver_download.zip_episode_folders = lambda d: state["zips"].append(str(d))
 scheduler.naver_download.find_last_downloaded_episode_no = lambda d, eps: state["folder_last"]
 scheduler.naver_download.get_adult_cookies = lambda path: state["adult_cookies"]
+scheduler.naver_download.get_login_cookies = lambda path: state["login_cookies"]
 comicinfo.write_comicinfo_file = lambda d, info: state["xml"].append(info.title_name)
 comicinfo.needs_comicinfo = lambda d: True; comicinfo.download_cover_image = fake_cover
 asyncio.sleep = fake_sleep
 
 def reset(**kw):
-    state.update(info=NS(title_name="작품", is_adult=False, webtoon_type="WEBTOON"), episodes=[], fail=set(), attempts=[], zips=[], xml=[], cover=0, folder_last=0, adult_cookies={}, cookies_used=None, download_kw=None)
+    state.update(info=NS(title_name="작품", is_adult=False, webtoon_type="WEBTOON"), episodes=[], fail=set(), attempts=[], zips=[], xml=[], cover=0, folder_last=0, adult_cookies={}, login_cookies={}, cookies_used=None, download_kw=None)
     state.update(kw); sleeps.clear(); job_status.start("download")
 async def run(title_id="1", tracker=None, failures=None):
     failures = [] if failures is None else failures
@@ -58,6 +59,18 @@ async def main():
     assert recorded == [2] and state["cookies_used"] == {"NID": "x"} and state["attempts"] == [1, 2]
     repository.update_last_downloaded_no("1", 0); repository.update_is_adult("1", False)
     print("2) 성인 웹툰 OK")
+
+    # ── 2-1. 감상 기록: 일반 웹툰도 로그인 쿠키가 있으면 회차 페이지 요청에만 실어 보낸다(네이버는 로그인한 사용자가 회차를 열면 감상 기록을 남긴다) — 목록 조회/이미지에는 보내지 않는다 ──
+    login = {"NID_AUT": "a", "NID_SES": "s"}
+    reset(episodes=[EP(1)], login_cookies=login); await run()
+    kw = state["download_kw"]; assert kw["page_cookies"] == login and kw["cookies"] == {} and state["cookies_used"] == {} and state["attempts"] == [1], (kw, state["cookies_used"])
+    reset(episodes=[EP(1)]); repository.update_last_downloaded_no("1", 0); await run()          # 쿠키가 없으면 예전과 똑같이(로그인 없이) 받는다
+    assert state["download_kw"]["page_cookies"] == {} and state["download_kw"]["cookies"] == {} and state["attempts"] == [1]
+    repository.update_last_downloaded_no("1", 0)
+    reset(info=NS(title_name="작품", is_adult=True, webtoon_type="WEBTOON"), episodes=[EP(1)], adult_cookies={"NID": "x"}, login_cookies=login); await run()
+    assert state["download_kw"]["page_cookies"] == {"NID": "x"} and state["download_kw"]["cookies"] == {"NID": "x"}, "성인 웹툰은 성인 인증 쿠키가 회차 페이지에도 그대로 간다"
+    repository.update_last_downloaded_no("1", 0); repository.update_is_adult("1", False)
+    print("2-1) 감상 기록용 로그인 쿠키 OK")
 
     # ── 3. 받을 게 없으면: 폴더 기준으로 마지막 회차 갱신 + 정보 파일/표지만 갱신 ──
     repository.update_last_downloaded_no("1", 1)

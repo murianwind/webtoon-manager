@@ -9,7 +9,7 @@ import aiohttp
 
 from app import comicinfo, cookie_health, download_pacing, download_roots, job_status, naver_api, repository
 from app.config import Settings
-from app.cookie_loader import get_adult_cookies
+from app.cookie_loader import get_adult_cookies, get_login_cookies
 from app.downloader import download_single_episode
 from app.file_utils import remove_forbidden_str
 from app.folder_scanner import find_last_downloaded_episode_no
@@ -23,6 +23,7 @@ class _NaverDownloadPlan:
     cookies: dict
     webtoon_dir: Path
     pending: list
+    page_cookies: dict  # 회차 페이지를 여는 요청에만 싣는 로그인 쿠키(감상 기록용) — 성인 웹툰은 cookies와 같다
 
 
 async def _plan_naver_download(
@@ -75,7 +76,8 @@ async def _plan_naver_download(
         await comicinfo.download_cover_image(session, webtoon_dir, info, settings.request_timeout_seconds)
     job_status.log_download(f"[{info.title_name}] ComicInfo.xml 갱신 / 커버 이미지 확인")
 
-    return _NaverDownloadPlan(info, cookies, webtoon_dir, [ep for ep in free_episodes if ep.episode_no > last_no])
+    page_cookies = cookies or get_login_cookies(settings.cookie_file_path)
+    return _NaverDownloadPlan(info, cookies, webtoon_dir, [ep for ep in free_episodes if ep.episode_no > last_no], page_cookies)
 
 
 async def _download_pending_batches(
@@ -101,6 +103,7 @@ async def _download_pending_batches(
                 webtoon_type=info.webtoon_type,
                 episode=episode,
                 cookies=plan.cookies,
+                page_cookies=plan.page_cookies,
                 download_root=download_roots.naver_root(settings),
                 folder_zero_fill=settings.folder_zero_fill,
                 image_zero_fill=settings.image_zero_fill,

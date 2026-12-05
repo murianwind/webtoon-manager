@@ -22,8 +22,11 @@ from app.kakao_page_download.models import (
     TICKET_MY_URL,
     TICKET_READY_URL,
     TICKET_USE_URL,
+    READ_DONE_RATE,
+    READ_DONE_SPINE_INDEX,
     TicketInfo,
     VIEWER_DATA_URL,
+    VIEWER_LAST_PAGE_URL,
     WAITFREE_TICKET_TYPE,
     _IMAGE_RETRIES,
     _KST,
@@ -266,6 +269,19 @@ class KakaoPageClient:
             log.warning("카카오페이지 이미지 목록이 비어 있습니다 (series_id=%s, product_id=%s): result_code=%s", series_id, product_id, data.get("result_code"))
             return None
         return urls
+
+    async def mark_episode_read(self, series_id: int, product_id: int) -> bool:
+        """받은 회차를 카카오페이지 사이트에서도 "감상한 회차"로 남긴다 — 웹 뷰어가 회차를 끝까지 본 뒤 보내는 읽은 위치(viewer/last_page)를 그대로 보낸다.
+        받은 회차를 이미 가지고 있으니 감상 기록은 덤이다: 실패해도 예외를 내지 않고 False만 돌려주며, 호출부는 받기 결과를 바꾸지 않는다."""
+        status, data = await self._request_json(
+            "POST", VIEWER_LAST_PAGE_URL,
+            data={"series_id": series_id, "product_id": product_id, "rate": READ_DONE_RATE, "spine_index": READ_DONE_SPINE_INDEX, "is_done": "true"},
+            label=f"감상 기록 product_id={product_id}",
+        )
+        if data is not None and data.get("result_code") == 0:
+            return True
+        log.warning("카카오페이지 감상 기록에 실패했습니다 (series_id=%s, product_id=%s): HTTP %s", series_id, product_id, status)
+        return False
 
     async def download_image(self, url: str) -> tuple[bytes, str] | None:
         """이미지 하나를 (바이트, Content-Type)으로. 실패하면 잠깐 쉬고 몇 번 더 시도하고, 그래도 안 되면 None.

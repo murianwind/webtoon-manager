@@ -141,17 +141,22 @@ async def download_single_episode(
     image_zero_fill: int,
     max_concurrent_downloads: int,
     timeout_seconds: int,
+    page_cookies: Optional[dict[str, str]] = None,
 ) -> tuple[bool, Optional[Path]]:
     """
     회차 하나를 완전히 받는다. 이미지 목록을 못 가져오거나 일부라도 다운로드에
     실패하면 (False, None)을 반환하고 만들던 회차 폴더는 지운다 — 호출자가 이 경우
     다음 회차로 넘어가지 않고 멈춰야, "다음 실행 때 이 화부터 재시도"가 성립한다.
+
+    page_cookies: 회차 페이지를 여는 요청에만 싣는 로그인 쿠키 — 네이버는 로그인한 사용자가 회차 페이지를 열면 감상 기록을 남기므로, 일반 웹툰도
+    이 쿠키로 열어야 사이트에서 감상한 회차로 보인다. 비어 있거나 None이면 cookies를 그대로 쓴다(성인 웹툰은 cookies가 곧 로그인 쿠키).
+    이미지 받기에는 항상 cookies만 보낸다.
     """
     detail_url = NAVER_DETAIL_URL_TEMPLATES.get(webtoon_type, NAVER_DETAIL_URL_TEMPLATES["webtoon"])
     safe_title = remove_forbidden_str(title_name)
 
     img_urls = await _fetch_episode_image_urls(
-        session, detail_url, title_id, episode, cookies, timeout_seconds
+        session, detail_url, title_id, episode, page_cookies or cookies, timeout_seconds
     )
     if not img_urls:
         return False, None

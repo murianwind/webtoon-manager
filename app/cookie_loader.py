@@ -67,3 +67,9 @@ def get_adult_cookies(cookie_file_path: str) -> Optional[dict[str, str]]:
     if "NID_AUT" in cookies and "NID_SES" in cookies:
         return cookies
     return None
+
+
+def get_login_cookies(cookie_file_path: str) -> dict[str, str]:
+    """일반 웹툰의 회차 페이지를 열 때 실을 로그인 쿠키 — 네이버는 로그인한 사용자가 회차를 열면 감상 기록을 남긴다. 판정은 get_adult_cookies와 같고
+    (NID_AUT/NID_SES가 둘 다 있을 때만), 쿠키가 없거나 불완전하면 빈 dict다(그 경우 로그인 없이 받는다 — 다운로드는 그대로 되고 감상 기록만 안 남는다)."""
+    return get_adult_cookies(cookie_file_path) or {}

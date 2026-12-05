@@ -17,7 +17,7 @@ import aiohttp
 from app import download_roots, job_status, naver_api, repository
 from app.comicinfo import build_comicinfo_xml, download_cover_image, fetch_cover_image, needs_comicinfo, write_comicinfo_file
 from app.config import Settings
-from app.cookie_loader import get_adult_cookies
+from app.cookie_loader import get_adult_cookies, get_login_cookies
 from app.downloader import download_single_episode
 from app.file_utils import remove_forbidden_str
 from app.folder_scanner import find_last_downloaded_episode_no
@@ -137,7 +137,7 @@ async def _refresh_metadata(session: aiohttp.ClientSession, settings: Settings, 
 
 
 async def _download_episode(
-    session: aiohttp.ClientSession, settings: Settings, title_id: str, info: TitleInfo, cookies: dict, webtoon_dir: Path, episode
+    session: aiohttp.ClientSession, settings: Settings, title_id: str, info: TitleInfo, cookies: dict, page_cookies: dict, webtoon_dir: Path, episode
 ) -> bool:
     """회차 하나를 받아 압축하고 이력을 남긴다(잠긴 회차는 건너뜀 → True로 취급). 실패하면 False — 호출부는 실패해도 다음 회차를 계속 받는다."""
     if episode.is_locked:
@@ -150,6 +150,7 @@ async def _download_episode(
         webtoon_type=info.webtoon_type,
         episode=episode,
         cookies=cookies,
+        page_cookies=page_cookies,
         download_root=download_roots.naver_root(settings),
         folder_zero_fill=settings.folder_zero_fill,
         image_zero_fill=settings.image_zero_fill,
@@ -193,6 +194,7 @@ async def download_selected(title_id: str, episode_nos: list[int], settings: Set
             _fail(f"[{info.title_name}] 성인 웹툰 인증 쿠키가 없습니다")
             return
         cookies = cookies or {}
+        page_cookies = cookies or get_login_cookies(settings.cookie_file_path)  # 회차 페이지에만 싣는 로그인 쿠키(감상 기록용)
 
         try:
             all_episodes = await naver_api.fetch_all_episodes(session, title_id, cookies, settings.request_timeout_seconds)
@@ -211,7 +213,7 @@ async def download_selected(title_id: str, episode_nos: list[int], settings: Set
         job_status.log_line(JOB_NAME, f"[{info.title_name}] {len(target_episodes)}개 회차 다운로드 시작")
         had_failure = False
         for episode in target_episodes:
-            if not await _download_episode(session, settings, title_id, info, cookies, webtoon_dir, episode):
+            if not await _download_episode(session, settings, title_id, info, cookies, page_cookies, webtoon_dir, episode):
                 had_failure = True  # 실패해도 나머지 회차는 계속 받는다(직접 고른 것이라 순서를 끊을 이유가 없다)
 
         _sync_last_downloaded_no(title_id, webtoon_dir, all_episodes)

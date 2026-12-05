@@ -124,7 +124,24 @@ async def whole_episode():
     root = Path(tempfile.mkdtemp()); sleeps.clear()
     result = await run(episode_session(lambda url, n, tr: FakeResponse(500) if url.endswith("b.png?x=1") else FakeResponse(200, chunks=[b"x"])), root)
     assert result == (False, None) and (root / "작품： 이름").is_dir() and list((root / "작품： 이름").iterdir()) == []
-    print("9~12) 회차 하나 받기 OK")
+    # Scenario 13: 회차 페이지를 여는 요청에는 page_cookies(로그인 쿠키)를 싣는다 — 네이버는 로그인한 사용자가 회차 페이지를 열면 감상 기록을 남긴다. 이미지 받기에는 cookies만 간다
+    login = {"NID_AUT": "a", "NID_SES": "s"}
+    run_with = lambda session, **extra: downloader.download_single_episode(
+        session=session, title_id="777", title_name="작품", webtoon_type="webtoon", episode=EPISODE, cookies={}, download_root=str(Path(tempfile.mkdtemp())),
+        folder_zero_fill=4, image_zero_fill=4, max_concurrent_downloads=2, timeout_seconds=10, **extra)
+    session = episode_session(lambda url, n, tr: FakeResponse(200, chunks=[b"x"]))
+    ok, _ = await run_with(session, page_cookies=login)
+    page_call, image_calls = session.calls[0], session.calls[1:]
+    assert ok and page_call[0] == DETAIL and page_call[3] == login, page_call
+    assert image_calls and all(call[3] == {} for call in image_calls), "이미지 요청에는 로그인 쿠키를 보내지 않는다(성인 웹툰이 아니면 cookies는 비어 있다)"
+    # page_cookies를 주지 않으면(또는 비어 있으면) 예전처럼 cookies를 그대로 쓴다 — 성인 웹툰은 cookies가 곧 로그인 쿠키
+    for extra in ({}, {"page_cookies": {}}, {"page_cookies": None}):
+        session = episode_session(lambda url, n, tr: FakeResponse(200, chunks=[b"x"]))
+        await downloader.download_single_episode(
+            session=session, title_id="777", title_name="작품", webtoon_type="webtoon", episode=EPISODE, cookies={"c": "v"}, download_root=str(Path(tempfile.mkdtemp())),
+            folder_zero_fill=4, image_zero_fill=4, max_concurrent_downloads=2, timeout_seconds=10, **extra)
+        assert session.calls[0][3] == {"c": "v"}, (extra, session.calls[0])
+    print("9~13) 회차 하나 받기 OK")
 
 
 asyncio.run(image_urls())
