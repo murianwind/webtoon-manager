@@ -3,6 +3,7 @@
 // ── 수동 다운로드 ────────────────────────────────────────
 
 let manualAnalyzeResult = null;
+let manualBackAvailable = false; // 지금 분석 화면이 검색 결과 카드에서 열린 것이면 true — 돌아갈 목록이 있다
 let manualPollTimer = null;
 
 document.getElementById("manual-query").addEventListener("keydown", (e) => {
@@ -17,8 +18,22 @@ document.getElementById("manual-query").addEventListener("keydown", (e) => {
 function openManualAnalysis(platform, titleId) {
   switchToTab("manual-download");
   document.getElementById("manual-query").value = String(titleId);
+  manualBackAvailable = false;
   return platform === "kakao" ? runKakaoManualAnalyze(Number(titleId)) : runManualAnalyze(String(titleId));
 }
+
+// "검색 결과로 돌아가기" 버튼 — 검색 결과 카드에서 연 분석 화면이고 목록이 숨겨져 있을 때만 보인다
+function refreshManualBackButton() {
+  const listHidden = document.getElementById("manual-search-results").classList.contains("hidden");
+  document.getElementById("btn-manual-back-to-results").classList.toggle("hidden", !(manualBackAvailable && listHidden));
+}
+
+document.getElementById("btn-manual-back-to-results").addEventListener("click", () => {
+  document.getElementById("manual-result").classList.add("hidden");
+  document.getElementById("kakao-manual-result").classList.add("hidden");
+  document.getElementById("manual-search-results").classList.remove("hidden");
+  refreshManualBackButton();
+});
 
 function manualCardTitleHtml(url, title) {
   return `<div class="webtoon-card-title"><a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(title)}</a></div>`;
@@ -155,7 +170,10 @@ function makeManualSearchCard(m) {
     <div class="webtoon-card-actions"></div>
   `;
   const cardActions = card.querySelector(".webtoon-card-actions");
-  cardActions.appendChild(makeButton("이 작품 분석", () => (isKakao ? runKakaoManualAnalyze(Number(m.title_id)) : runManualAnalyze(String(m.title_id)))));
+  cardActions.appendChild(makeButton("이 작품 분석", () => {
+    manualBackAvailable = true; // 이 목록에서 연 분석이라 돌아갈 수 있다
+    return isKakao ? runKakaoManualAnalyze(Number(m.title_id)) : runManualAnalyze(String(m.title_id));
+  }));
   cardActions.appendChild(makeManualCardSubscribeButton(
     m.subscription === "active",
     isKakao ? `/api/kakao-webtoons/${m.title_id}/subscribe` : `/api/naver-list/${m.title_id}/subscribe`,
@@ -174,8 +192,9 @@ let manualSearchSeq = 0; // 검색이 겹쳤을 때(앞의 느린 응답이 뒤�
 async function manualSearch(query) {
   const seq = ++manualSearchSeq; // 주소로 바로 분석하는 경우에도 갱신한다 — 앞서 시작한 느린 검색이 나중에 분석 화면을 덮지 않게
   const kakaoUrlId = kakaoWebtoonsEnabled ? parseKakaoSeriesUrl(query) : null;
-  if (kakaoUrlId) return runKakaoManualAnalyze(kakaoUrlId);
   const naverUrlId = parseNaverTitleUrl(query);
+  if (kakaoUrlId || naverUrlId) manualBackAvailable = false; // 주소로 바로 연 분석 화면에는 돌아갈 목록이 없다
+  if (kakaoUrlId) return runKakaoManualAnalyze(kakaoUrlId);
   if (naverUrlId) return runManualAnalyze(naverUrlId);
 
   const encoded = encodeURIComponent(query);
@@ -205,6 +224,7 @@ async function manualSearch(query) {
   if (cards.length === 0 && failed.length === 0) resultsEl.innerHTML = "<p>일치하는 웹툰이 없습니다.</p>";
   for (const m of cards) resultsEl.appendChild(makeManualSearchCard(m));
   resultsEl.classList.remove("hidden");
+  refreshManualBackButton();
 }
 
 async function runKakaoManualAnalyze(seriesId) {
@@ -212,6 +232,7 @@ async function runKakaoManualAnalyze(seriesId) {
     kakaoManualAnalysis = await apiCall(`/api/kakao-manual/analyze?series_id=${encodeURIComponent(seriesId)}`);
     document.getElementById("manual-search-results").classList.add("hidden");
     renderKakaoManualTable();
+    refreshManualBackButton();
   } catch (e) {
     alert(e.message);
   }
@@ -489,6 +510,7 @@ async function runManualAnalyze(titleId) {
     manualAnalyzeResult = await apiCall(`/api/manual-download/analyze?title_id=${encodeURIComponent(titleId)}`);
     document.getElementById("manual-search-results").classList.add("hidden");
     renderManualTable();
+    refreshManualBackButton();
   } catch (e) {
     alert(e.message);
   }

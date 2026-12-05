@@ -87,6 +87,25 @@ const { makeApp, idle, ok, done } = require("./harness");
   ok(!$("kakao-manual-result").classList.contains("hidden") && $("manual-search-results").classList.contains("hidden"), "분석 화면이 유지되고 늦은 검색 결과는 그려지지 않는다");
   routes["/api/manual-download/search"] = naverSearch;
 
+  console.log("6-2) 검색 결과에서 연 분석 화면에는 '검색 결과로 돌아가기'가 있고, 누르면 목록이 다시 보인다");
+  const back = $("btn-manual-back-to-results");
+  ok(back !== null && back.classList.contains("hidden"), "버튼이 있고 처음에는 숨김");
+  await go("작품"); analyzeBtn(cards()[2]).click(); await idle();
+  ok(!back.classList.contains("hidden") && $("manual-search-results").classList.contains("hidden") && !$("kakao-manual-result").classList.contains("hidden"), "카드에서 분석하면 버튼이 보인다(목록은 숨김)");
+  $("btn-kakao-manual-reanalyze").click(); await idle();
+  ok(!back.classList.contains("hidden"), "다시 분석해도 버튼이 유지된다");
+  back.click();
+  ok(back.classList.contains("hidden") && !$("manual-search-results").classList.contains("hidden") && $("kakao-manual-result").classList.contains("hidden") && $("manual-result").classList.contains("hidden") && cards().length === 3, "누르면 분석 화면이 닫히고 같은 검색 결과가 다시 보인다");
+  analyzeBtn(cards()[0]).click(); await idle();
+  ok(!back.classList.contains("hidden") && !$("manual-result").classList.contains("hidden"), "네이버 카드에서 분석해도 같다");
+  await go("https://page.kakao.com/content/77");
+  ok(back.classList.contains("hidden") && !$("kakao-manual-result").classList.contains("hidden"), "주소로 연 분석 화면에는 버튼이 없다(돌아갈 목록이 없음)");
+  await go("작품"); analyzeBtn(cards()[2]).click(); await idle();
+  run("openManualAnalysis('kakao', 88);"); await idle();
+  ok(back.classList.contains("hidden"), "전체목록의 분석 버튼으로 연 화면에도 버튼이 없다");
+  await go("작품"); analyzeBtn(cards()[2]).click(); await idle(); await go("작품");
+  ok(back.classList.contains("hidden") && !$("manual-search-results").classList.contains("hidden"), "새로 검색하면 목록이 다시 보이므로 버튼은 숨는다");
+
   console.log("7) 결과가 없으면 안내 문구");
   routes["/api/manual-download/search"] = []; routes["/api/kakao-manual/search"] = [];
   await go("없는작품");
