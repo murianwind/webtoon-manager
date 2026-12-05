@@ -93,10 +93,6 @@ class KakaoManualRunIn(BaseModel):
         return v
 
 
-def _kakao_series_status_label(item: dict) -> str:
-    return "완결" if item.get("is_finished") else "휴재" if item.get("is_paused") else "연재"
-
-
 @router.get("/kakao-manual/search")
 async def kakao_manual_search(query: str):
     """제목/작가로 카카오페이지 웹툰 후보를 찾는다(완결/휴재작도 나옴)."""
@@ -109,7 +105,7 @@ async def kakao_manual_search(query: str):
     return [
         {
             "title_id": item["title_id"], "title": item["title_name"], "thumbnail_url": item["thumbnail_url"],
-            "authors": ", ".join(item["author_names"]), "status": _kakao_series_status_label(item),
+            "authors": ", ".join(item["author_names"]), "status": kakao_api.series_status_label(item),
             # 이 프로그램의 구독 상태(active 등, 없으면 None) — 카드가 이미 구독한 작품을 "구독"으로 보여주지 않게
             "subscription": (tracked_map.get(item["title_id"]) or {}).get("status"),
         }

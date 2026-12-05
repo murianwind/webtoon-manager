@@ -278,6 +278,21 @@ async def fetch_latest_episode_url(
     return KAKAO_VIEWER_URL_TMPL.format(series_id=series_id, product_id=latest["product_id"])
 
 
+def series_status_label(item: dict) -> str:
+    """검색 결과 카드에 보여 줄 연재 상태(완결/휴재/연재)."""
+    return "완결" if item.get("is_finished") else "휴재" if item.get("is_paused") else "연재"
+
+
+async def fetch_series_card(session: aiohttp.ClientSession, series_id: int, timeout_seconds: int) -> dict | None:
+    """작품 번호 하나로 검색 결과와 같은 모양의 항목(_card_to_item)을 만든다 — 회차 목록 첫 쪽의 series_item을 쓰므로 요청이 한 번이다.
+    없는 번호이거나 웹툰이 아니면(웹소설/책) 단행본 제목이면 None."""
+    data = await _get_json(session, KAKAO_PRODUCT_LIST_URL, product_list_params(series_id), timeout_seconds, f"작품 정보 series_id={series_id}")
+    series_item = ((data or {}).get("result") or {}).get("series_item") or {}
+    if not series_item or series_item.get("category_uid", WEBTOON_CATEGORY_UID) != WEBTOON_CATEGORY_UID:
+        return None
+    return _card_to_item({**series_item, "series_id": series_id, "category_uid": WEBTOON_CATEGORY_UID})
+
+
 async def _search_webtoon_cards(
     session: aiohttp.ClientSession, keyword: str, timeout_seconds: int, max_pages: int
 ) -> list[dict]:

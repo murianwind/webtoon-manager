@@ -8,8 +8,8 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const { w, run } = makeApp({ "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" }, "/api/kakao-manual/analyze": () => recordedOnly });
   await idle(); run("kakaoWebtoonsEnabled = true;");
   const $ = (id) => w.document.getElementById(id);
-  run(`switchToTab("manual-download");`); $("manual-platform").value = "kakao"; $("manual-platform").dispatchEvent(new w.Event("change"));
-  $("manual-query").value = "69500409"; $("btn-manual-analyze").click(); await idle();
+  run(`switchToTab("manual-download");`);
+  $("manual-query").value = "https://page.kakao.com/content/69500409"; $("btn-manual-analyze").click(); await idle();
   const text = $("kakao-manual-summary").textContent.replace(/\s+/g, " ");
   // Scenario 1: 폴더가 비어 있어도 기록이 있다는 것과 새 회차만 받는다는 것, 폴더는 새 회차를 받을 때 만든다는 것을 알려 준다("처음부터 받습니다"가 아니다)
   ok(/폴더는 비어 있지만 받은 회차 기록\(3개\)이 있어서, 기록에 없는 회차만 받습니다/.test(text) && /새 회차를 받을 때 폴더를 만듭니다/.test(text) && !/처음\(프롤로그 포함\)부터/.test(text), "기록만 있는 작품 안내: " + text);

@@ -2,6 +2,11 @@
 // (index.html에서 파일 이름 순서대로 로드된다 — 클래식 스크립트라 최상위 선언은 전역으로 공유된다)
 // ── 공용 카드 빌더 ───────────────────────────────────────
 
+// 카드 왼쪽 위의 플랫폼 표시(네이버/카카오) — 전체목록·제외됨·수동 다운로드 검색 결과가 같은 모양을 쓴다
+function platformBadgeHtml(platform) {
+  return `<span class="platform-badge platform-${platform}">${platform === "kakao" ? "카카오" : "네이버"}</span>`;
+}
+
 function kakaoThumbnailImgTag(titleId, cardImageUrl) {
   // 카카오페이지 작품 페이지에 나오는 공식 표지를 서버가 받아 저장해둔 것(/api/kakao-thumbnail)을
   // 먼저 보여준다 — 요일 목록 카드의 이미지는 그 작품의 공식 표지와 다른 그림이라서. 그걸 못 받았거나
@@ -130,7 +135,7 @@ function buildWebtoonCard(w, context) {
   // (그 탭에 있다는 것 자체가 곧 "제외됨" 상태이므로).
   const platformBadge =
     (context === "naver-list" || context === "excluded")
-      ? `<span class="platform-badge platform-${platform}">${platform === "kakao" ? "카카오" : "네이버"}</span>`
+      ? platformBadgeHtml(platform)
       : "";
   const checkboxHtml = context === "naver-list" ? '<input type="checkbox" class="webtoon-card-select" />' : "";
 

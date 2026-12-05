@@ -20,7 +20,6 @@ function switchToTab(page) {
   stopArchiveJobPolling();
   stopBulkMoveJobPolling();
   pageLoaders[page]?.();
-  if (page === "manual-download") syncManualPlatformSelect();
   document.getElementById("header-list-status").classList.toggle("hidden", page !== "naver-list"); // "마지막 확인" 문구는 전체목록 화면의 것이다
   scrollActiveMainTabIntoView();
 }

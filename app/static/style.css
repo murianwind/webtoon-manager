@@ -359,6 +359,12 @@ select {
   background: #fee500;
   color: #3c1e1e;
 }
+.manual-search-notice {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+  color: var(--danger);
+  font-size: 13px;
+}
 .webtoon-card-body {
   padding: 7px 9px 3px;
   flex: 1;

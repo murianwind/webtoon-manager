@@ -21,8 +21,8 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const NAME = "attachment; filename=\"metadata.zip\"; filename*=UTF-8''" + encodeURIComponent("작품_표지정보.zip");
 
   run(`switchToTab("manual-download");`);
-  const setPlatform = (p) => { $("manual-platform").value = p; $("manual-platform").dispatchEvent(new w.Event("change")); };
-  const analyze = async (q) => { $("manual-query").value = q; $("btn-manual-analyze").click(); await idle(); };
+  let platform = "kakao"; const setPlatform = (p) => { platform = p; }; const manualUrl = (id) => (platform === "kakao" ? "https://page.kakao.com/content/" : "https://comic.naver.com/webtoon/list?titleId=") + id; // 플랫폼 선택이 없어져 작품 주소를 넣어 분석한다
+  const analyze = async (q) => { $("manual-query").value = manualUrl(q); $("btn-manual-analyze").click(); await idle(); };
 
   // ── 카카오페이지 ──
   setPlatform("kakao"); await analyze("68546405");

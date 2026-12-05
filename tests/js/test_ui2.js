@@ -78,7 +78,6 @@ const { kakao } = require("./factories");
 
   console.log("3) 수동 다운로드: 이용권/기다무/구독 버튼");
   run(`switchToTab("manual-download");`); await idle();
-  $("manual-platform").value = "kakao"; $("manual-platform").dispatchEvent(new w.Event("change"));
   $("manual-query").value = "개미"; $("btn-manual-analyze").click(); await idle();
   const subs = Array.from(w.document.querySelectorAll("#manual-search-results .webtoon-card-actions button:last-child")); const sub = subs[0];
   ok(subs[1].textContent === "구독 중" && subs[1].disabled && subs[0].textContent === "구독" && !subs[0].disabled, "이미 구독한 작품(쌍갑포차)의 검색 결과 카드는 처음부터 '구독 중'(누를 수 없음), 아닌 작품은 '구독'");
@@ -87,7 +86,7 @@ const { kakao } = require("./factories");
   sub.click(); await idle();
   const subCall = calls.find((c) => c.url === "/api/kakao-webtoons/68239972/subscribe");
   ok(subCall && JSON.parse(subCall.body).title === "개미" && JSON.parse(subCall.body).author_summary.includes("김용회") && sub.disabled && sub.textContent === "구독 중", "검색 결과에서 바로 구독(제목/표지/작가가 함께 전달됨) — 누르면 '구독 중'으로 바뀜");
-  $("manual-query").value = "67774694"; $("btn-manual-analyze").click(); await idle();
+  $("manual-query").value = "https://page.kakao.com/content/67774694"; $("btn-manual-analyze").click(); await idle();
   const summary = $("kakao-manual-summary").textContent;
   ok(summary.includes("대여권 0장") && !summary.includes("소장권") && summary.includes("3시간 기다무 대여권") && summary.includes("지금 사용 가능"), "분석 요약에 대여권/소장권/기다무 상태가 표시됨: " + summary.slice(-45));
   const rows = Array.from(w.document.querySelectorAll("#kakao-manual-tbody tr")), cell = (r, i) => rows[r].children[i].textContent.trim();
