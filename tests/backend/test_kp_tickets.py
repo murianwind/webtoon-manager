@@ -34,7 +34,7 @@ class Site:
     """가짜 카카오페이지: 회차 목록, 이용권, 기다무 사용(열린 회차는 대여 중이 된다), 이미지."""
     def __init__(self, items, waitfree=True, ticket_type="RT05", gift=0):
         self.items, self.waitfree, self.ticket_type, self.gift = items, waitfree, ticket_type, gift
-        self.posts, self.opened = [], set()
+        self.posts, self.opened, self.reads = [], set(), []
     def series_item(self): return {"id": 1, "is_waitfree": True, "title": "작품", "authors": "가,나", "description": "d", "sub_category": "드라마", "age_grade": 0, "on_issue": "Y"}
     def get(self, url, params=None, headers=None, timeout=None):
         url = str(url)
@@ -62,6 +62,8 @@ class Site:
                                                                      {"name": "베르나르 베르베르", "role": "original_author", "role_display_name": "원작"}], "theme_keyword_list": [{"title": "추리물"}, {"title": "가족"}]}})
         return R(body=JPG, ctype="image/jpeg")
     def post(self, url, data=None, headers=None, timeout=None):
+        if url.endswith("/viewer/last_page"):                                    # 감상 기록은 이용권 사용과 따로 모은다
+            self.reads.append(int(data["product_id"])); return R(data={"result_code": 0})
         self.posts.append((url.rsplit("/api/", 1)[-1], dict(data or {})))
         if url.endswith("/ticket/use"):
             self.opened.add(int(data["product_id"])); self.waitfree = False

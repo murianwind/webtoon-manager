@@ -76,6 +76,7 @@ class FakeClient:
     async def ticket_info(self, series_id): return kp.TicketInfo(waitfree_ready=self.ticket_ready)
     async def use_waitfree_ticket(self, product_id): self.used.append(product_id); return True, ""
     async def fetch_about(self, series_id): return None
+    async def mark_episode_read(self, series_id, product_id): return True
 async def no_metadata(*a, **k): return None
 kp.runner.write_series_metadata = no_metadata   # run_download가 같은 모듈(runner)에서 부르므로 거기를 바꾼다
 FOLDER = kp.series_folder(str(KROOT), "기다무작품")

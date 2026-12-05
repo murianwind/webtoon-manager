@@ -20,11 +20,12 @@ naver_api.fetch_title_info = fake_info; naver_api.fetch_all_episodes = fake_all;
 md.download_single_episode = fake_single; md.zip_episode_folders = lambda d: state["zips"].append(str(d))
 md.find_last_downloaded_episode_no = lambda d, eps: state["folder_last"]
 md.get_adult_cookies = lambda path: state["adult_cookies"]
+md.get_login_cookies = lambda path: state["login_cookies"]
 md.write_comicinfo_file = lambda d, info: state["xml"].append(info.title_name)
 md.needs_comicinfo = lambda d: True; md.download_cover_image = fake_cover
 
 def reset(**kw):
-    state.update(info=NS(title_name="작품", is_adult=False, webtoon_type="WEBTOON"), episodes=[], fail=set(), attempts=[], zips=[], xml=[], cover=0, folder_last=0, adult_cookies={}, cookies_used=None, kw=None)
+    state.update(info=NS(title_name="작품", is_adult=False, webtoon_type="WEBTOON"), episodes=[], fail=set(), attempts=[], zips=[], xml=[], cover=0, folder_last=0, adult_cookies={}, login_cookies={}, cookies_used=None, kw=None)
     state.update(kw); job_status.start("manual")
 async def run(title_id, nos): await md.download_selected(title_id, nos, S); return job_status.snapshot()["manual"]
 def logs(s): return "\n".join(s["log"])
@@ -50,6 +51,15 @@ async def main():
     reset(info=NS(title_name="성인작", is_adult=True, webtoon_type="WEBTOON"), episodes=[EP(1)], adult_cookies={"NID": "x"}); s = await run("2", [1])
     assert state["cookies_used"] == {"NID": "x"} and state["attempts"] == [1] and s["status"] == "success"
     print("3) 성인 웹툰 OK")
+
+    # ── 3-1. 감상 기록: 일반 웹툰도 로그인 쿠키가 있으면 회차 페이지 요청에만 실어 보낸다 — 목록 조회/이미지에는 보내지 않는다. 쿠키가 없으면 예전과 같다 ──
+    login = {"NID_AUT": "a", "NID_SES": "s"}
+    reset(episodes=[EP(1)], login_cookies=login); s = await run("1", [1])
+    assert s["status"] == "success" and state["kw"]["page_cookies"] == login and state["kw"]["cookies"] == {} and state["cookies_used"] == {}, (state["kw"], state["cookies_used"])
+    reset(episodes=[EP(1)]); await run("1", [1]); assert state["kw"]["page_cookies"] == {} and state["kw"]["cookies"] == {}
+    reset(info=NS(title_name="성인작", is_adult=True, webtoon_type="WEBTOON"), episodes=[EP(1)], adult_cookies={"NID": "x"}, login_cookies=login); await run("2", [1])
+    assert state["kw"]["page_cookies"] == {"NID": "x"} and state["kw"]["cookies"] == {"NID": "x"}
+    print("3-1) 감상 기록용 로그인 쿠키 OK")
 
     # ── 4. 실패해도 나머지는 계속 받고(자동 다운로드와 다름), 끝난 상태는 오류 ──
     reset(episodes=[EP(n) for n in range(1, 5)], fail={2}); s = await run("3", [1, 2, 3, 4])

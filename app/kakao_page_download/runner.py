@@ -91,6 +91,7 @@ async def download_episode(client: KakaoPageClient, series_id: int, episode: Epi
     _remove_superseded(folder, episode.number, keep=final_path)
     repository.add_kakao_downloaded_numbers(series_id, [episode.number])  # 자동/수동/기다무가 모두 거치는 저장 지점 — 받은 회차 기록에 더한다
     repository.remove_kakao_pending_numbers(series_id, [episode.number])  # "받지 않은 것으로" 기록해 둔 회차를 받았으면 그 지정은 푼다
+    await client.mark_episode_read(series_id, episode.product_id)  # 사이트에서도 감상한 회차로 보이게 한다(덤 — 실패해도 받은 회차는 그대로 성공)
     return final_path
 
 

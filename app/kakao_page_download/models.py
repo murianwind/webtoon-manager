@@ -28,6 +28,13 @@ PRODUCT_LIST_URL = kakao_api.KAKAO_PRODUCT_LIST_URL
 VIEWER_DATA_URL = f"{_API}/v1/viewer/data"
 
 
+VIEWER_LAST_PAGE_URL = f"{_API}/v1/viewer/last_page"  # 웹 뷰어가 읽은 위치를 알리는 요청 — 이걸 보내야 사이트의 회차 목록에 "감상한 회차"로 남는다
+
+
+READ_DONE_RATE = 10000  # 웹 뷰어가 회차를 끝까지 봤을 때 보내는 값(진행률 100% = 10000, 마지막 쪽 spine_index 1, is_done true)
+READ_DONE_SPINE_INDEX = 1
+
+
 TICKET_MY_URL = f"{_API}/v1/ticket/my"
 
 

@@ -23,7 +23,7 @@ def item(order, title=None, **k):
 class Site:
     """가짜 카카오페이지. rental=보유 대여권 수, waitfree=기다무 충전 여부, series_waitfree=작품에 기다무가 있는지,
     ticket_type=서버가 알려 주는 사용 가능 이용권, lose_response=응답이 유실되는 회차(서버는 처리함), fail_use=사용이 거절되는 회차, no_image=이미지가 안 오는 회차."""
-    def __init__(self, items, rental=3, waitfree=False, series_waitfree=True, ticket_type="RT01", lose_response=(), fail_use=(), lose_without_effect=(), no_image=(), ticket_my_fail=False, ticket_period=1440, series_period=0, on_issue="Y", series_title="작품"):
+    def __init__(self, items, rental=3, waitfree=False, series_waitfree=True, ticket_type="RT01", lose_response=(), fail_use=(), lose_without_effect=(), no_image=(), ticket_my_fail=False, ticket_period=1440, series_period=0, on_issue="Y", series_title="작품", fail_read=(), lose_read=()):
         self.items, self.rental, self.waitfree, self.series_waitfree, self.ticket_type = items, rental, waitfree, series_waitfree, ticket_type
         self.lose_response, self.fail_use, self.lose_without_effect, self.no_image = set(lose_response), set(fail_use), set(lose_without_effect), set(no_image)
         self.ticket_my_fail = ticket_my_fail   # 이용권 조회가 실패하는 경우(로그아웃/서버 오류)
@@ -31,6 +31,8 @@ class Site:
         self.series_title = series_title   # 작품 제목(기본 "작품")
         self.ticket_period, self.series_period = ticket_period, series_period   # 기다무 충전 주기(분): 이용권 응답의 값 / 작품 정보의 값(0이면 필드 값이 0)
         self.posts, self.gets, self.opened = [], [], set()
+        # 감상 기록(viewer/last_page): 이용권 사용(posts)과 섞이지 않게 따로 모은다. fail_read=서버가 거절하는 회차, lose_read=요청 자체가 끊기는 회차. events는 사용/감상 기록의 순서
+        self.reads, self.events, self.fail_read, self.lose_read = [], [], set(fail_read), set(lose_read)
     def _item(self, pid): return next(e["item"] for e in self.items if e["item"]["product_id"] == pid)
     def get(self, url, params=None, headers=None, timeout=None):
         url = str(url); p = params or {}; self.gets.append(url.rsplit("/api/", 1)[-1])
@@ -64,8 +66,13 @@ class Site:
         if "content/about" in url: return R(data={"result_code": 0, "result": {"author_list": [], "theme_keyword_list": []}})
         return R(body=JPG, ctype="image/jpeg")
     def post(self, url, data=None, headers=None, timeout=None):
-        data = dict(data or {}); self.posts.append((url.rsplit("/api/", 1)[-1], data))
-        pid = int(data.get("product_id", 0))
+        data = dict(data or {}); pid = int(data.get("product_id", 0))
+        if str(url).endswith("viewer/last_page"):   # 웹 뷰어가 회차를 다 본 뒤 보내는 감상 기록 — 이용권/열람 상태는 건드리지 않는다
+            self.reads.append(data); self.events.append(("read", pid))
+            if pid in self.lose_read: raise RuntimeError("네트워크 끊김")
+            if pid in self.fail_read: return R(data={"result_code": 9, "message": "거절"})
+            return R(data={"result_code": 0, "message": "성공", "message_key": "api_common_success"})
+        self.posts.append((url.rsplit("/api/", 1)[-1], data)); self.events.append(("use", pid))
         if pid in self.lose_without_effect: raise RuntimeError("네트워크 끊김(서버는 처리 못 함)")
         if pid in self.fail_use: return R(data={"result_code": 9, "message": "사용 불가"})
         if data.get("ticket_type") == "RT01": self.rental -= 1
