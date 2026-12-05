@@ -12,11 +12,11 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const { w, run, calls } = makeApp(routes); await idle(); run("kakaoWebtoonsEnabled = true;");
   const $ = (id) => w.document.getElementById(id);
   const analyzeCalls = (path) => calls.filter((c) => c.url.startsWith(path)).length;
-  const setPlatform = (p) => { $("manual-platform").value = p; $("manual-platform").dispatchEvent(new w.Event("change")); };
+  let platform = "kakao"; const setPlatform = (p) => { platform = p; }; const manualUrl = (id) => (platform === "kakao" ? "https://page.kakao.com/content/" : "https://comic.naver.com/webtoon/list?titleId=") + id; // 플랫폼 선택이 없어져 작품 주소를 넣어 분석한다
   run(`switchToTab("manual-download");`);
 
   // ── 카카오페이지 ──
-  setPlatform("kakao"); $("manual-query").value = "68546405"; $("btn-manual-analyze").click(); await idle();
+  setPlatform("kakao"); $("manual-query").value = manualUrl("68546405"); $("btn-manual-analyze").click(); await idle();
   const kbtn = $("btn-kakao-manual-reanalyze");
   // Scenario 1: 버튼이 구독 버튼, 작품 페이지 버튼 바로 오른쪽에 있고, 분석 결과 안에 있어서 분석 전에는 보이지 않는다
   ok(!!kbtn && $("link-kakao-manual-page").nextElementSibling === kbtn && kbtn.textContent === "다시 분석", "카카오: 작품 페이지 버튼 바로 옆에 '다시 분석'");
@@ -44,7 +44,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   w.fetch = realFetch;
 
   // ── 네이버 ──
-  setPlatform("naver"); $("manual-query").value = "333"; $("btn-manual-analyze").click(); await idle();
+  setPlatform("naver"); $("manual-query").value = manualUrl("333"); $("btn-manual-analyze").click(); await idle();
   const nbtn = $("btn-manual-reanalyze");
   ok(!!nbtn && $("link-manual-page").nextElementSibling === nbtn && nbtn.textContent === "다시 분석", "네이버: 작품 페이지 버튼 바로 옆에 '다시 분석'");
   ok($("manual-result").contains(nbtn) && !$("manual-result").classList.contains("hidden"), "네이버: 분석 결과 영역 안에 있고 분석 후에 보인다");

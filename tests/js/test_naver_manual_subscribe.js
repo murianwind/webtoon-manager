@@ -16,8 +16,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const { w, run } = makeApp(routes); await idle(); run("kakaoWebtoonsEnabled = true;");
   const $ = (id) => w.document.getElementById(id);
   run(`switchToTab("manual-download");`);
-  $("manual-platform").value = "naver"; $("manual-platform").dispatchEvent(new w.Event("change"));
-  const go = async (q) => { $("manual-query").value = q; $("btn-manual-analyze").click(); await idle(); };
+  const go = async (q) => { $("manual-query").value = /^\d+$/.test(q) ? "https://comic.naver.com/webtoon/list?titleId=" + q : q; $("btn-manual-analyze").click(); await idle(); };
   const subBtn = (card) => [...card.querySelectorAll(".webtoon-card-actions button")].find((b) => b.textContent.startsWith("구독"));
 
   // Scenario 1: 검색 결과 카드 — 구독 중이면 "구독 중"(비활성), 아니면 "구독"

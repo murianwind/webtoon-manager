@@ -23,8 +23,8 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const confirms = [], alerts = []; let answer = true;
   w.confirm = (m) => { confirms.push(m); return answer; }; w.alert = (m) => alerts.push(m);
   run(`switchToTab("manual-download");`);
-  const setPlatform = (p) => { $("manual-platform").value = p; $("manual-platform").dispatchEvent(new w.Event("change")); };
-  const analyze = async (q) => { $("manual-query").value = q; $("btn-manual-analyze").click(); await idle(); };
+  let platform = "kakao"; const setPlatform = (p) => { platform = p; }; const manualUrl = (id) => (platform === "kakao" ? "https://page.kakao.com/content/" : "https://comic.naver.com/webtoon/list?titleId=") + id; // 플랫폼 선택이 없어져 작품 주소를 넣어 분석한다
+  const analyze = async (q) => { $("manual-query").value = manualUrl(q); $("btn-manual-analyze").click(); await idle(); };
   const box = (cls, n) => w.document.querySelector(`.${cls}[data-no="${n}"]`);
   const setChecked = (cls, n, on = true) => { const cb = box(cls, n); cb.checked = on; cb.dispatchEvent(new w.Event("change", { bubbles: true })); };   // 사용자가 체크박스를 누른 것과 같게(툴바가 이 이벤트로 갱신된다)
   const shown = (id) => !$(id).classList.contains("hidden");

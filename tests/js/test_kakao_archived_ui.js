@@ -15,8 +15,8 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const routes = { "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" }, "/api/kakao-manual/analyze": () => cur };
   const { w, run } = makeApp(routes); await idle(); run("kakaoWebtoonsEnabled = true;");
   const $ = (id) => w.document.getElementById(id);
-  run(`switchToTab("manual-download");`); $("manual-platform").value = "kakao"; $("manual-platform").dispatchEvent(new w.Event("change"));
-  const analyze = async (a) => { cur = a; $("manual-query").value = "1"; $("btn-manual-analyze").click(); await idle(); return $("kakao-manual-summary").textContent; };
+  run(`switchToTab("manual-download");`);
+  const analyze = async (a) => { cur = a; $("manual-query").value = "https://page.kakao.com/content/1"; $("btn-manual-analyze").click(); await idle(); return $("kakao-manual-summary").textContent; };
   const cell = (r) => w.document.querySelectorAll("#kakao-manual-tbody tr")[r].children[5].textContent.replace(/\s+/g, " ").trim();
 
   let t = await analyze(base);

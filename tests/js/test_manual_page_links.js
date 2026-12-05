@@ -19,25 +19,22 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const { w, run } = makeApp(routes); await idle(); run("kakaoWebtoonsEnabled = true;");
   const $ = (id) => w.document.getElementById(id);
   run(`switchToTab("manual-download");`);
-  const setPlatform = (p) => { $("manual-platform").value = p; $("manual-platform").dispatchEvent(new w.Event("change")); };
-  const search = async (q) => { $("manual-query").value = q; $("btn-manual-analyze").click(); await idle(); };
+  const search = async (q) => { $("manual-query").value = /^\d+$/.test(q) ? "https://page.kakao.com/content/" + q : q; $("btn-manual-analyze").click(); await idle(); };
   const cardLinks = () => [...w.document.querySelectorAll("#manual-search-results .webtoon-card-title a")];
 
   // Scenario 1: 카카오 검색 결과 카드의 제목을 누르면 카카오페이지 작품 페이지가 새 탭으로 열린다
-  setPlatform("kakao"); await search("블루");
-  let links = cardLinks();
+  await search("블루");
+  let links = cardLinks().filter((a) => a.href.includes("page.kakao.com"));
   ok(links.length === 2, "카카오 카드 제목이 링크로 만들어짐: " + links.length);
   ok(links[0].href === "https://page.kakao.com/content/111" && links[1].href === "https://page.kakao.com/content/222", "카카오 카드 링크 주소: " + links.map((a) => a.href));
   ok(links.every((a) => a.target === "_blank" && a.rel.includes("noopener")), "새 탭 + noopener");
   ok(links[0].textContent === "블루엔젤 리부트 [19세 완전판]", "제목 글자는 그대로");
 
   // Scenario 2: 네이버 검색 결과 카드도 같다
-  setPlatform("naver"); await search("네이버");
-  links = cardLinks();
+  links = cardLinks().filter((a) => a.href.includes("comic.naver.com"));
   ok(links.length === 1 && links[0].href === "https://comic.naver.com/webtoon/list?titleId=333", "네이버 카드 링크 주소: " + links.map((a) => a.href));
 
   // Scenario 3: 카카오 분석 전에는 작품 페이지 버튼이 보이지 않고, 분석하면 구독 버튼 옆에 생긴다
-  setPlatform("kakao");
   ok($("link-kakao-manual-page").classList.contains("hidden"), "분석 전에는 숨김");
   await search("111");
   const btn = $("link-kakao-manual-page");
@@ -49,7 +46,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   ok($("link-kakao-manual-page").href === "https://page.kakao.com/content/222", "다른 작품 분석 시 주소 갱신: " + $("link-kakao-manual-page").href);
 
   // Scenario 5: 네이버 분석 결과에도 작품 페이지 버튼이 생긴다
-  setPlatform("naver"); await search("333");
+  $("manual-query").value = "https://comic.naver.com/webtoon/list?titleId=333"; $("btn-manual-analyze").click(); await idle();
   ok($("link-manual-page").href === "https://comic.naver.com/webtoon/list?titleId=333" && !$("link-manual-page").classList.contains("hidden"), "네이버 분석 결과 작품 페이지 버튼: " + $("link-manual-page").href);
   done();
 })();

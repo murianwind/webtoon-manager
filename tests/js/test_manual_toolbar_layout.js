@@ -15,8 +15,8 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const $ = (id) => w.document.getElementById(id);
   const visible = (ids) => ids.filter((id) => !$(id).classList.contains("hidden"));
   run(`switchToTab("manual-download");`);
-  const setPlatform = (p) => { $("manual-platform").value = p; $("manual-platform").dispatchEvent(new w.Event("change")); };
-  const analyze = async (q) => { $("manual-query").value = q; $("btn-manual-analyze").click(); await idle(); };
+  let platform = "kakao"; const setPlatform = (p) => { platform = p; }; const manualUrl = (id) => (platform === "kakao" ? "https://page.kakao.com/content/" : "https://comic.naver.com/webtoon/list?titleId=") + id; // 플랫폼 선택이 없어져 작품 주소를 넣어 분석한다
+  const analyze = async (q) => { $("manual-query").value = manualUrl(q); $("btn-manual-analyze").click(); await idle(); };
   const check = (cls, n, on = true) => { const cb = w.document.querySelector(`.${cls}[data-no="${n}"]`); cb.checked = on; cb.dispatchEvent(new w.Event("change", { bubbles: true })); };
 
   // ── 카카오페이지 ──

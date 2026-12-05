@@ -13,12 +13,10 @@ document.getElementById("manual-query").addEventListener("keydown", (e) => {
 });
 
 // 검색 결과 카드의 제목(누르면 작품 페이지가 새 탭으로 열린다)
-// 다른 화면(전체목록 카드의 "분석" 버튼)에서 수동 다운로드 탭을 열어 그 작품을 바로 분석한다 — 플랫폼 선택과 입력칸도 맞춰 둔다(네이버: titleId, 카카오: 작품 번호)
+// 다른 화면(전체목록 카드의 "분석" 버튼)에서 수동 다운로드 탭을 열어 그 작품을 바로 분석한다 — 입력칸도 맞춰 둔다(네이버: titleId, 카카오: 작품 번호)
 function openManualAnalysis(platform, titleId) {
   switchToTab("manual-download");
-  if (kakaoWebtoonsEnabled) document.getElementById("manual-platform").value = platform;
   document.getElementById("manual-query").value = String(titleId);
-  applyManualPlatformView();
   return platform === "kakao" ? runKakaoManualAnalyze(Number(titleId)) : runManualAnalyze(String(titleId));
 }
 
@@ -128,70 +126,84 @@ function bindMetadataZipButton(buttonId, buildUrl) {
 let kakaoManualAnalysis = null;
 let kakaoManualJobRunning = false;
 
-function currentManualPlatform() {
-  return kakaoWebtoonsEnabled ? document.getElementById("manual-platform").value : "naver";
-}
-
-function applyManualPlatformView() {
-  const isKakao = currentManualPlatform() === "kakao";
-  document.getElementById("kakao-manual-result").classList.toggle("hidden", !isKakao || !kakaoManualAnalysis);
-  document.getElementById("manual-result").classList.toggle("hidden", isKakao || !manualAnalyzeResult);
-  document.getElementById("manual-search-results").classList.add("hidden");
-  document.getElementById("manual-query").placeholder = isKakao
-    ? "작품 번호, 작품 주소(page.kakao.com/content/…) 또는 제목"
-    : "titleId 또는 웹툰 제목";
-}
-
-function syncManualPlatformSelect() {
-  document.getElementById("manual-platform").classList.toggle("hidden", !kakaoWebtoonsEnabled);
-  applyManualPlatformView();
-}
-
-document.getElementById("manual-platform").addEventListener("change", applyManualPlatformView);
-// 새로고침으로 이 탭이 먼저 복원된 뒤에 카카오 사용 여부가 도착하거나, 설정에서 바뀌면 플랫폼 선택을 다시 맞춘다
-document.addEventListener("kakao-webtoons-enabled-changed", syncManualPlatformSelect);
-
-function parseKakaoSeriesId(query) {
-  if (/^\d+$/.test(query)) return Number(query);
+// 작품 주소에서 번호를 뽑는다 — 주소를 붙여넣으면 검색 없이 바로 분석한다(주소가 아니면 null)
+function parseKakaoSeriesUrl(query) {
   const m = query.match(/page\.kakao\.com\/(?:[a-z]{2}\/)?content\/(\d+)/i);
   return m ? Number(m[1]) : null;
 }
 
-async function kakaoManualStart(query) {
+function parseNaverTitleUrl(query) {
+  const m = query.match(/comic\.naver\.com\/[^\s?]*\?(?:[^\s]*&)?titleId=(\d+)/i);
+  return m ? m[1] : null;
+}
+
+// 검색 결과 카드 한 장 — 네이버/카카오 공통. 플랫폼 표시는 전체목록 카드와 같은 모양이고, 분석/구독은 플랫폼에 맞는 것을 부른다
+function makeManualSearchCard(m) {
+  const isKakao = m.platform === "kakao";
+  const card = document.createElement("div");
+  card.className = "webtoon-card";
+  const thumb = m.thumbnail_url
+    ? `<img src="${escapeHtml(m.thumbnail_url)}" alt="" loading="lazy" ${isKakao ? 'referrerpolicy="no-referrer" ' : ""}/>`
+    : '<div class="thumb-placeholder"></div>';
+  const meta = [m.authors, m.status].filter(Boolean).join(" · ");
+  card.innerHTML = `
+    <div class="webtoon-card-thumb-wrap">${platformBadgeHtml(m.platform)}${thumb}</div>
+    <div class="webtoon-card-body">
+      ${manualCardTitleHtml(isKakao ? kakaoContentUrl(m.title_id) : naverUrl(m.title_id), m.title)}
+      ${meta ? `<div class="webtoon-card-meta">${escapeHtml(meta)}</div>` : ""}
+    </div>
+    <div class="webtoon-card-actions"></div>
+  `;
+  const cardActions = card.querySelector(".webtoon-card-actions");
+  cardActions.appendChild(makeButton("이 작품 분석", () => (isKakao ? runKakaoManualAnalyze(Number(m.title_id)) : runManualAnalyze(String(m.title_id)))));
+  cardActions.appendChild(makeManualCardSubscribeButton(
+    m.subscription === "active",
+    isKakao ? `/api/kakao-webtoons/${m.title_id}/subscribe` : `/api/naver-list/${m.title_id}/subscribe`,
+    isKakao
+      ? { title: m.title, thumbnail_url: m.thumbnail_url || "", author_summary: m.authors || "" }
+      : { title: m.title, thumbnail_url: m.thumbnail_url || "" }
+  ));
+  return card;
+}
+
+const MANUAL_SEARCH_FAILED_TEXT = { naver: "네이버 검색에 실패했습니다.", kakao: "카카오페이지 검색에 실패했습니다." };
+let manualSearchSeq = 0; // 검색이 겹쳤을 때(앞의 느린 응답이 뒤의 결과를 덮지 않게) 마지막 검색만 그린다
+
+// 제목/작가/숫자 검색 — 네이버와 카카오페이지를 함께 찾아 한 목록으로 보여 준다(카카오 관리를 껐으면 네이버만).
+// 숫자를 입력하면 그 번호의 작품(네이버 titleId, 카카오 작품 번호)을 맨 위에 두고, 제목 검색 결과를 그 아래에 둔다. 한쪽이 실패해도 다른 쪽 결과는 보여 준다.
+async function manualSearch(query) {
+  const kakaoUrlId = kakaoWebtoonsEnabled ? parseKakaoSeriesUrl(query) : null;
+  if (kakaoUrlId) return runKakaoManualAnalyze(kakaoUrlId);
+  const naverUrlId = parseNaverTitleUrl(query);
+  if (naverUrlId) return runManualAnalyze(naverUrlId);
+
+  const seq = ++manualSearchSeq;
+  const encoded = encodeURIComponent(query);
+  const platforms = kakaoWebtoonsEnabled ? ["naver", "kakao"] : ["naver"];
+  const searchPaths = { naver: `/api/manual-download/search?query=${encoded}`, kakao: `/api/kakao-manual/search?query=${encoded}` };
+  const [byIdResult, ...searchResults] = await Promise.allSettled([
+    /^\d+$/.test(query) ? apiCall(`/api/manual-search/by-id?id=${encoded}`) : Promise.resolve([]),
+    ...platforms.map((p) => apiCall(searchPaths[p])),
+  ]);
+  if (seq !== manualSearchSeq) return;
+
+  const asCards = (result, platform) => (result.status === "fulfilled" && Array.isArray(result.value) ? result.value.map((m) => ({ platform, ...m })) : []);
+  const idCards = byIdResult.status === "fulfilled" && Array.isArray(byIdResult.value) ? byIdResult.value : []; // 번호 조회는 덤이라 실패해도 알리지 않는다
+  const seen = new Set(idCards.map((m) => `${m.platform}:${m.title_id}`));
+  const titleCards = platforms.flatMap((p, i) => asCards(searchResults[i], p)).filter((m) => !seen.has(`${m.platform}:${m.title_id}`));
+  const failed = platforms.filter((p, i) => searchResults[i].status === "rejected");
+
   const resultsEl = document.getElementById("manual-search-results");
-  const seriesId = parseKakaoSeriesId(query);
-  if (seriesId) {
-    resultsEl.classList.add("hidden");
-    await runKakaoManualAnalyze(seriesId);
-    return;
-  }
-  const matches = await apiCall(`/api/kakao-manual/search?query=${encodeURIComponent(query)}`);
   resultsEl.innerHTML = "";
-  if (matches.length === 0) {
-    resultsEl.innerHTML = "<p>일치하는 웹툰이 없습니다.</p>";
-    resultsEl.classList.remove("hidden");
-    return;
+  if (failed.length > 0) {
+    const notice = document.createElement("p");
+    notice.className = "manual-search-notice";
+    notice.textContent = failed.map((p) => MANUAL_SEARCH_FAILED_TEXT[p]).join(" ");
+    resultsEl.appendChild(notice);
   }
-  for (const m of matches) {
-    const card = document.createElement("div");
-    card.className = "webtoon-card";
-    card.innerHTML = `
-      ${m.thumbnail_url ? `<img src="${escapeHtml(m.thumbnail_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : '<div class="thumb-placeholder"></div>'}
-      <div class="webtoon-card-body">
-        ${manualCardTitleHtml(kakaoContentUrl(m.title_id), m.title)}
-        <div class="webtoon-card-meta">${escapeHtml([m.authors, m.status].filter(Boolean).join(" · "))}</div>
-      </div>
-      <div class="webtoon-card-actions"></div>
-    `;
-    const cardActions = card.querySelector(".webtoon-card-actions");
-    cardActions.appendChild(makeButton("이 작품 분석", () => runKakaoManualAnalyze(m.title_id)));
-    cardActions.appendChild(makeManualCardSubscribeButton(
-      m.subscription === "active",
-      `/api/kakao-webtoons/${m.title_id}/subscribe`,
-      { title: m.title, thumbnail_url: m.thumbnail_url || "", author_summary: m.authors || "" }
-    ));
-    resultsEl.appendChild(card);
-  }
+  const cards = [...idCards, ...titleCards];
+  if (cards.length === 0 && failed.length === 0) resultsEl.innerHTML = "<p>일치하는 웹툰이 없습니다.</p>";
+  for (const m of cards) resultsEl.appendChild(makeManualSearchCard(m));
   resultsEl.classList.remove("hidden");
 }
 
@@ -465,51 +477,8 @@ document.getElementById("btn-kakao-manual-download").addEventListener("click", a
 document.getElementById("btn-manual-analyze").addEventListener("click", async () => {
   const query = document.getElementById("manual-query").value.trim();
   if (!query) return;
-  if (currentManualPlatform() === "kakao") {
-    try {
-      await kakaoManualStart(query);
-    } catch (e) {
-      alert(e.message);
-    }
-    return;
-  }
-
-  const resultsEl = document.getElementById("manual-search-results");
-
-  if (/^\d+$/.test(query)) {
-    // 숫자만 입력 -> titleId로 바로 분석
-    resultsEl.classList.add("hidden");
-    await runManualAnalyze(query);
-    return;
-  }
-
-  // 텍스트 입력 -> 제목 검색 후보 표시
   try {
-    const matches = await apiCall(`/api/manual-download/search?query=${encodeURIComponent(query)}`);
-    resultsEl.innerHTML = "";
-    if (matches.length === 0) {
-      resultsEl.innerHTML = "<p>일치하는 웹툰이 없습니다.</p>";
-      resultsEl.classList.remove("hidden");
-      return;
-    }
-    for (const m of matches) {
-      const card = document.createElement("div");
-      card.className = "webtoon-card";
-      card.innerHTML = `
-        ${m.thumbnail_url ? `<img src="${escapeHtml(m.thumbnail_url)}" alt="" loading="lazy" />` : '<div class="thumb-placeholder"></div>'}
-        <div class="webtoon-card-body">${manualCardTitleHtml(naverUrl(m.title_id), m.title)}</div>
-        <div class="webtoon-card-actions"></div>
-      `;
-      const cardActions = card.querySelector(".webtoon-card-actions");
-      cardActions.appendChild(makeButton("이 작품 분석", () => runManualAnalyze(m.title_id)));
-      cardActions.appendChild(makeManualCardSubscribeButton(
-        m.subscription === "active",
-        `/api/naver-list/${m.title_id}/subscribe`,
-        { title: m.title, thumbnail_url: m.thumbnail_url || "" }
-      ));
-      resultsEl.appendChild(card);
-    }
-    resultsEl.classList.remove("hidden");
+    await manualSearch(query);
   } catch (e) {
     alert(e.message);
   }
@@ -551,6 +520,7 @@ document.getElementById("btn-manual-subscribe").addEventListener("click", async 
 });
 
 function renderManualTable() {
+  document.getElementById("kakao-manual-result").classList.add("hidden");
   document.getElementById("manual-result").classList.remove("hidden");
   document.getElementById("manual-title-name").textContent = manualAnalyzeResult.title;
   showManualPageLink("link-manual-page", naverUrl(manualAnalyzeResult.title_id));

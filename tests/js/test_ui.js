@@ -55,9 +55,7 @@ const sched = (o = {}) => ({ mode: "interval", interval_minutes: 60, cron_times:
 
   console.log("3) 수동 다운로드: 카카오페이지");
   run(`switchToTab("manual-download");`); await idle();
-  ok(!$("manual-platform").classList.contains("hidden"), "카카오를 켜면 플랫폼 선택이 나타남");
-  $("manual-platform").value = "kakao"; $("manual-platform").dispatchEvent(new w.Event("change"));
-  ok($("manual-query").placeholder.includes("작품 번호"), "카카오 모드 안내 문구");
+  ok($("manual-platform") === null && $("manual-query").placeholder.includes("작품 번호"), "플랫폼 선택 없이 한 검색창(안내 문구에 작품 번호/주소)");
   $("manual-query").value = "쌍갑포차"; $("btn-manual-analyze").click(); await idle();
   ok(w.document.querySelectorAll("#manual-search-results .webtoon-card").length === 1, "제목으로 검색하면 후보 카드가 나옴");
   $("manual-query").value = "https://page.kakao.com/content/1"; $("btn-manual-analyze").click(); await idle();
@@ -80,8 +78,8 @@ const sched = (o = {}) => ({ mode: "interval", interval_minutes: 60, cron_times:
   w.__confirm = true; $("btn-kakao-manual-download").click(); await idle();
   const runCall = calls.find((c) => c.url === "/api/kakao-manual/run");
   ok(runCall && JSON.parse(runCall.body).series_id === 1 && JSON.stringify(JSON.parse(runCall.body).numbers) === "[2,4]", "확인하면 고른 회차만 요청: " + (runCall && runCall.body));
-  $("manual-platform").value = "naver"; $("manual-platform").dispatchEvent(new w.Event("change"));
-  ok($("kakao-manual-result").classList.contains("hidden"), "네이버로 바꾸면 카카오 표는 숨겨짐");
+  $("manual-query").value = "https://comic.naver.com/webtoon/list?titleId=1"; $("btn-manual-analyze").click(); await idle();
+  ok($("kakao-manual-result").classList.contains("hidden"), "네이버 작품을 분석하면 카카오 표는 숨겨짐");
 
   console.log("4) 구독해제/제외됨 탭: 다시 열어도 카드 유지");
   let rowsData = [{ title_id: "9", title: "가나", weekdays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], status: "excluded", tags: [], writer_names: ["작가"], is_adult: false, thumbnail_url: "https://n/9", is_finished: false, ever_subscribed: false }];

@@ -8,8 +8,8 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const routes = { "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" }, "/api/kakao-manual/analyze": () => cur };
   const { w, run } = makeApp(routes); await idle(); run("kakaoWebtoonsEnabled = true;");
   const $ = (id) => w.document.getElementById(id);
-  run(`switchToTab("manual-download");`); $("manual-platform").value = "kakao"; $("manual-platform").dispatchEvent(new w.Event("change"));
-  const analyze = async (a) => { cur = a; $("manual-query").value = "68757181"; $("btn-manual-analyze").click(); await idle(); return $("kakao-manual-summary").textContent; };
+  run(`switchToTab("manual-download");`);
+  const analyze = async (a) => { cur = a; $("manual-query").value = "https://page.kakao.com/content/68757181"; $("btn-manual-analyze").click(); await idle(); return $("kakao-manual-summary").textContent; };
 
   let t = await analyze(base);
   ok(t.includes("사이트 회차는 36개인데 31개만 가져왔습니다"), "사이트 36개인데 31개만 가져오면 경고가 나옴: " + t.slice(-90));
