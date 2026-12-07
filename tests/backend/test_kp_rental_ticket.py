@@ -44,6 +44,14 @@ async def client_level():
     site = Site([item(1, blocked=True)], rental=0, ticket_type="RT02")
     ok, reason, remaining = await client(site).use_rental_ticket(5001)
     assert not ok and site.posts == [] and remaining == 0, reason
+    # Scenario 2-3: RT02 작품에서 사용 응답이 유실돼도 서버가 처리했다면 한 번만 보내고, 대여 중(RAT2)으로 확인해 성공 처리한다(남은 수 count-1)
+    site = Site([item(1, blocked=True)], ticket_type="RT02", lose_response=[5001])
+    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    assert ok and remaining == 2 and len(use_posts(site)) == 1 and site.rental == 2, (ok, reason, remaining, site.posts)
+    # Scenario 2-4: RT02여도 기다무로 열 수 있는 회차(기다무가 있는 작품의 일반 잠긴 회차)에는 쓰지 않는다
+    site = Site([item(1)], ticket_type="RT02")
+    ok, reason, _ = await client(site).use_rental_ticket(5001)
+    assert not ok and site.posts == [] and "기다무" in reason, reason
     # Scenario 3: 서버가 알려 주는 이용권이 대여권(RT01/RT02)이 아니면(선물권 RT06 등) 쓰지 않는다
     for kind in ("RT06", "RT05", "RT03", None):
         site = Site([item(1, blocked=True)], ticket_type=kind)
