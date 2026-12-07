@@ -34,6 +34,10 @@ class Site:
         # 감상 기록(viewer/last_page): 이용권 사용(posts)과 섞이지 않게 따로 모은다. fail_read=서버가 거절하는 회차, lose_read=요청 자체가 끊기는 회차. events는 사용/감상 기록의 순서
         self.reads, self.events, self.fail_read, self.lose_read = [], [], set(fail_read), set(lose_read)
     def _item(self, pid): return next(e["item"] for e in self.items if e["item"]["product_id"] == pid)
+    def _available(self, pid):
+        """서버가 이 회차에 쓸 수 있다고 알려 주는 이용권 종류. 기다무가 충전돼 있고 이 회차를 기다무로 열 수 있으면 기다무(RT05), 아니면 ticket_type(기존 코드가 믿는 동작)"""
+        blocked = self._item(pid)["waitfree_blocked"]
+        return "RT05" if (self.waitfree and self.series_waitfree and not blocked) else self.ticket_type
     def get(self, url, params=None, headers=None, timeout=None):
         url = str(url); p = params or {}; self.gets.append(url.rsplit("/api/", 1)[-1])
         if "product/list" in url:
@@ -55,8 +59,7 @@ class Site:
             if pid not in self.opened:
                 result["my"] = {"ticket_own_count": 0, "cash_amount": 0, "ticket_rental_count": self.rental}
                 result["purchase"] = {"ticket_own": {"ticket_id": "TKT01", "ticket_type": "TT01", "price": 500}}
-                # 기다무가 충전돼 있고 이 회차를 기다무로 열 수 있으면 서버는 기다무(RT05)를 가능한 이용권으로 알려 준다(기존 코드가 믿는 동작)
-                kind = "RT05" if (self.waitfree and self.series_waitfree and not blocked) else self.ticket_type
+                kind = self._available(pid)
                 if kind: result["available"] = {"ticket_rental_type": kind}
             return R(data={"result_code": 0, "result": result})
         if "viewer/data" in url:
@@ -75,7 +78,9 @@ class Site:
         self.posts.append((url.rsplit("/api/", 1)[-1], data)); self.events.append(("use", pid))
         if pid in self.lose_without_effect: raise RuntimeError("네트워크 끊김(서버는 처리 못 함)")
         if pid in self.fail_use: return R(data={"result_code": 9, "message": "사용 불가"})
-        if data.get("ticket_type") == "RT01": self.rental -= 1
+        # 테스트 가정: 실제 서버가 종류 불일치를 거절하는지는 확인된 적이 없다 — 앱이 "서버가 알려 준 종류 그대로 보낸다"는 성질을 직접 검증하려고 이 가짜 서버만 이렇게 거절한다
+        if data.get("ticket_type") != self._available(pid): return R(data={"result_code": 9, "message": "알려 준 이용권 종류와 다릅니다"})
+        if data.get("ticket_type") in ("RT01", "RT02"): self.rental -= 1
         else: self.waitfree = False
         self.opened.add(pid)
         if pid in self.lose_response: raise RuntimeError("네트워크 끊김(서버는 처리함)")

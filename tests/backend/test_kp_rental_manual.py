@@ -75,6 +75,10 @@ async def main():
         a = (await c.get("/api/kakao-manual/analyze", params={"series_id": 1})).json()
         assert states(a) == {1: ("free", True), 2: ("locked", False), 3: ("waitfree_wait", False), 4: ("rental_needed", False)}, states(a)
         for f in folder.glob("*.zip"): f.unlink()
+        # Scenario 3-6: 서버가 대여권을 RT02로 알려 주는 작품이어도 보유 대여권이 0장이면 "rental_needed"(선택 불가)
+        SITE["site"] = Site([item(1, free=True), item(2, blocked=True)], rental=0, ticket_type="RT02")
+        a = (await c.get("/api/kakao-manual/analyze", params={"series_id": 1})).json()
+        assert states(a)[2] == ("rental_needed", False), states(a)
         print("1~3) 분석 표의 상태 구분 OK (기다무/대여권/기다무 대기/대여권 필요/잠금)")
 
         # Scenario 4: 확인 값이 없으면(기본) 고른 대여권 회차도 쓰지 않고 건너뛴다
@@ -108,6 +112,17 @@ async def main():
                 assert "48번 회차: 기다무로 열 수 없는 회차입니다 — 건너뜀" in log_text, log_text   # 옛 화면이 보내는 요청의 결과(스크린샷과 같은 로그)
                 assert use_posts(site) == [] and site.rental == 3
         print("6) 대여 중인 회차 + 대여권 회차 함께 선택 OK")
+
+        # Scenario 7: 서버가 대여권을 RT02로 알려 주는 작품(실제 캡처: 무적자) — 확인 값이 있으면 RT02 그대로 한 번 쓰고 받는다. 보유 1장이 0장이 된다
+        SITE["site"] = site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True)], rental=1, ticket_type="RT02")
+        a = (await c.get("/api/kakao-manual/analyze", params={"series_id": 1})).json()
+        assert states(a)[2] == ("rental", True) and a["tickets"]["rental_count"] == 1, states(a)
+        assert (await c.post("/api/kakao-manual/run", json={"series_id": 1, "numbers": [2, 3], "use_rental_tickets": True})).status_code == 200
+        log_text = "\n".join((await wait_manual(c))["log"])
+        assert [p[1] for p in use_posts(site)] == [{"product_id": 5002, "ticket_type": "RT02"}] and site.rental == 0, site.posts
+        assert "2번 회차를 대여권으로 열었습니다 (남은 대여권 0장)" in log_text and "✅ 2번 회차" in log_text, log_text
+        assert "3번 회차: 대여권이 부족합니다" in log_text, log_text       # 보유 수를 넘는 회차는 쓰지 않고 건너뛴다
+        print("7) RT02 수동 다운로드 OK")
 
 asyncio.run(main())
 print("ALL OK")

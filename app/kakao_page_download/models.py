@@ -51,7 +51,7 @@ OVERVIEW_URL = f"{_API}/v1/content/overview"  # 작품 개요 — content.pub_pe
 WAITFREE_TICKET_TYPE = "RT05"  # 기다무 대여권
 
 
-RENTAL_TICKET_TYPE = "RT01"  # 일반 대여권(작품마다 구매해 둔 것, 3일 대여) — 기다무와 이 둘만 쓴다. 선물권(RT06) 등은 쓰지 않고, 결제/구매는 아예 없다
+RENTAL_TICKET_TYPES = ("RT01", "RT02")  # 일반 대여권(작품마다 구매해 둔 것, 3일 대여) — 작품에 따라 서버가 RT01 또는 RT02로 알려 준다(실제 캡처: 모범택시 RT01, 무적자 RT02). 기다무와 이 둘만 쓴다. 선물권(RT06) 등은 쓰지 않고, 결제/구매는 아예 없다
 
 
 _IMAGE_SLIDE_TYPE = "SD03"  # 이미지 회차(그 밖의 종류는 동영상 등이라 받지 않는다)
@@ -169,7 +169,7 @@ class RunResult:
     ticket_used: int | None = None  # 기다무로 열어서 받은 회차 번호
     finished: bool = False  # 작품이 완결로 표시돼 있음(작품 정보의 on_issue == "N")
     waitfree_supported: bool = True  # 이 작품에 기다무가 있음(작품 정보의 is_waitfree)
-    rental_used: list[int] = field(default_factory=list)  # 일반 대여권(RT01)으로 열어서 받은 회차 번호
+    rental_used: list[int] = field(default_factory=list)  # 일반 대여권(RT01/RT02)으로 열어서 받은 회차 번호
     rental_remaining: int | None = None  # 이 작품에 남은 대여권 수(대여권을 쓰려고 확인한 경우에만 안다)
     rental_skip_mode: bool = False  # 대여권 자동 사용이 켜진 실행(기다무 대기 회차를 건너뛰고 대여권 회차를 본다)
     episode_count: int | None = None  # 작품의 회차 수(작품 정보의 on_sale_count — 모르면 None)
@@ -235,7 +235,7 @@ class SelectedResult:
     failed: list[int] = field(default_factory=list)
     skipped_locked: list[int] = field(default_factory=list)
     ticket_used: list[int] = field(default_factory=list)  # 기다무로 열어서 받은 회차
-    rental_used: list[int] = field(default_factory=list)  # 일반 대여권(RT01)으로 열어서 받은 회차
+    rental_used: list[int] = field(default_factory=list)  # 일반 대여권(RT01/RT02)으로 열어서 받은 회차
     rental_remaining: int | None = None  # 이 작품에 남은 대여권 수(대여권을 써 본 경우에만 안다)
     not_found: list[int] = field(default_factory=list)
     title: str = ""

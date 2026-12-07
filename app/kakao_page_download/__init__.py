@@ -16,9 +16,9 @@
   번호가 하나씩 어긋난다.
 - **기다무(RT05) 대여권**: ticket/my로 기다무를 쓸 수 있는지 보고(waitfree.charged_complete), ticket/ready_to_use가
   가리키는 대여권 종류가 RT05일 때만 ticket/use(product_id, ticket_type=RT05)로 열고, 이어서 viewer/data로 이미지를
-  받는다. **일반 대여권(RT01)**은 "기다무로 못 여는 회차"(기다무가 없는 작품이거나 waitfree_block인 회차)에만, 설정에서 켠 자동
+  받는다. **일반 대여권(RT01/RT02 — 작품마다 서버가 알려 주는 쪽)**은 "기다무로 못 여는 회차"(기다무가 없는 작품이거나 waitfree_block인 회차)에만, 설정에서 켠 자동
   다운로드와 확인을 받은 수동 다운로드에서 쓴다(작품마다 구매해 둔 보유 수까지). **결제(캐시/소장권 구매)는 이 코드에 아예 없고,
-  RT05/RT01 이외의 이용권(선물권 RT06 등)도 쓰지 않는다.**
+  RT05/RT01/RT02 이외의 이용권(선물권 RT06 등)도 쓰지 않는다.**
   선물권은 사용자가 웹에서 쓰면 그 회차가 "대여 중"이 되어 그대로 받을 수 있다.
 - 파일 이름은 `{번호 4자리}_{부제목}.zip`(예: 0384_384화 복국 (2).zip) — 페이지 수는 붙이지 않는다. 예전 도구가
   받은 파일은 뒤에 `#페이지수`가 붙어 있는데(예: 0384_384화 복국 (2)#48.zip), 그 파일도 같은 번호로 인식한다.
@@ -45,7 +45,7 @@ from app.kakao_page_download.models import (
     Episode,
     EpisodeRow,
     ExistingFile,
-    RENTAL_TICKET_TYPE,
+    RENTAL_TICKET_TYPES,
     RunResult,
     TicketInfo,
     WAITFREE_TICKET_TYPE,
@@ -90,7 +90,7 @@ __all__ = [
     "EpisodeRow",
     "ExistingFile",
     "KakaoPageClient",
-    "RENTAL_TICKET_TYPE",
+    "RENTAL_TICKET_TYPES",
     "RunResult",
     "TicketInfo",
     "WAITFREE_TICKET_TYPE",
