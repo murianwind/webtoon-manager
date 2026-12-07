@@ -64,6 +64,31 @@ async def main():
     assert repository.get_kakao_webtoon(1)["waitfree_period_minutes"] == 720, repository.get_kakao_webtoon(1)["waitfree_period_minutes"]
     print("4) 충전 주기를 모르면 저장된 값을 유지한다 OK")
 
+    # Scenario 4-2: 저장 함수 자체의 규칙(자동 다운로드도 같은 함수를 쓴다) — 주기를 모르면(0) 저장된 값을 유지하고, 저장된 적이 없으면(NULL) 0, 알면 새 값으로 바꾼다
+    repository.upsert_new_kakao_webtoon(3, "작품", status=repository.STATUS_ACTIVE)
+    period = lambda: repository.get_kakao_webtoon(3)["waitfree_period_minutes"]
+    repository.set_kakao_waitfree_remaining(3, 1, 1, 0); assert period() == 0, period()
+    repository.set_kakao_waitfree_remaining(3, 1, 1, 1440); assert period() == 1440, period()
+    repository.set_kakao_waitfree_remaining(3, 0, 0, 0); assert period() == 1440, period()      # 기다무 회차가 없어져도 주기는 지우지 않는다(예정 시각 계산에만 쓰이고, 남은 기다무 회차가 0이면 쓰이지 않는다)
+    repository.set_kakao_waitfree_remaining(3, 2, 0, 720); assert period() == 720, period()
+    print("4-2) 주기 저장 규칙(NULL→0, 모르면 유지, 알면 갱신) OK")
+
+    # Scenario 4-3: 대여권으로 열었는데 이미지 받기에 실패한 회차도 이미 열렸으니 남은 회차에서 뺀다(자동 다운로드와 같은 동작) — 대여 기간 안에 다시 받으면 된다
+    repository.set_kakao_waitfree_remaining(1, 0, 2, 1440)
+    site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True)], rental=2, no_image=[5002])
+    r = await manual(site, [2])
+    assert r.rental_used == [2] and r.downloaded == [] and r.failed == [2], (r.rental_used, r.downloaded, r.failed)
+    assert left() == (0, 1), left()
+    print("4-3) 열었지만 받기에 실패한 회차도 남은 회차에서 빠진다 OK")
+
+    # Scenario 4-4: 한 번의 수동 실행에서 기다무와 대여권을 함께 열면 두 값이 모두 줄어든다 — 기다무 회차(2,3번)에서 2번, 대여권 회차(4,5번)에서 4번
+    repository.set_kakao_waitfree_remaining(1, 0, 0, 1440)
+    site = Site([item(1, free=True), item(2), item(3), item(4, blocked=True), item(5, blocked=True)], rental=2, waitfree=True)
+    r = await manual(site, [2, 4])
+    assert r.ticket_used == [2] and r.rental_used == [4], (r.ticket_used, r.rental_used)
+    assert left() == (1, 1), left()
+    print("4-4) 기다무와 대여권을 함께 열면 두 값이 모두 줄어든다 OK")
+
     # Scenario 5: 구독 중이 아닌(추적하지 않는) 작품은 오류 없이 지나가고 아무것도 저장하지 않는다
     site = Site([item(1, free=True), item(2, blocked=True)], rental=1)
     r = await manual(site, [2], series_id=2)
