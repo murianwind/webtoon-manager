@@ -371,6 +371,9 @@ async def download_selected(
         if not row.episode.accessible and not await opener.open(row, number):
             continue
         await _download_selected_episode(client, series_id, row, number, folder, result, on_progress)
+    opened = {*result.ticket_used, *result.rental_used}
+    if opened:
+        _remember_remaining(client, series_id, series_item, plan, opened)  # 자동 다운로드처럼 설정의 다운로드 예정 목록에 쓰는 남은 회차 수를 이번에 연 회차만큼 줄여 저장한다
     if result.downloaded:
         await write_series_metadata(series_item, series_id, folder, on_progress, await client.fetch_about(series_id))
     return result

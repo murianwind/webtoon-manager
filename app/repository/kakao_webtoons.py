@@ -211,11 +211,13 @@ def set_kakao_waitfree_next_at(title_id: int, next_at: str | None) -> None:
 
 
 def set_kakao_waitfree_remaining(title_id: int, waitfree_left: int, rental_left: int, period_minutes: int) -> None:
-    """다운로드 때 센 남은 회차(기다무로 열 회차/대여권으로 받을 회차)와 기다무 충전 주기(분, 모르면 0)를 저장한다. 추적하지 않는 작품이면 아무것도 하지 않는다."""
+    """다운로드 때 센 남은 회차(기다무로 열 회차/대여권으로 받을 회차)와 기다무 충전 주기(분)를 저장한다. 이번 실행에서 충전 주기를 알아내지 못했으면(0)
+    저장돼 있던 값을 그대로 둔다(저장된 적이 없으면 0 = 모름. 주기를 한 번 알았다고 잊게 되면 다운로드 예정 시각을 못 계산한다). 추적하지 않는 작품이면 아무것도 하지 않는다."""
     with write_transaction() as conn:
         conn.execute(
-            "UPDATE kakao_webtoons SET waitfree_left = ?, rental_left = ?, waitfree_period_minutes = ? WHERE title_id = ?",
-            (waitfree_left, rental_left, period_minutes, title_id),
+            "UPDATE kakao_webtoons SET waitfree_left = ?, rental_left = ?, "
+            "waitfree_period_minutes = CASE WHEN ? > 0 THEN ? ELSE COALESCE(waitfree_period_minutes, 0) END WHERE title_id = ?",
+            (waitfree_left, rental_left, period_minutes, period_minutes, title_id),
         )
 
 
