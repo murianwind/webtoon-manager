@@ -78,7 +78,8 @@ class Site:
         self.posts.append((url.rsplit("/api/", 1)[-1], data)); self.events.append(("use", pid))
         if pid in self.lose_without_effect: raise RuntimeError("네트워크 끊김(서버는 처리 못 함)")
         if pid in self.fail_use: return R(data={"result_code": 9, "message": "사용 불가"})
-        if data.get("ticket_type") != self._available(pid): return R(data={"result_code": 9, "message": "알려 준 이용권 종류와 다릅니다"})   # 서버가 알려 준 종류 그대로 보내지 않으면 거절한다
+        # 테스트 가정: 실제 서버가 종류 불일치를 거절하는지는 확인된 적이 없다 — 앱이 "서버가 알려 준 종류 그대로 보낸다"는 성질을 직접 검증하려고 이 가짜 서버만 이렇게 거절한다
+        if data.get("ticket_type") != self._available(pid): return R(data={"result_code": 9, "message": "알려 준 이용권 종류와 다릅니다"})
         if data.get("ticket_type") in ("RT01", "RT02"): self.rental -= 1
         else: self.waitfree = False
         self.opened.add(pid)
