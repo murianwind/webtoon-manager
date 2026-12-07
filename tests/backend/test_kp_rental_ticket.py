@@ -1,7 +1,7 @@
-"""일반 대여권(RT01) 사용 — 실제 캡처(대여권.har)의 응답 형태를 따른다.
+"""일반 대여권(RT01/RT02) 사용 — 실제 캡처(대여권.har, 무적자·모범택시 캡처)의 응답 형태를 따른다.
 
-- ready_to_use: available.ticket_rental_type "RT01", my.ticket_rental_count(작품별 보유 장수), single.waitfree_block, series.is_waitfree
-- ticket/use: POST product_id + ticket_type=RT01 → 성공하면 그 회차가 대여 중(RAT2)이 된다
+- ready_to_use: available.ticket_rental_type "RT01" 또는 "RT02"(작품마다 다름), my.ticket_rental_count(작품별 보유 장수), single.waitfree_block, series.is_waitfree
+- ticket/use: POST product_id + ticket_type=(서버가 알려 준 RT01/RT02) → 성공하면 그 회차가 대여 중(RAT2)이 된다
 - 쓰는 곳은 "기다무로 못 여는 회차"뿐(기다무 불가 회차이거나 기다무가 없는 작품). 결제/구매 주소는 코드에 없다.
 """
 import asyncio
@@ -35,8 +35,17 @@ async def client_level():
     site = Site([item(1, blocked=True)], rental=0, ticket_type=None)
     ok, reason, remaining = await client(site).use_rental_ticket(5001)
     assert not ok and site.posts == [] and "대여권" in reason, reason
-    # Scenario 3: 서버가 알려 주는 이용권이 RT01이 아니면(선물권 RT06 등) 쓰지 않는다
-    for kind in ("RT06", "RT05", None):
+    # Scenario 2-1: 작품에 따라 서버가 대여권을 RT02로 알려 준다(실제 캡처: 무적자 외전 54화 — 보유 19장, 사이트도 ticket_type=RT02로 사용) → 그 종류 그대로 한 번만 쓴다
+    site = Site([item(1, blocked=True)], ticket_type="RT02")
+    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    assert ok and remaining == 2 and site.rental == 2, (ok, reason, remaining)
+    assert site.posts == [("v1/ticket/use", {"product_id": 5001, "ticket_type": "RT02"})], site.posts
+    # Scenario 2-2: RT02여도 보유 0장이면 쓰지 않는다
+    site = Site([item(1, blocked=True)], rental=0, ticket_type="RT02")
+    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    assert not ok and site.posts == [] and remaining == 0, reason
+    # Scenario 3: 서버가 알려 주는 이용권이 대여권(RT01/RT02)이 아니면(선물권 RT06 등) 쓰지 않는다
+    for kind in ("RT06", "RT05", "RT03", None):
         site = Site([item(1, blocked=True)], ticket_type=kind)
         ok, reason, _ = await client(site).use_rental_ticket(5001)
         assert not ok and site.posts == [], (kind, reason)
@@ -171,7 +180,7 @@ def no_purchase():
     source = inspect.getsource(kp)
     for forbidden in ("ticket/buy", "/store/", "store/view", "inven/", "cash"):
         assert forbidden not in source.replace("cash_amount", ""), forbidden
-    assert kp.RENTAL_TICKET_TYPE == "RT01" and kp.WAITFREE_TICKET_TYPE == "RT05"
+    assert kp.RENTAL_TICKET_TYPES == ("RT01", "RT02") and kp.WAITFREE_TICKET_TYPE == "RT05"
     # 이 모듈만이 아니라 앱 전체(파이썬/자바스크립트)에 구매 주소가 없다
     root = Path(kp.__file__).resolve().parent
     for path in list(root.rglob("*.py")) + list((root / "static").rglob("*.js")):

@@ -108,6 +108,15 @@ async def auto_flow():
     assert len(use_posts(site)) == before and sent == [], (use_posts(site), sent)
     print("5) 재실행 시 중복 사용/알림 없음 OK")
 
+    # Scenario 6: 서버가 대여권을 RT02로 알려 주는 작품(실제 캡처: 무적자)도 같은 흐름으로 쓰고 받는다 — 이전에는 "사용할 수 있는 대여권이 없습니다(가능한 이용권: RT02)"로 건너뛰었다.
+    # 앞 시나리오에서 1~3번은 이미 받았으니 남은 4번 회차만 대여권(RT02 그대로)으로 열고, 보유 2장 중 1장이 남는다
+    sent.clear()
+    SITE["site"] = site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True), item(4, blocked=True)], rental=2, on_issue="N", ticket_type="RT02")
+    await scheduler._download_kakao_subscriptions(settings, [])
+    assert [p[1] for p in use_posts(site)] == [{"product_id": 5004, "ticket_type": "RT02"}], site.posts
+    assert site.rental == 1 and sent == ["[작품] 대여권 1장을 사용했습니다 (4번). 남은 대여권 1장"], (site.rental, sent)
+    print("6) RT02 대여권 작품도 사용 + 다운로드 OK")
+
 
 asyncio.run(setting_api())
 asyncio.run(notice_message())

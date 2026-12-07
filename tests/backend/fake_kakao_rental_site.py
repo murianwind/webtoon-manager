@@ -75,7 +75,7 @@ class Site:
         self.posts.append((url.rsplit("/api/", 1)[-1], data)); self.events.append(("use", pid))
         if pid in self.lose_without_effect: raise RuntimeError("네트워크 끊김(서버는 처리 못 함)")
         if pid in self.fail_use: return R(data={"result_code": 9, "message": "사용 불가"})
-        if data.get("ticket_type") == "RT01": self.rental -= 1
+        if data.get("ticket_type") in ("RT01", "RT02"): self.rental -= 1
         else: self.waitfree = False
         self.opened.add(pid)
         if pid in self.lose_response: raise RuntimeError("네트워크 끊김(서버는 처리함)")

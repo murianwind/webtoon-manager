@@ -18,7 +18,7 @@ from app.kakao_page_download.models import (
     Episode,
     PRODUCT_LIST_URL,
     PROFILE_URL,
-    RENTAL_TICKET_TYPE,
+    RENTAL_TICKET_TYPES,
     TICKET_MY_URL,
     TICKET_READY_URL,
     TICKET_USE_URL,
@@ -192,8 +192,8 @@ class KakaoPageClient:
         return True, "기다무로 열었습니다"
 
     async def use_rental_ticket(self, product_id: int) -> tuple[bool, str, int | None]:
-        """회차 하나를 일반 대여권(RT01)으로 연다. (성공 여부, 사람이 읽을 이유, 이 작품에 남은 대여권 수 또는 None).
-        서버가 이 회차에 쓸 수 있는 이용권이 RT01이라고 알려 주고, 보유 대여권이 1장 이상이고, 기다무로 열 수 없는 회차(기다무가 없는 작품이거나
+        """회차 하나를 일반 대여권(RT01/RT02)으로 연다. (성공 여부, 사람이 읽을 이유, 이 작품에 남은 대여권 수 또는 None).
+        서버가 이 회차에 쓸 수 있는 이용권이 RT01 또는 RT02(작품마다 다름)라고 알려 주고, 보유 대여권이 1장 이상이고, 기다무로 열 수 없는 회차(기다무가 없는 작품이거나
         waitfree_block)일 때만 쓴다 — 기다무로 열 수 있는 회차에 대여권을 쓰는 낭비와 선물권/결제를 막는다. 사용 요청은 **한 번만** 보낸다:
         응답을 못 받았으면 서버가 처리했는지 다시 조회해서(대여 중이 됐는지) 판단하고, 절대 다시 보내지 않는다(이중 소모 방지)."""
         result = await self._ready_to_use(product_id, "대여권 확인")
@@ -206,10 +206,10 @@ class KakaoPageClient:
             return False, "기다무로 열 수 있는 회차라 대여권을 쓰지 않습니다", None
         count = int((result.get("my") or {}).get("ticket_rental_count") or 0)
         ticket_type = (result.get("available") or {}).get("ticket_rental_type")
-        if ticket_type != RENTAL_TICKET_TYPE or count < 1:
-            return False, "사용할 수 있는 대여권이 없습니다" + (f"(가능한 이용권: {ticket_type})" if ticket_type and ticket_type != RENTAL_TICKET_TYPE else ""), count
+        if ticket_type not in RENTAL_TICKET_TYPES or count < 1:
+            return False, "사용할 수 있는 대여권이 없습니다" + (f"(가능한 이용권: {ticket_type})" if ticket_type and ticket_type not in RENTAL_TICKET_TYPES else ""), count
         status, used = await self._request_json(
-            "POST", TICKET_USE_URL, data={"product_id": product_id, "ticket_type": RENTAL_TICKET_TYPE}, label=f"대여권 사용 product_id={product_id}"
+            "POST", TICKET_USE_URL, data={"product_id": product_id, "ticket_type": ticket_type}, label=f"대여권 사용 product_id={product_id}"
         )
         if used is not None:
             if used.get("result_code") == 0:
