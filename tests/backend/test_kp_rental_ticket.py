@@ -82,6 +82,17 @@ async def client_level():
     assert not ok and len(use_posts(site)) == 1 and site.rental == 3
     assert refused is True, "응답을 못 받아 열렸는지 확인하지 못한 것도 요청을 보낸 뒤의 실패다"
     print("1) 대여권 사용(client) OK — RT01/기다무 불가 회차/1회 호출/응답 유실 처리")
+    # Scenario 8-2: 기다무 사용도 같은 규칙 — 성공/요청 전에 걸러짐은 거절이 아니고, 서버가 거절하면 거절(결과 코드와 메시지가 이유에 들어간다)
+    site = Site([item(1)], rental=0, waitfree=True)
+    ok, reason, refused = await client(site).use_waitfree_ticket(5001)
+    assert ok and refused is False and len(use_posts(site)) == 1, (ok, reason, refused)
+    site = Site([item(1, blocked=True)], rental=0, waitfree=True)
+    ok, reason, refused = await client(site).use_waitfree_ticket(5001)
+    assert not ok and refused is False and site.posts == [], (reason, refused)               # 기다무로 열 수 없는 회차 — 요청을 보내지 않았다
+    site = Site([item(1)], rental=0, waitfree=True, fail_use=[5001])
+    ok, reason, refused = await client(site).use_waitfree_ticket(5001)
+    assert not ok and refused is True and "결과 코드 9: 사용 불가" in reason and len(use_posts(site)) == 1, (reason, refused)
+    print("1-2) 기다무 사용(client) 거절 여부 OK")
 
 
 def names(d): return sorted(p.name for p in Path(d).iterdir() if p.suffix == ".zip")
