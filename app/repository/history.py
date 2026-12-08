@@ -109,6 +109,15 @@ def add_episode_history(
         )
 
 
+def latest_episode_history(title_id: str, episode_no: int, platform: str = "naver") -> dict | None:
+    """한 작품 한 회차의 가장 최근 다운로드 이력 한 줄(없으면 None) — "직전과 같은 실패를 또 남기지 않기" 같은 판단에 쓴다."""
+    rows = fetchall(
+        "SELECT * FROM episode_history WHERE title_id = ? AND episode_no = ? AND platform = ? ORDER BY id DESC LIMIT 1",
+        (title_id, episode_no, platform),
+    )
+    return _episode_history_row(rows[0]) if rows else None
+
+
 def _episode_history_row(r) -> dict:
     return {
         "id": r["id"], "title_id": r["title_id"], "title_name": r["title_name"], "episode_no": r["episode_no"], "subtitle": r["subtitle"],

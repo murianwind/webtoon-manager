@@ -212,12 +212,11 @@ async def _download_first_locked_with_waitfree(
     if not info.waitfree_ready:
         waitfree_sync.remember(series_id, info.waitfree_available_at)  # 아직 충전 전 — 서버가 알려 준 다음 충전 시각을 저장해 둔다(그 시각에 맞춰 받기/정기 다운로드 건너뛰기에 쓴다)
         return None, None, []
-    client.last_ticket_use_failed = False
-    ok, reason = await client.use_waitfree_ticket(episode.product_id)
+    ok, reason, refused = await client.use_waitfree_ticket(episode.product_id)
     if not ok:
         if on_progress:
             on_progress(f"{episode.number}번 회차: {reason} — 여기서 멈춥니다")
-        return None, None, [(episode.number, episode.subtitle)] if client.last_ticket_use_failed else []
+        return None, None, [(episode.number, episode.subtitle)] if refused else []
     waitfree_sync.remember(series_id, getattr(client, "last_waitfree_charged_at", None))  # 방금 썼으니 다음 충전 시각이 새로 생겼다
     if on_progress:
         on_progress(f"{episode.number}번 회차를 기다무로 열었습니다")
@@ -253,15 +252,13 @@ async def _download_locked_with_rental(
         if not attempted and skipped_waiting and on_progress:
             on_progress(f"기다무로 열 수 있거나 N일 후 무료인 잠긴 회차 {skipped_waiting}개는 건너뛰고(기다리면 열립니다) 대여권이 필요한 회차부터 봅니다")
         attempted = True
-        client.last_ticket_use_failed = False
-        ok, reason, left = await client.use_rental_ticket(episode.product_id)
+        ok, reason, left, refused = await client.use_rental_ticket(episode.product_id)
         if left is not None:
             remaining = left
         if not ok:
             if on_progress:
                 on_progress(f"{episode.number}번 회차: {reason} — 이 작품의 대여권 사용은 여기서 멈춥니다")
-            refused = (episode.number, episode.subtitle) if client.last_ticket_use_failed else None
-            return used, remaining, None, refused
+            return used, remaining, None, (episode.number, episode.subtitle) if refused else None
         used.append(episode.number)
         if on_progress:
             on_progress(f"{episode.number}번 회차를 대여권으로 열었습니다 (남은 대여권 {left}장)")
@@ -294,21 +291,21 @@ class _LockedEpisodeOpener:
     async def open(self, row, number: int) -> bool:
         """잠긴 회차를 열 수 있으면 열고 True(받으러 간다), 못 열면 이유와 함께 건너뛴 것으로 기록하고 False.
         이용권 사용을 서버로 보냈는데 열리지 않았다면 건너뜀과 별도로 open_refused에도 남긴다(이용권이 없어서 요청도 안 보낸 경우는 남기지 않는다)."""
-        self.client.last_ticket_use_failed = False
-        opened, reason = await self._try_waitfree(row)
+        opened, reason, refused = await self._try_waitfree(row)
         rental_opened = False
         if not opened and self.use_rental_tickets and rental_eligible(row.episode, self.series_item):
             # 확인을 받은 경우에만: 기다무로 못 여는 회차를 대여권으로 연다(보유 수를 넘으면 나머지는 건너뜀)
             if self.result.rental_remaining == 0:
                 reason = "대여권이 부족합니다"
             else:
-                rental_opened, reason, left = await self.client.use_rental_ticket(row.episode.product_id)
+                rental_opened, reason, left, rental_refused = await self.client.use_rental_ticket(row.episode.product_id)
+                refused = refused or rental_refused
                 if left is not None:
                     self.result.rental_remaining = left
                 opened = rental_opened
         if not opened:
             self.result.skipped_locked.append(number)
-            if self.client.last_ticket_use_failed:
+            if refused:
                 self.result.open_refused.append((number, row.episode.subtitle))
             self._say(f"{number}번 회차: {reason} — 건너뜀")
             return False
@@ -320,20 +317,20 @@ class _LockedEpisodeOpener:
             self._say(f"{number}번 회차를 기다무로 열었습니다")
         return True
 
-    async def _try_waitfree(self, row) -> tuple[bool, str]:
-        """기다무로 열어 본다 → (열었는가, 못 열었을 때의 이유). 이미 못 연다고 아는 경우(한 장을 썼거나, 기다무가 없거나, 기다무 불가 회차)는 이용권 조회도 하지 않는다."""
+    async def _try_waitfree(self, row) -> tuple[bool, str, bool]:
+        """기다무로 열어 본다 → (열었는가, 못 열었을 때의 이유, 사용 요청을 서버로 보냈는데 거절됐는가). 이미 못 연다고 아는 경우(한 장을 썼거나, 기다무가 없거나, 기다무 불가 회차)는 이용권 조회도 하지 않는다."""
         if self.waitfree_spent:
-            return False, "기다무는 한 장이라 하나만 열 수 있습니다"
+            return False, "기다무는 한 장이라 하나만 열 수 있습니다", False
         if not waitfree_supported(self.series_item):
-            return False, "이 작품은 기다무가 없습니다"
+            return False, "이 작품은 기다무가 없습니다", False
         if row.episode.waitfree_blocked:
-            return False, "기다무로 열 수 없는 회차입니다"
+            return False, "기다무로 열 수 없는 회차입니다", False
         self.ticket = self.ticket or await self.client.ticket_info(self.series_id) or TicketInfo()
         if not self.ticket.waitfree_ready:
-            return False, "잠김(대여권 필요)"
-        opened, reason = await self.client.use_waitfree_ticket(row.episode.product_id)
+            return False, "잠김(대여권 필요)", False
+        opened, reason, refused = await self.client.use_waitfree_ticket(row.episode.product_id)
         self.waitfree_spent = True
-        return opened, reason
+        return opened, reason, refused
 
 
 async def _download_selected_episode(client: KakaoPageClient, series_id: int, row, number: int, folder: Path, result: SelectedResult, on_progress=None) -> None:

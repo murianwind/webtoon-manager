@@ -162,9 +162,44 @@ async def waitfree_refused():
     print("8) 기다무 거절 — 수동 실패 기록 OK")
 
 
+async def repeated_refusal():
+    # Scenario 9: 서버가 같은 회차를 계속 거절해도 정기 실행은 직전과 같은 실패 줄을 또 만들지 않는다(수동은 누를 때마다 남긴다)
+    settings = get_settings(); clear_history()
+    repository.set_setting(kp.DOWNLOAD_ROOT_SETTING_KEY, tempfile.mkdtemp())
+    repository.set_setting("kakao_rental_ticket_auto_use", "1")
+    repository.upsert_new_kakao_webtoon(6, "작품", status=repository.STATUS_ACTIVE)
+    only = lambda: [repository.get_kakao_webtoon(6)]
+    SITE["site"] = Site([item(1, free=True), item(2, blocked=True)], rental=5, fail_use=[5002], on_issue="N")
+    await scheduler._download_kakao_subscriptions(settings, [], only=only())
+    await scheduler._download_kakao_subscriptions(settings, [], only=only())
+    assert rows("6") == [(1, "success", "", "scheduled"), (2, "failed", "이용권 사용 거절", "scheduled")], rows("6")
+    await scheduler._download_kakao_subscriptions(settings, [], only=only(), trigger_type=repository.JOB_TRIGGER_MANUAL)      # 수동 실행은 시도한 기록을 남긴다
+    assert rows("6")[1:] == [(2, "failed", "이용권 사용 거절", "manual"), (2, "failed", "이용권 사용 거절", "scheduled")], rows("6")
+    await scheduler._download_kakao_subscriptions(settings, [], only=only())                                                    # 직전(수동)도 같은 거절이라 정기는 또 남기지 않는다
+    assert len(rows("6")) == 3, rows("6")
+    # 거절이 풀려서 받은 뒤에 다시 거절되면 새로 남긴다(직전 기록이 거절이 아니므로)
+    SITE["site"] = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True)], rental=5, fail_use=[5003], on_issue="N")
+    await scheduler._download_kakao_subscriptions(settings, [], only=only())
+    assert (2, "success", "", "scheduled") in rows("6") and (3, "failed", "이용권 사용 거절", "scheduled") in rows("6"), rows("6")
+    print("9) 정기 실행의 반복 거절은 한 줄만 OK")
+
+
+def report_includes_refusal():
+    # Scenario 10: 거절로 남긴 실패 줄은 디스코드 리포트의 "실패한 작품" 목록에도 나간다(리포트가 다운로드 이력의 실패 줄을 읽는다 — 의도한 동작으로 고정)
+    from app.scheduler.report_message import build_report_message
+    clear_history()
+    repository.add_episode_history("7", "거절작", 2, "2화", "failed", kp.TICKET_REFUSED_NOTE, platform="kakao", trigger_type="scheduled")
+    failed = [r for r in repository.list_episode_history_since("2000-01-01") if r["status"] == "failed"]
+    message = build_report_message([], failed, {})
+    assert "❌ 실패한 작품 (1):" in message and "거절작" in message, message
+    print("10) 거절 줄은 리포트 실패 목록에도 나간다 OK")
+
+
 repository_records_trigger()
 asyncio.run(api_exposes_trigger())
 asyncio.run(kakao_manual())
 asyncio.run(kakao_auto())
 asyncio.run(waitfree_refused())
+asyncio.run(repeated_refusal())
+report_includes_refusal()
 print("ALL OK")

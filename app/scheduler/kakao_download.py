@@ -29,12 +29,20 @@ def _kakao_remaining_free(result) -> int:
     return max(0, len(result.plan.to_download) - downloaded_free)
 
 
+def _last_record_is_refusal(series_id: str, number: int) -> bool:
+    """이 회차의 가장 최근 이력이 이미 "이용권 사용 거절" 실패인가."""
+    last = repository.latest_episode_history(series_id, number, platform="kakao")
+    return last is not None and last["status"] == "failed" and last["error_msg"] == kakao_page_download.TICKET_REFUSED_NOTE
+
+
 def _record_kakao_batch(webtoon: dict, result, failures: list[dict], trigger_type: str = repository.JOB_TRIGGER_SCHEDULED) -> None:
     """한 배치의 결과를 이력/로그/실패 목록에 남긴다. trigger_type은 이 실행이 정기 스케줄인지 수동 실행인지(이력에 같이 남는다)."""
     title, series_id = webtoon["title"], str(webtoon["title_id"])
     for number, subtitle in result.downloaded_items:
         repository.add_episode_history(series_id, result.title, number, subtitle, "success", platform="kakao", trigger_type=trigger_type)
-    for number, subtitle in result.open_refused:  # 이용권 사용을 서버로 보냈는데 열리지 않은 회차 — 이력에만 실패로 남긴다(리포트의 실패 목록/알림은 예전 그대로)
+    for number, subtitle in result.open_refused:  # 이용권 사용을 서버로 보냈는데 열리지 않은 회차 — 다운로드 이력에 실패로 남긴다(리포트의 실패 목록에는 다른 실패와 똑같이 나간다)
+        if trigger_type == repository.JOB_TRIGGER_SCHEDULED and _last_record_is_refusal(series_id, number):
+            continue  # 서버가 같은 회차를 계속 거절하면 정기 실행마다 같은 줄이 쌓이지 않게 직전과 같으면 남기지 않는다(수동은 누를 때마다 남긴다)
         repository.add_episode_history(series_id, result.title, number, subtitle, "failed", kakao_page_download.TICKET_REFUSED_NOTE, platform="kakao", trigger_type=trigger_type)
     if result.error:
         job_status.log_download(f"[{title}] {result.error}")
