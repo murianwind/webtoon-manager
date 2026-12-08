@@ -489,3 +489,12 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 - **확인 필요**: 제공된 HAR는 쿠키가 지워진 채 저장돼 있어서, 쿠키를 붙이면 실제로 기록된다는 것은 서버에서 직접 확인해야 합니다(일반 웹툰 한 회차를 받고 사이트의 감상 표시를 봅니다). 안 되면 쿠키를 포함해서(Chrome HAR 저장 시 민감한 데이터 포함) 다시 캡처해서 어떤 요청이 기록을 남기는지 봅니다.
 - 알려진 비용: 일반 웹툰도 작품마다 계획을 세울 때 쿠키 파일을 한 번 읽습니다(성인 웹툰은 원래 그랬습니다).
 
+## 다운로드 이력의 수동/정기 구분, 이용권 사용 거절 기록
+
+- **계기**: 카카오 수동 다운로드에서 157·158번 회차가 "대여권 사용에 실패했습니다(HTTP 200) — 건너뜀"이었는데(바로 다음 159번은 성공, 4분 뒤 다시 받으니 둘 다 성공) 다운로드 이력에는 아무것도 남지 않았고, 서버가 거절한 이유도 로그에서 알 수 없었습니다(`result_code`/`message`를 버렸습니다).
+- **구분 열**: `episode_history.trigger_type`(`scheduled`/`manual`/빈 값=옛 기록). 값과 검증은 실행 이력과 같은 `repository.JOB_TRIGGER_*`/`_check_trigger`를 씁니다. 마이그레이션 한 줄(`db._MIGRATIONS`)과 백업/복원 열(`backup._EPISODE_HISTORY_COLUMNS`)을 같이 바꿨고, 옛 백업(열 없음)은 빈 값으로 복원됩니다. 행 → dict 변환은 `history._episode_history_row` 한 곳입니다(예전에는 네 곳에 같은 코드가 있었습니다). 화면은 실행 이력과 같은 배지(`JOB_TRIGGER_LABEL`, `80-history.js`).
+- **누가 넘기나**: 수동 다운로드(`manual_download`, `api/kakao_download._run_kakao_manual_download`)는 항상 `manual`. 정기/수동 실행 화면의 "다운로드 실행"은 `download_job._run_download_job_impl(scheduled)`가 `trigger_type`을 정해 `_download_new_episodes_for_one`(네이버)·`_download_kakao_subscriptions`(카카오)로 넘기고 기록하는 함수(`_download_pending_batches`, `_record_kakao_batch`)까지 내려갑니다. 안쪽 함수의 기본값은 `scheduled`입니다.
+- **거절 회차의 실패 기록**: 이용권 사용 요청을 **서버로 보냈는데** 열리지 않은 경우만 이력에 `failed`(사유 `TICKET_REFUSED_NOTE` = "이용권 사용 거절")로 남깁니다. 이용권이 없어 요청도 안 보낸 건너뜀은 남기지 않습니다. 구분은 클라이언트의 `last_ticket_use_failed`(요청을 보낸 뒤 실패하면 True; 호출부가 회차마다 먼저 False로 지움)로 합니다. 수동은 `SelectedResult.open_refused`(기다무/대여권 모두, 하나가 거절돼도 다음 회차는 계속), 자동은 `RunResult.open_refused`(목록 — 기다무는 `_download_first_locked_with_waitfree`, 대여권은 `_download_locked_with_rental`이 돌려주며, 대여권이 거절되면 거기서 멈춥니다). 리포트의 실패 목록/알림(`failures`)은 늘리지 않습니다(예전 그대로).
+- **사유 로그**: `KakaoPageClient._rejection_reason`이 `대여권 사용에 실패했습니다(HTTP 200, 결과 코드 9: 사용 불가)`처럼 HTTP 상태 + 서버의 `result_code`/`message`를 한 줄로 만들어 기존 진행 로그 줄에 그대로 붙습니다(기다무 사용도 같음).
+- **테스트**: `tests/backend/test_episode_history_trigger.py`(저장/조회/API, 카카오 수동·정기·수동 실행, 거절 vs 이용권 없음), `test_download_job.py`·`test_download_trigger_split.py`(구분이 안쪽 함수까지 전해짐), `test_naver_auto_download.py`·`test_naver_manual_download.py`, `test_backup_restore.py`(열 보존/옛 백업).
+

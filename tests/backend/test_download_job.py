@@ -13,11 +13,12 @@ async def no_sleep(seconds, *a, **k): await real_sleep(0)
 asyncio.sleep = no_sleep                                                                                                          # 작품 사이 대기(delay_seconds)를 건너뛴다
 
 calls = {"naver": [], "kakao": [], "finalize": 0}; boom = set(); state = {"kakao_fail": False, "cookie_fail": False}
-async def fake_naver(session, settings, title_id, adult_tracker, failures):
+async def fake_naver(session, settings, title_id, adult_tracker, failures, trigger_type=None):
     calls["naver"].append(title_id)
     if title_id in boom: raise RuntimeError(f"{title_id} 다운로드 오류")
-async def fake_kakao(settings, failures, *, skip_waiting):
-    calls["kakao"].append(skip_waiting)
+kakao_triggers = []                                                                                                              # 다운로드 이력에 남길 구분(정기/수동)이 카카오 쪽까지 전해지는지
+async def fake_kakao(settings, failures, *, skip_waiting, trigger_type=None):
+    calls["kakao"].append(skip_waiting); kakao_triggers.append(trigger_type)
     if state["kakao_fail"]: raise RuntimeError("카카오 장애")
 async def fake_finalize(session, tracker):
     calls["finalize"] += 1
@@ -55,7 +56,9 @@ reset(); run("kakao"); assert calls == {"naver": [], "kakao": [False], "finalize
 reset(); run("both"); assert sorted(calls["naver"]) == ["1", "2"] and calls["kakao"] == [False]
 waitfree_sync.set_enabled(True)
 reset(); run("kakao", scheduled=True); assert calls["kakao"] == [True], "정기 스케줄 + 옵션 켬 → 충전 전 작품 건너뜀"
+kakao_triggers[:] = kakao_triggers[-1:]; assert kakao_triggers == ["scheduled"], kakao_triggers
 reset(); run("kakao", scheduled=False); assert calls["kakao"] == [False], "수동 실행은 항상 전부 확인"
+kakao_triggers[:] = kakao_triggers[-1:]; assert kakao_triggers == ["manual"], kakao_triggers      # 수동 실행은 다운로드 이력에 "수동"으로, 정기 실행은 "정기"로 남기도록 구분이 전해진다
 waitfree_sync.set_enabled(False)
 reset(); run("kakao", scheduled=True); assert calls["kakao"] == [False], "옵션이 꺼져 있으면 정기 실행도 전부"
 print("3) 대상/기다무 옵션 OK")

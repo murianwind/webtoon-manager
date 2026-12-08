@@ -95,7 +95,7 @@ async def jobs():
     repository.upsert_new(title_id="852777", title="새로 자동 추가된 매일+", added_source=repository.SOURCE_ARTIST)
     HIDDEN.add("852777")
     downloaded = []
-    async def fake_download(session, settings_, title_id, adult_tracker, failures): downloaded.append(title_id)
+    async def fake_download(session, settings_, title_id, adult_tracker, failures, trigger_type=None): downloaded.append(title_id)
     scheduler.download_job._download_new_episodes_for_one = fake_download   # _run_download_job_impl이 있는 download_job 모듈이 이 이름을 가져다 쓴다
     async def no_finalize(session, tracker_): return None
     cookie_health.finalize_and_notify = no_finalize

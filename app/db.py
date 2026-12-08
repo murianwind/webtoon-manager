@@ -169,7 +169,8 @@ CREATE TABLE IF NOT EXISTS episode_history (
     status TEXT NOT NULL,            -- success | failed
     error_msg TEXT NOT NULL DEFAULT '',
     downloaded_at TEXT NOT NULL,
-    platform TEXT NOT NULL DEFAULT 'naver'   -- naver | kakao
+    platform TEXT NOT NULL DEFAULT 'naver',  -- naver | kakao
+    trigger_type TEXT NOT NULL DEFAULT ''    -- scheduled(정기) | manual(수동) | ''(옛 기록 — 모름)
 );
 CREATE INDEX IF NOT EXISTS idx_episode_history_title ON episode_history(title_id, downloaded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_episode_history_status ON episode_history(status, downloaded_at DESC);
@@ -218,6 +219,7 @@ _MIGRATIONS = [
     ("kakao_webtoons", "episode_count_since", "ALTER TABLE kakao_webtoons ADD COLUMN episode_count_since TEXT"),
     ("kakao_webtoons", "stall_notified", "ALTER TABLE kakao_webtoons ADD COLUMN stall_notified INTEGER NOT NULL DEFAULT 0"),
     ("episode_history", "platform", "ALTER TABLE episode_history ADD COLUMN platform TEXT NOT NULL DEFAULT 'naver'"),
+    ("episode_history", "trigger_type", "ALTER TABLE episode_history ADD COLUMN trigger_type TEXT NOT NULL DEFAULT ''"),
     ("archive_targets", "display_name", "ALTER TABLE archive_targets ADD COLUMN display_name TEXT NOT NULL DEFAULT ''"),
     ("archive_targets", "filename_template_preset_id", "ALTER TABLE archive_targets ADD COLUMN filename_template_preset_id INTEGER"),
     ("archive_history", "status", "ALTER TABLE archive_history ADD COLUMN status TEXT NOT NULL DEFAULT 'success'"),

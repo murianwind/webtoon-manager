@@ -28,13 +28,14 @@ client = lambda: httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), bas
 calls = {"naver": 0, "kakao": 0}
 mode = {"naver": "ok"}
 gate = entered = None
-async def fake_naver(session, settings, title_id, adult_tracker, failures):
-    calls["naver"] += 1
+triggers = {"naver": [], "kakao": []}   # 다운로드 이력에 남길 구분(실행 방식)이 안쪽 함수까지 그대로 전해지는지
+async def fake_naver(session, settings, title_id, adult_tracker, failures, trigger_type=None):
+    calls["naver"] += 1; triggers["naver"].append(trigger_type)
     job_status.log_download("네이버 안쪽 줄")                           # 작품 안쪽에서 남기는 로그 — 지금 도는 실행의 칸으로 가야 한다
     if mode["naver"] == "block": entered.set(); await gate.wait()
     if mode["naver"] == "crash": raise RuntimeError("네이버 장애")
-async def fake_kakao(settings, failures, *, skip_waiting, **k):
-    calls["kakao"] += 1
+async def fake_kakao(settings, failures, *, skip_waiting, trigger_type=None, **k):
+    calls["kakao"] += 1; triggers["kakao"].append(trigger_type)
     job_status.log_download("카카오 안쪽 줄")
 async def fake_finalize(session, tracker): pass
 dj._download_new_episodes_for_one, dj._download_kakao_subscriptions = fake_naver, fake_kakao
@@ -61,6 +62,7 @@ async def main():
     assert snap("download")["status"] == "success" and "네이버 안쪽 줄" in text("download"), text("download")
     assert snap("download_manual")["status"] == "idle" and snap("download_manual")["log"] == []
     assert len(history("scheduled")) == 1 and history("manual") == [] and history("scheduled")[0]["status"] == "success"
+    assert triggers["naver"] == ["scheduled"], triggers      # 정기 실행이 남기는 다운로드 이력은 "정기"
     print("1) 정기 실행 → 정기 칸/[정기] 이력 OK")
 
     # Scenario 2: 수동 실행 — "download_manual" 칸과 [수동] 이력. 안쪽 로그도 수동 칸으로 가고, 정기 칸/정기 이력은 그대로
@@ -71,6 +73,7 @@ async def main():
     assert snap("download_manual")["status"] == "success" and "네이버 안쪽 줄" in text("download_manual"), text("download_manual")
     assert (snap("download"), len(history("scheduled"))) == scheduled_before, "수동 실행이 정기 칸/이력을 건드렸다"
     assert len(history("manual")) == 1 and history("manual")[0]["status"] == "success"
+    assert triggers["naver"] == ["scheduled", "manual"], triggers      # 수동 실행이 남기는 다운로드 이력은 "수동"
     assert not dj._download_claimed_platforms
     print("2) 수동 실행 → 수동 칸/[수동] 이력 OK")
 

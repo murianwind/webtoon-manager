@@ -51,6 +51,7 @@ OVERVIEW_URL = f"{_API}/v1/content/overview"  # 작품 개요 — content.pub_pe
 WAITFREE_TICKET_TYPE = "RT05"  # 기다무 대여권
 
 
+TICKET_REFUSED_NOTE = "이용권 사용 거절"  # 이용권 사용을 서버로 보냈는데 열리지 않은 회차를 다운로드 이력에 실패로 남길 때의 사유(자세한 이유는 실행 이력 로그에 있다)
 RENTAL_TICKET_TYPES = ("RT01", "RT02")  # 일반 대여권(작품마다 구매해 둔 것, 3일 대여) — 작품에 따라 서버가 RT01 또는 RT02로 알려 준다(실제 캡처: 모범택시 RT01, 무적자 RT02). 기다무와 이 둘만 쓴다. 선물권(RT06) 등은 쓰지 않고, 결제/구매는 아예 없다
 
 
@@ -174,6 +175,7 @@ class RunResult:
     rental_skip_mode: bool = False  # 대여권 자동 사용이 켜진 실행(기다무 대기 회차를 건너뛰고 대여권 회차를 본다)
     episode_count: int | None = None  # 작품의 회차 수(작품 정보의 on_sale_count — 모르면 None)
     serving: bool = False  # 작품이 연재 중으로 표시돼 있음(작품 정보의 on_issue == "Y" — 휴재 "P"/완결 "N"은 아님)
+    open_refused: list[tuple[int, str]] = field(default_factory=list)  # 이용권(기다무/대여권) 사용을 서버로 보냈는데 열리지 않은 회차의 (번호, 부제목) — 대여권이 거절되면 자동 다운로드는 거기서 멈춘다
 
     @property
     def caught_up_episode(self) -> "Episode | None":
@@ -238,6 +240,7 @@ class SelectedResult:
     rental_used: list[int] = field(default_factory=list)  # 일반 대여권(RT01/RT02)으로 열어서 받은 회차
     rental_remaining: int | None = None  # 이 작품에 남은 대여권 수(대여권을 써 본 경우에만 안다)
     not_found: list[int] = field(default_factory=list)
+    open_refused: list[tuple[int, str]] = field(default_factory=list)  # 이용권(기다무/대여권) 사용을 서버로 보냈는데 열리지 않은 회차의 (번호, 부제목) — skipped_locked의 일부
     title: str = ""
 
 

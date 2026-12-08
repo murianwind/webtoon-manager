@@ -80,6 +80,7 @@ class KakaoPageClient:
         self.last_failure: str | None = None  # 가장 최근 받기 실패의 원인(화면 로그 한 줄에 붙인다). 새 회차를 받기 시작할 때 지운다
         self.last_waitfree_charged_at: str | None = None  # 가장 최근 기다무 사용 응답이 알려 준 다음 충전 시각(waitfree_charged_at)
         self.last_waitfree_period_minutes: int = 0  # 가장 최근 이용권 조회가 알려 준 기다무 충전 주기(분) — 못 받았으면 0
+        self.last_ticket_use_failed = False  # 가장 최근 이용권 사용을 "요청까지 보냈는데" 열지 못했는가(요청을 보내기 전에 걸러진 경우는 False) — 이력에 실패로 남길지 정하는 데 쓴다. 호출부가 회차마다 먼저 지운다
 
     def _headers(self, *, image: bool = False, post: bool = False) -> dict:
         headers = dict(kakao_api.IMAGE_HEADERS if image else kakao_api.HEADERS)
@@ -172,6 +173,17 @@ class KakaoPageClient:
             return None
         return ready.get("result") or {}
 
+    @staticmethod
+    def _rejection_reason(action: str, status: int | None, body: dict | None) -> str:
+        """서버가 사용 요청을 받고도 열어 주지 않은 이유 한 줄 — HTTP 상태와, 서버가 준 결과 코드/메시지(있으면)를 함께 남긴다."""
+        detail = f"HTTP {status}"
+        code, message = (body or {}).get("result_code"), (body or {}).get("message")
+        if code is not None:
+            detail += f", 결과 코드 {code}"
+        if message:
+            detail += f": {message}"
+        return f"{action}에 실패했습니다({detail})"
+
     async def use_waitfree_ticket(self, product_id: int) -> tuple[bool, str]:
         """회차 하나를 기다무 대여권으로 연다. (성공 여부, 사람이 읽을 이유). 이 회차에 실제로 쓸 수 있는 이용권이
         기다무(RT05)라고 서버가 알려줄 때만 쓴다 — 선물권 등 다른 이용권이나 결제가 필요한 경우는 쓰지 않는다."""
@@ -187,7 +199,8 @@ class KakaoPageClient:
             "POST", TICKET_USE_URL, data={"product_id": product_id, "ticket_type": WAITFREE_TICKET_TYPE}, label=f"기다무 사용 product_id={product_id}"
         )
         if not used or used.get("result_code") != 0:
-            return False, f"기다무 사용에 실패했습니다(HTTP {status})"
+            self.last_ticket_use_failed = True
+            return False, self._rejection_reason("기다무 사용", status, used)
         self.last_waitfree_charged_at = (used.get("result") or {}).get("waitfree_charged_at")  # 다음 충전 시각 — 이 시각에 맞춰 받기에 쓴다
         return True, "기다무로 열었습니다"
 
@@ -214,11 +227,13 @@ class KakaoPageClient:
         if used is not None:
             if used.get("result_code") == 0:
                 return True, "대여권으로 열었습니다", count - 1
-            return False, f"대여권 사용에 실패했습니다(HTTP {status})", count
+            self.last_ticket_use_failed = True
+            return False, self._rejection_reason("대여권 사용", status, used), count
         # 응답을 받지 못했다 — 서버가 처리했을 수도 있으니, 다시 보내지 않고 대여 중이 됐는지만 확인한다
         check = await self._ready_to_use(product_id, "대여권 사용 확인")
         if check is not None and (check.get("single") or {}).get("read_access_type") == "RAT2":
             return True, "대여권으로 열었습니다(응답은 못 받았지만 대여 중으로 확인됨)", count - 1
+        self.last_ticket_use_failed = True
         return False, f"대여권 사용 결과를 확인하지 못했습니다(HTTP {status}) — 다시 시도하지 않습니다", count
 
     async def fetch_series_status(self, series_id: int) -> tuple[int | None, dict | None]:

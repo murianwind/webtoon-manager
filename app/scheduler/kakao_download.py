@@ -29,21 +29,25 @@ def _kakao_remaining_free(result) -> int:
     return max(0, len(result.plan.to_download) - downloaded_free)
 
 
-def _record_kakao_batch(webtoon: dict, result, failures: list[dict]) -> None:
-    """한 배치의 결과를 이력/로그/실패 목록에 남긴다."""
+def _record_kakao_batch(webtoon: dict, result, failures: list[dict], trigger_type: str = repository.JOB_TRIGGER_SCHEDULED) -> None:
+    """한 배치의 결과를 이력/로그/실패 목록에 남긴다. trigger_type은 이 실행이 정기 스케줄인지 수동 실행인지(이력에 같이 남는다)."""
     title, series_id = webtoon["title"], str(webtoon["title_id"])
     for number, subtitle in result.downloaded_items:
-        repository.add_episode_history(series_id, result.title, number, subtitle, "success", platform="kakao")
+        repository.add_episode_history(series_id, result.title, number, subtitle, "success", platform="kakao", trigger_type=trigger_type)
+    for number, subtitle in result.open_refused:  # 이용권 사용을 서버로 보냈는데 열리지 않은 회차 — 이력에만 실패로 남긴다(리포트의 실패 목록/알림은 예전 그대로)
+        repository.add_episode_history(series_id, result.title, number, subtitle, "failed", kakao_page_download.TICKET_REFUSED_NOTE, platform="kakao", trigger_type=trigger_type)
     if result.error:
         job_status.log_download(f"[{title}] {result.error}")
     elif result.failed is not None:
-        repository.add_episode_history(series_id, result.title, result.failed, "", "failed", "이미지 받기 실패", platform="kakao")
+        repository.add_episode_history(series_id, result.title, result.failed, "", "failed", "이미지 받기 실패", platform="kakao", trigger_type=trigger_type)
         failures.append({"title_name": result.title, "episode_no": result.failed, "subtitle": "이미지 받기 실패"})
     elif not result.downloaded and result.plan.marker is not None and result.plan.marker.warning:
         job_status.log_download(f"[{title}] ⚠ 폴더의 파일(표식)이 사이트 회차와 맞지 않아 번호대로 이어받았습니다")
 
 
-async def _download_kakao_title(client, settings, webtoon: dict, root: str, failures: list[dict], *, use_rental_tickets: bool = False, session=None):
+async def _download_kakao_title(
+    client, settings, webtoon: dict, root: str, failures: list[dict], *, use_rental_tickets: bool = False, session=None, trigger_type: str = repository.JOB_TRIGGER_SCHEDULED,
+):
     """작품 하나를 받는다. 상한(작품당 한 번에 받는 수)에 걸려 받을 회차가 남으면, 네이버와 같이 batch_rest_minutes만큼 쉬었다가 같은
     실행 안에서 이어서 받는다(다음 정기 실행까지 기다리지 않는다). 실패/오류가 나면 거기서 멈춘다. 마지막 배치의 결과를 돌려준다(예외로
     중단되면 None) — 완결 판정은 이 결과로 한다. use_rental_tickets면 기다무로 못 여는 회차를 이 작품의 보유 대여권으로 열고, 배치마다
@@ -64,7 +68,7 @@ async def _download_kakao_title(client, settings, webtoon: dict, root: str, fail
             job_status.log_download(f"[{title}] 처리 중 오류: {e}")
             failures.append({"title_name": title, "episode_no": None, "subtitle": str(e)})
             return None
-        _record_kakao_batch(webtoon, result, failures)
+        _record_kakao_batch(webtoon, result, failures, trigger_type)
         if session is not None:
             await _notify_kakao_rental_used(session, webtoon, result)
         remaining = _kakao_remaining_free(result)
@@ -134,7 +138,8 @@ def _kakao_download_summary(total: int, results: list, use_rental_tickets: bool)
 
 
 async def _download_kakao_subscriptions(
-    settings, failures: list[dict], *, skip_waiting: bool = False, now: datetime | None = None, only: list[dict] | None = None
+    settings, failures: list[dict], *, skip_waiting: bool = False, now: datetime | None = None, only: list[dict] | None = None,
+    trigger_type: str = repository.JOB_TRIGGER_SCHEDULED,
 ) -> list[tuple[dict, object]]:
     """구독 중인 카카오페이지 작품을 폴더 규칙(폴더 없음 → 처음부터 / 파일 여러 개 → 누락 회차 / 파일 1개 → 그 이후)
     으로 받는다(이미 받은 회차는 다시 받지 않는다). 다운로드 스케줄의 대상에 카카오페이지가 들어 있을 때만 불리고,
@@ -170,7 +175,7 @@ async def _download_kakao_subscriptions(
                 job_status.log_download("대여권 자동 사용이 켜져 있습니다 — 기다무로 못 여는 회차는 작품의 보유 대여권으로 엽니다")
             results = []  # 작품별 결과(예외로 중단되면 None) — 끝에 요약 한 줄을 남긴다
             for webtoon in subscribed:
-                result = await _download_kakao_title(client, settings, webtoon, root, failures, use_rental_tickets=use_rental_tickets, session=session)
+                result = await _download_kakao_title(client, settings, webtoon, root, failures, use_rental_tickets=use_rental_tickets, session=session, trigger_type=trigger_type)
                 results.append(result)
                 # 쉬는 시간이 긴 이어받기 중에 쿠키가 갱신될 수 있어서 작품마다 저장한다(중간에 멈춰도 갱신분이 남도록)
                 kakao_page_download.persist_refreshed_cookies(client)

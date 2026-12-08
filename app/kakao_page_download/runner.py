@@ -119,8 +119,8 @@ def _plan_for_run(series_id: int, series_item: dict, episodes: list[Episode], ex
 
 async def _download_in_number_order(
     client: KakaoPageClient, series_id: int, series_item: dict, plan: DownloadPlan, folder: Path, max_episodes: int, on_progress=None,
-) -> tuple[list[int], list[tuple[int, str]], int | None, int | None]:
-    """계획대로 번호순으로 받는다 → (받은 번호, (번호, 부제목), 실패한 회차, 기다무로 연 회차).
+) -> tuple[list[int], list[tuple[int, str]], int | None, int | None, list[tuple[int, str]]]:
+    """계획대로 번호순으로 받는다 → (받은 번호, (번호, 부제목), 실패한 회차, 기다무로 연 회차, 사용을 서버로 보냈는데 열리지 않은 회차의 (번호, 부제목)).
     받을 수 있는 회차는 받고, 가장 앞의 잠긴 회차는 자기 번호 차례에 기다무로 연다(한 장뿐이라 그 뒤 잠긴 회차는 대기).
     지금 못 여는 잠긴 회차(기다무 충전 중이거나 기다무로 못 여는 회차)는 건너뛰고 뒤의 열린 회차를 받는다 — 뒤에 무료가 있어도 영원히 막히지 않게.
     받기에 실패하면 번호순을 지키려고 그 회차에서 멈춘다(다음에 이 회차부터 다시 시도)."""
@@ -128,6 +128,7 @@ async def _download_in_number_order(
     items: list[tuple[int, str]] = []
     failed: int | None = None
     ticket_used: int | None = None
+    refused: list[tuple[int, str]] = []
     waitfree_target = plan.locked[0] if plan.locked and waitfree_supported(series_item) else None
     if waitfree_target is None or waitfree_target.waitfree_blocked:
         waitfree_sync.forget(series_id)  # 기다무로 열 잠긴 회차가 없으면 충전 시각을 기다릴 이유가 없다(정기 다운로드가 그대로 확인한다)
@@ -135,7 +136,8 @@ async def _download_in_number_order(
         if len(downloaded) >= max_episodes:
             break
         if episode is waitfree_target:
-            ticket_used, failed = await _download_first_locked_with_waitfree(client, series_id, episode, folder, downloaded, items, on_progress)
+            ticket_used, failed, waitfree_refused = await _download_first_locked_with_waitfree(client, series_id, episode, folder, downloaded, items, on_progress)
+            refused.extend(waitfree_refused)
             if failed is not None:
                 break
             continue
@@ -149,7 +151,7 @@ async def _download_in_number_order(
         items.append((episode.number, episode.subtitle))
         if on_progress:
             on_progress(f"{episode.number}번 회차 받음 ({path.name})")
-    return downloaded, items, failed, ticket_used
+    return downloaded, items, failed, ticket_used, refused
 
 
 async def run_download(
@@ -167,16 +169,18 @@ async def run_download(
     folder_title = title or series_item.get("title") or str(series_id)
     folder = series_folder(download_root, folder_title)
     plan = _plan_for_run(series_id, series_item, episodes, scan_existing_files(folder))
-    downloaded, items, failed, ticket_used = await _download_in_number_order(client, series_id, series_item, plan, folder, max_episodes, on_progress)
+    downloaded, items, failed, ticket_used, refused = await _download_in_number_order(client, series_id, series_item, plan, folder, max_episodes, on_progress)
     rental_used: list[int] = []
     rental_remaining: int | None = None
     if failed is None and use_rental_tickets and plan.locked:
         # 설정에서 켠 경우: 기다무로 못 여는 잠긴 회차(기다무 대기·"N일 후 무료" 회차는 건너뜀)를 이 작품의 보유 대여권 수까지 번호순으로 열어 받는다.
         # 이미 받은 회차는 plan.locked에 없으므로(폴더/기록에 있으면 제외) 대여가 끝나 다시 잠겨 보이는 회차에 또 쓰는 일은 없다. 기다무로 막 연 회차는 뺀다.
         candidates = [episode for episode in plan.locked if episode.number != ticket_used]
-        rental_used, rental_remaining, failed = await _download_locked_with_rental(
+        rental_used, rental_remaining, failed, rental_refused = await _download_locked_with_rental(
             client, series_id, series_item, candidates, folder, downloaded, items, max_episodes, on_progress
         )
+        if rental_refused:
+            refused.append(rental_refused)
     _remember_remaining(client, series_id, series_item, plan, {n for n in (ticket_used, *rental_used) if n is not None})
     if downloaded:
         await write_series_metadata(series_item, series_id, folder, on_progress, await client.fetch_about(series_id))
@@ -184,6 +188,7 @@ async def run_download(
         downloaded, items, failed, plan, title=folder_title, ticket_used=ticket_used, finished=series_item.get("on_issue") == "N",
         waitfree_supported=waitfree_supported(series_item), rental_used=rental_used, rental_remaining=rental_remaining,
         rental_skip_mode=use_rental_tickets, episode_count=series_item.get("on_sale_count"), serving=series_item.get("on_issue") == "Y",
+        open_refused=refused,
     )
 
 
@@ -195,21 +200,24 @@ def _remember_remaining(client: KakaoPageClient, series_id: int, series_item: di
     repository.set_kakao_waitfree_remaining(series_id, waitfree_left, rental_left, period)
 
 
-async def _download_first_locked_with_waitfree(client, series_id, episode, folder, downloaded, items, on_progress) -> tuple[int | None, int | None]:
-    """(기다무로 연 회차 번호 또는 None, 받기에 실패한 회차 번호 또는 None). 기다무를 못 쓰면 아무것도 안 한다."""
+async def _download_first_locked_with_waitfree(
+    client, series_id, episode, folder, downloaded, items, on_progress
+) -> tuple[int | None, int | None, list[tuple[int, str]]]:
+    """(기다무로 연 회차 번호 또는 None, 받기에 실패한 회차 번호 또는 None, 사용을 서버로 보냈는데 열리지 않은 회차의 (번호, 부제목) 목록). 기다무를 못 쓰면 아무것도 안 한다."""
     if episode.waitfree_blocked:
-        return None, None
+        return None, None, []
     info = await client.ticket_info(series_id)
     if info is None:
-        return None, None
+        return None, None, []
     if not info.waitfree_ready:
         waitfree_sync.remember(series_id, info.waitfree_available_at)  # 아직 충전 전 — 서버가 알려 준 다음 충전 시각을 저장해 둔다(그 시각에 맞춰 받기/정기 다운로드 건너뛰기에 쓴다)
-        return None, None
+        return None, None, []
+    client.last_ticket_use_failed = False
     ok, reason = await client.use_waitfree_ticket(episode.product_id)
     if not ok:
         if on_progress:
             on_progress(f"{episode.number}번 회차: {reason} — 여기서 멈춥니다")
-        return None, None
+        return None, None, [(episode.number, episode.subtitle)] if client.last_ticket_use_failed else []
     waitfree_sync.remember(series_id, getattr(client, "last_waitfree_charged_at", None))  # 방금 썼으니 다음 충전 시각이 새로 생겼다
     if on_progress:
         on_progress(f"{episode.number}번 회차를 기다무로 열었습니다")
@@ -217,18 +225,18 @@ async def _download_first_locked_with_waitfree(client, series_id, episode, folde
     if path is None:
         if on_progress:
             on_progress(f"{episode.number}번 회차 받기 실패 — 기다무로 이미 열렸으니 대여 기간 안에 다음 실행에서 다시 받습니다" + _failure_note(client))
-        return episode.number, episode.number
+        return episode.number, episode.number, []
     downloaded.append(episode.number)
     items.append((episode.number, episode.subtitle))
     if on_progress:
         on_progress(f"{episode.number}번 회차 받음 ({path.name})")
-    return episode.number, None
+    return episode.number, None, []
 
 
 async def _download_locked_with_rental(
     client, series_id, series_item, locked, folder, downloaded, items, max_episodes, on_progress
-) -> tuple[list[int], int | None, int | None]:
-    """(대여권으로 연 회차 번호들, 남은 대여권 수 또는 None, 받기에 실패한 회차 번호 또는 None). 잠긴 회차를 번호순으로 보되, 기다무로 열 수 있는 회차(충전 대기)나
+) -> tuple[list[int], int | None, int | None, tuple[int, str] | None]:
+    """(대여권으로 연 회차 번호들, 남은 대여권 수 또는 None, 받기에 실패한 회차 번호 또는 None, 사용을 서버로 보냈는데 열리지 않은 회차의 (번호, 부제목) 또는 None). 잠긴 회차를 번호순으로 보되, 기다무로 열 수 있는 회차(충전 대기)나
     "N일 후 무료" 회차는 기다리면 열리므로 건너뛰고(대여권을 쓰지 않는다), 기다무로 못 여는 회차에만 쓴다. 대여권을 못 쓰거나 사용이 거절되면 이 작품은 거기서 멈춘다
     (보유 수는 작품마다 따로라서 뒤 회차도 같은 이유로 못 연다)."""
     used: list[int] = []
@@ -245,13 +253,15 @@ async def _download_locked_with_rental(
         if not attempted and skipped_waiting and on_progress:
             on_progress(f"기다무로 열 수 있거나 N일 후 무료인 잠긴 회차 {skipped_waiting}개는 건너뛰고(기다리면 열립니다) 대여권이 필요한 회차부터 봅니다")
         attempted = True
+        client.last_ticket_use_failed = False
         ok, reason, left = await client.use_rental_ticket(episode.product_id)
         if left is not None:
             remaining = left
         if not ok:
             if on_progress:
                 on_progress(f"{episode.number}번 회차: {reason} — 이 작품의 대여권 사용은 여기서 멈춥니다")
-            break
+            refused = (episode.number, episode.subtitle) if client.last_ticket_use_failed else None
+            return used, remaining, None, refused
         used.append(episode.number)
         if on_progress:
             on_progress(f"{episode.number}번 회차를 대여권으로 열었습니다 (남은 대여권 {left}장)")
@@ -259,12 +269,12 @@ async def _download_locked_with_rental(
         if path is None:
             if on_progress:
                 on_progress(f"{episode.number}번 회차 받기 실패 — 대여권으로 이미 열렸으니 대여 기간 안에 다음 실행에서 다시 받습니다" + _failure_note(client))
-            return used, remaining, episode.number
+            return used, remaining, episode.number, None
         downloaded.append(episode.number)
         items.append((episode.number, episode.subtitle))
         if on_progress:
             on_progress(f"{episode.number}번 회차 받음 ({path.name})")
-    return used, remaining, None
+    return used, remaining, None, None
 
 
 class _LockedEpisodeOpener:
@@ -282,7 +292,9 @@ class _LockedEpisodeOpener:
             self.on_progress(message)
 
     async def open(self, row, number: int) -> bool:
-        """잠긴 회차를 열 수 있으면 열고 True(받으러 간다), 못 열면 이유와 함께 건너뛴 것으로 기록하고 False."""
+        """잠긴 회차를 열 수 있으면 열고 True(받으러 간다), 못 열면 이유와 함께 건너뛴 것으로 기록하고 False.
+        이용권 사용을 서버로 보냈는데 열리지 않았다면 건너뜀과 별도로 open_refused에도 남긴다(이용권이 없어서 요청도 안 보낸 경우는 남기지 않는다)."""
+        self.client.last_ticket_use_failed = False
         opened, reason = await self._try_waitfree(row)
         rental_opened = False
         if not opened and self.use_rental_tickets and rental_eligible(row.episode, self.series_item):
@@ -296,6 +308,8 @@ class _LockedEpisodeOpener:
                 opened = rental_opened
         if not opened:
             self.result.skipped_locked.append(number)
+            if self.client.last_ticket_use_failed:
+                self.result.open_refused.append((number, row.episode.subtitle))
             self._say(f"{number}번 회차: {reason} — 건너뜀")
             return False
         if rental_opened:

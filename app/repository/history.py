@@ -94,17 +94,27 @@ def delete_job_history_older_than(days: int) -> int:
 
 def add_episode_history(
     title_id: str, title_name: str, episode_no: int, subtitle: str, status: str, error_msg: str = "",
-    platform: str = "naver",
+    platform: str = "naver", trigger_type: str = "",
 ) -> None:
+    """trigger_type: 정기 스케줄로 받았으면 JOB_TRIGGER_SCHEDULED, 사용자가 눌러서 받았으면(수동 다운로드/수동 실행) JOB_TRIGGER_MANUAL, 모르면 빈 문자열."""
+    _check_trigger(trigger_type, allow_empty=True)
     with write_transaction() as conn:
         conn.execute(
             """
             INSERT INTO episode_history
-                (title_id, title_name, episode_no, subtitle, status, error_msg, downloaded_at, platform)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (title_id, title_name, episode_no, subtitle, status, error_msg, downloaded_at, platform, trigger_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (title_id, title_name, episode_no, subtitle, status, error_msg, _now(), platform),
+            (title_id, title_name, episode_no, subtitle, status, error_msg, _now(), platform, trigger_type),
         )
+
+
+def _episode_history_row(r) -> dict:
+    return {
+        "id": r["id"], "title_id": r["title_id"], "title_name": r["title_name"], "episode_no": r["episode_no"], "subtitle": r["subtitle"],
+        "status": r["status"], "error_msg": r["error_msg"], "downloaded_at": r["downloaded_at"], "platform": r["platform"],
+        "trigger_type": r["trigger_type"],
+    }
 
 
 def list_episode_history(
@@ -129,20 +139,7 @@ def list_episode_history(
             [*params, page_size, (page - 1) * page_size],
         ).fetchall()
 
-    result = [
-        {
-            "id": r["id"],
-            "title_id": r["title_id"],
-            "title_name": r["title_name"],
-            "episode_no": r["episode_no"],
-            "subtitle": r["subtitle"],
-            "status": r["status"],
-            "error_msg": r["error_msg"],
-            "downloaded_at": r["downloaded_at"],
-            "platform": r["platform"],
-        }
-        for r in rows
-    ]
+    result = [_episode_history_row(r) for r in rows]
     return result, total
 
 
@@ -164,20 +161,7 @@ def list_episode_history_since(since_iso: str) -> list[dict]:
         "SELECT * FROM episode_history WHERE downloaded_at > ? ORDER BY downloaded_at ASC",
         (since_iso,),
     )
-    return [
-        {
-            "id": r["id"],
-            "title_id": r["title_id"],
-            "title_name": r["title_name"],
-            "episode_no": r["episode_no"],
-            "subtitle": r["subtitle"],
-            "status": r["status"],
-            "error_msg": r["error_msg"],
-            "downloaded_at": r["downloaded_at"],
-            "platform": r["platform"],
-        }
-        for r in rows
-    ]
+    return [_episode_history_row(r) for r in rows]
 
 
 def list_episode_history_window(since_iso: str, until_iso: str) -> list[dict]:
@@ -187,13 +171,7 @@ def list_episode_history_window(since_iso: str, until_iso: str) -> list[dict]:
         "SELECT * FROM episode_history WHERE downloaded_at > ? AND downloaded_at <= ? ORDER BY downloaded_at ASC",
         (since_iso, until_iso),
     )
-    return [
-        {
-            "id": r["id"], "title_id": r["title_id"], "title_name": r["title_name"], "episode_no": r["episode_no"], "subtitle": r["subtitle"],
-            "status": r["status"], "error_msg": r["error_msg"], "downloaded_at": r["downloaded_at"], "platform": r["platform"],
-        }
-        for r in rows
-    ]
+    return [_episode_history_row(r) for r in rows]
 
 
 def list_episode_history_between(start_iso: str, end_iso: str) -> list[dict]:
@@ -203,20 +181,7 @@ def list_episode_history_between(start_iso: str, end_iso: str) -> list[dict]:
         "SELECT * FROM episode_history WHERE downloaded_at >= ? AND downloaded_at < ? ORDER BY downloaded_at ASC",
         (start_iso, end_iso),
     )
-    return [
-        {
-            "id": r["id"],
-            "title_id": r["title_id"],
-            "title_name": r["title_name"],
-            "episode_no": r["episode_no"],
-            "subtitle": r["subtitle"],
-            "status": r["status"],
-            "error_msg": r["error_msg"],
-            "downloaded_at": r["downloaded_at"],
-            "platform": r["platform"],
-        }
-        for r in rows
-    ]
+    return [_episode_history_row(r) for r in rows]
 
 
 def delete_episode_history_older_than(days: int) -> int:

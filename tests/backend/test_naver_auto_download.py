@@ -84,9 +84,18 @@ async def main():
     reset(episodes=[EP(n) for n in range(1, 6)]); await run()
     assert state["attempts"] == [1, 2, 3, 4, 5] and len(state["zips"]) == 5 and get().last_downloaded_no == 5
     assert sorted(history()) == [(n, "success") for n in range(1, 6)]
+    assert {r["trigger_type"] for r in repository.list_episode_history_since("2000-01-01") if r["title_id"] == "1"} == {"scheduled"}      # 정기 다운로드로 받은 이력은 "정기"로 남는다
     assert rests() == [7 * 60, 7 * 60] and "새 회차 5개 다운로드 시작" in logs() and "2화 받음, 남은 3화는 7분 쉬었다가 이어받기" in logs()   # 2+2+1 → 배치 사이 휴식 2번
     kw = state["download_kw"]; assert kw["title_id"] == "1" and kw["folder_zero_fill"] == 4 and kw["image_zero_fill"] == 3 and kw["max_concurrent_downloads"] == 2 and kw["download_root"] == DL
     print("4) 새 회차 다운로드 OK (순서, 압축, 이력, 배치 휴식)")
+
+    # ── 4-1. 실행 화면의 "수동 실행"으로 돈 경우는 같은 이력이 "수동"으로 남는다(성공도 실패도) ──
+    repository.update_last_downloaded_no("1", 0); clear_history()
+    reset(episodes=[EP(n) for n in range(1, 4)], fail={2})
+    await scheduler._download_new_episodes_for_one(None, S, "1", cookie_health.AdultFetchTracker(), [], trigger_type=repository.JOB_TRIGGER_MANUAL)
+    assert {(r["episode_no"], r["status"], r["trigger_type"]) for r in repository.list_episode_history_since("2000-01-01") if r["title_id"] == "1"} == {(1, "success", "manual"), (2, "failed", "manual")}
+    repository.update_last_downloaded_no("1", 0); clear_history()
+    print("4-1) 수동 실행 구분 OK")
 
     # ── 5. 실패하면 그 작품은 거기서 중단: 실패 이력/알림 목록에 기록, 남은 회차는 안 받음, 마지막 회차는 성공한 데까지 ──
     repository.update_last_downloaded_no("1", 0)

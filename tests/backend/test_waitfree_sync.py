@@ -98,7 +98,7 @@ print("3) 정기 다운로드 건너뛰기 OK")
 
 # Scenario 4: 정기 다운로드를 시작하는 곳 — 스케줄이 부를 때만(scheduled=True) 옵션을 따르고, 수동 실행은 옵션과 상관없이 전부 확인한다
 seen = []
-async def spy_subs(settings, failures, *, skip_waiting=False, now=None, only=None): seen.append(skip_waiting)
+async def spy_subs(settings, failures, *, skip_waiting=False, now=None, only=None, trigger_type=None): seen.append(skip_waiting)
 kakao_download_orig = scheduler.download_job._download_kakao_subscriptions; scheduler.download_job._download_kakao_subscriptions = spy_subs
 repository.set_setting(waitfree_sync.SETTING_KEY, "1")
 async def run_job(scheduled): scheduler.download_job._download_claimed_platforms.clear(); await scheduler.run_download_job("kakao", scheduled=scheduled)
