@@ -32,6 +32,7 @@ class EpisodeHistoryOut(BaseModel):
     status: str
     error_msg: str
     downloaded_at: str
+    trigger_type: str = ""  # scheduled(정기) | manual(수동) | 빈 값(옛 기록)
 
 
 class EpisodeHistoryPageOut(BaseModel):

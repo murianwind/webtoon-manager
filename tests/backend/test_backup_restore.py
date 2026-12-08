@@ -32,7 +32,7 @@ def populate():
     repository.upsert_watched_author("5001", "네이버작가", True, "naver")
     repository.upsert_watched_tag("T1", "로맨스", True) if hasattr(repository, "upsert_watched_tag") else None
     with db.write_transaction() as cx: cx.execute("INSERT OR REPLACE INTO kakao_seen_titles (author_name, title_id, title_name, seen_at) VALUES ('원작가', 101, '카카오 구독작', 'x')")
-    repository.add_episode_history("101", "카카오 구독작", 3, "3화", "success", platform="kakao"); repository.add_episode_history("111", "네이버작", 7, "7화", "success")
+    repository.add_episode_history("101", "카카오 구독작", 3, "3화", "success", platform="kakao", trigger_type="manual"); repository.add_episode_history("111", "네이버작", 7, "7화", "success")
     repository.upsert_archive_target("kakao_101", "보관/카카오", True, "local")
     repository.upsert_archive_target("111", "r:웹툰/네이버", True, "rclone")
     repository.add_archive_history("kakao_101", "카카오 구독작", "0001_1화.zip", "periodic"); repository.add_pending_finish_archive("kakao_101")
@@ -58,7 +58,7 @@ assert not keys & {"discord_webhook_url", "discord_bot_token", "discord_notify_c
 for needed in ("kakao_webtoons_enabled", "report_seen_new_episodes", "kakao_legacy_migrated", "app_public_base_url", "webtoon_server_url", "archive_conflict_policy"): assert needed in keys, needed
 kw = {r["title_id"]: r for r in backup["kakao_webtoons"]}
 assert json.loads(kw[101]["writer_names"]) == ["글쓴이"] and json.loads(kw[101]["origin_names"]) == ["원작가"] and kw[101]["is_finished"] == 1 and kw[101]["finish_notified"] == 1   # 카카오 작가/완결 상태
-assert any(r["platform"] == "kakao" for r in backup["episode_history"]) and any(r["title_id"] == "kakao_101" for r in backup["archive_targets"]) and backup["archive_pending_finish"]
+assert any(r["platform"] == "kakao" and r["trigger_type"] == "manual" for r in backup["episode_history"]) and any(r["title_id"] == "kakao_101" for r in backup["archive_targets"]) and backup["archive_pending_finish"]
 print("1) 백업 내용 OK (카카오 작가/완결/이력/아카이빙 대상 포함, 비밀값·상태값 제외, 형식 버전)")
 
 # ═══ 2. 완전히 새로운 컨테이너: 모든 데이터를 비운 뒤 복원 → 같은 내용 ═══
@@ -123,7 +123,7 @@ old = {"webtoons": [{"title_id": "9", "title": "옛웹툰", "status": "active", 
        "settings": [{"key": "app_public_base_url", "value": "https://old"}]}
 backup_restore.restore_backup(old, ST)
 w = repository.get_kakao_webtoon(55); assert w["status"] == "active" and w["writer_names"] == [] and w["is_finished"] is False
-assert repository.list_episode_history_since("0")[0]["platform"] == "naver" and repository.get_setting("app_public_base_url") == "https://old"
+assert repository.list_episode_history_since("0")[0]["platform"] == "naver" and repository.list_episode_history_since("0")[0]["trigger_type"] == "" and repository.get_setting("app_public_base_url") == "https://old"
 print("8) 예전 형식 백업 OK")
 
 # ═══ 9. 실행 이력(job_history)은 백업/복원 대상이 아니라 그대로 남는다 ═══

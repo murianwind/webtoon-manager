@@ -81,7 +81,8 @@ async def _plan_naver_download(
 
 
 async def _download_pending_batches(
-    session: aiohttp.ClientSession, settings: Settings, title_id: str, plan: _NaverDownloadPlan, failures: list[dict]
+    session: aiohttp.ClientSession, settings: Settings, title_id: str, plan: _NaverDownloadPlan, failures: list[dict],
+    trigger_type: str = repository.JOB_TRIGGER_SCHEDULED,
 ) -> None:
     """받을 회차를 번호순으로 받는다(다운로드 → 압축 → 폴더 삭제 → 다음 화). 상한에 걸리면 "다음 정기 실행까지 대기"가 아니라, 이번 실행
     안에서 batch_rest_minutes만큼 쉬었다가 이어서 계속 받는다 — 하루 한 번처럼 뜸하게 도는 스케줄에서는 다음 정기 실행까지 기다리면
@@ -113,14 +114,15 @@ async def _download_pending_batches(
             if not success:
                 job_status.log_download(f"[{info.title_name}] {episode.episode_no}화 다운로드 실패 — 다음 실행에서 재시도")
                 repository.add_episode_history(
-                    title_id, info.title_name, episode.episode_no, episode.subtitle, "failed", "이미지 URL 수집 또는 다운로드 오류"
+                    title_id, info.title_name, episode.episode_no, episode.subtitle, "failed", "이미지 URL 수집 또는 다운로드 오류",
+                    trigger_type=trigger_type,
                 )
                 failures.append({"title_name": info.title_name, "episode_no": episode.episode_no, "subtitle": episode.subtitle})
                 return  # 이 작품은 여기서 완전히 중단 — 배치 남았어도 더 안 받음
 
             zip_episode_folders(plan.webtoon_dir)
             repository.update_last_downloaded_no(title_id, episode.episode_no)
-            repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success")
+            repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success", trigger_type=trigger_type)
             job_status.log_download(f"[{info.title_name}] {episode.episode_no}화 완료 (압축 후 폴더 삭제)")
             await asyncio.sleep(settings.delay_seconds)
 
@@ -135,6 +137,7 @@ async def _download_new_episodes_for_one(
     title_id: str,
     adult_tracker: cookie_health.AdultFetchTracker,
     failures: list[dict],
+    trigger_type: str = repository.JOB_TRIGGER_SCHEDULED,
 ) -> None:
     webtoon = repository.get(title_id)
     if webtoon is None or webtoon.status != repository.STATUS_ACTIVE:
@@ -142,4 +145,4 @@ async def _download_new_episodes_for_one(
     plan = await _plan_naver_download(session, settings, webtoon, adult_tracker)
     if plan is None or not plan.pending:
         return
-    await _download_pending_batches(session, settings, title_id, plan, failures)
+    await _download_pending_batches(session, settings, title_id, plan, failures, trigger_type)

@@ -28,56 +28,71 @@ use_posts = lambda site: [p for p in site.posts if p[0].endswith("ticket/use")]
 async def client_level():
     # Scenario 1: 기다무로 못 여는 회차 + RT01 + 보유 3장 → 올바른 본문으로 한 번만 쓰고, 남은 장수를 돌려준다
     site = Site([item(1, blocked=True)])
-    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
     assert ok and remaining == 2 and site.rental == 2, (ok, reason, remaining)
     assert site.posts == [("v1/ticket/use", {"product_id": 5001, "ticket_type": "RT01"})], site.posts
+    assert refused is False                                   # 성공은 거절이 아니다
     # Scenario 2: 보유 0장이면 쓰지 않는다
     site = Site([item(1, blocked=True)], rental=0, ticket_type=None)
-    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
     assert not ok and site.posts == [] and "대여권" in reason, reason
+    assert refused is False                                   # 요청을 보내지 않고 걸러진 것은 거절이 아니다
     # Scenario 2-1: 작품에 따라 서버가 대여권을 RT02로 알려 준다(실제 캡처: 무적자 외전 54화 — 보유 19장, 사이트도 ticket_type=RT02로 사용) → 그 종류 그대로 한 번만 쓴다
     site = Site([item(1, blocked=True)], ticket_type="RT02")
-    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
     assert ok and remaining == 2 and site.rental == 2, (ok, reason, remaining)
     assert site.posts == [("v1/ticket/use", {"product_id": 5001, "ticket_type": "RT02"})], site.posts
     # Scenario 2-2: RT02여도 보유 0장이면 쓰지 않는다
     site = Site([item(1, blocked=True)], rental=0, ticket_type="RT02")
-    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
     assert not ok and site.posts == [] and remaining == 0, reason
     # Scenario 2-3: RT02 작품에서 사용 응답이 유실돼도 서버가 처리했다면 한 번만 보내고, 대여 중(RAT2)으로 확인해 성공 처리한다(남은 수 count-1)
     site = Site([item(1, blocked=True)], ticket_type="RT02", lose_response=[5001])
-    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
     assert ok and remaining == 2 and len(use_posts(site)) == 1 and site.rental == 2, (ok, reason, remaining, site.posts)
     # Scenario 2-4: RT02여도 기다무로 열 수 있는 회차(기다무가 있는 작품의 일반 잠긴 회차)에는 쓰지 않는다
     site = Site([item(1)], ticket_type="RT02")
-    ok, reason, _ = await client(site).use_rental_ticket(5001)
+    ok, reason, _, refused = await client(site).use_rental_ticket(5001)
     assert not ok and site.posts == [] and "기다무" in reason, reason
     # Scenario 3: 서버가 알려 주는 이용권이 대여권(RT01/RT02)이 아니면(선물권 RT06 등) 쓰지 않는다
     for kind in ("RT06", "RT05", "RT03", None):
         site = Site([item(1, blocked=True)], ticket_type=kind)
-        ok, reason, _ = await client(site).use_rental_ticket(5001)
+        ok, reason, _, refused = await client(site).use_rental_ticket(5001)
         assert not ok and site.posts == [], (kind, reason)
     # Scenario 4: 기다무로 열 수 있는 회차(기다무가 있는 작품의 일반 잠긴 회차)에는 쓰지 않는다 — 낭비 방지
     site = Site([item(1)])
-    ok, reason, _ = await client(site).use_rental_ticket(5001)
+    ok, reason, _, refused = await client(site).use_rental_ticket(5001)
     assert not ok and site.posts == [] and "기다무" in reason, reason
     # Scenario 5: 기다무가 없는 작품은 잠긴 회차가 곧 대여권 대상이다
     site = Site([item(1)], series_waitfree=False)
-    ok, _, remaining = await client(site).use_rental_ticket(5001)
+    ok, _, remaining, refused = await client(site).use_rental_ticket(5001)
     assert ok and remaining == 2 and len(use_posts(site)) == 1
     # Scenario 6: 서버가 사용을 거절하면 실패로 돌려주고 다시 시도하지 않는다
     site = Site([item(1, blocked=True)], fail_use=[5001])
-    ok, reason, _ = await client(site).use_rental_ticket(5001)
+    ok, reason, _, refused = await client(site).use_rental_ticket(5001)
     assert not ok and len(use_posts(site)) == 1 and site.rental == 3, reason
+    assert refused is True, "서버가 사용 요청을 거절했다 — 호출부가 이력에 남길 수 있게 돌려준다"
     # Scenario 7: 응답이 유실돼도 서버가 처리했다면(대여 중이 됨) 성공으로 보고, 같은 회차에 다시 쓰지 않는다(이중 소모 방지)
     site = Site([item(1, blocked=True)], lose_response=[5001])
-    ok, reason, remaining = await client(site).use_rental_ticket(5001)
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
     assert ok and len(use_posts(site)) == 1 and site.rental == 2, (ok, reason, site.posts)
     # Scenario 8: 응답이 유실됐고 서버도 처리 못 했다면 실패로 보고 다시 시도하지 않는다
     site = Site([item(1, blocked=True)], lose_without_effect=[5001])
-    ok, reason, _ = await client(site).use_rental_ticket(5001)
+    ok, reason, _, refused = await client(site).use_rental_ticket(5001)
     assert not ok and len(use_posts(site)) == 1 and site.rental == 3
+    assert refused is True, "응답을 못 받아 열렸는지 확인하지 못한 것도 요청을 보낸 뒤의 실패다"
     print("1) 대여권 사용(client) OK — RT01/기다무 불가 회차/1회 호출/응답 유실 처리")
+    # Scenario 8-2: 기다무 사용도 같은 규칙 — 성공/요청 전에 걸러짐은 거절이 아니고, 서버가 거절하면 거절(결과 코드와 메시지가 이유에 들어간다)
+    site = Site([item(1)], rental=0, waitfree=True)
+    ok, reason, refused = await client(site).use_waitfree_ticket(5001)
+    assert ok and refused is False and len(use_posts(site)) == 1, (ok, reason, refused)
+    site = Site([item(1, blocked=True)], rental=0, waitfree=True)
+    ok, reason, refused = await client(site).use_waitfree_ticket(5001)
+    assert not ok and refused is False and site.posts == [], (reason, refused)               # 기다무로 열 수 없는 회차 — 요청을 보내지 않았다
+    site = Site([item(1)], rental=0, waitfree=True, fail_use=[5001])
+    ok, reason, refused = await client(site).use_waitfree_ticket(5001)
+    assert not ok and refused is True and "결과 코드 9: 사용 불가" in reason and len(use_posts(site)) == 1, (reason, refused)
+    print("1-2) 기다무 사용(client) 거절 여부 OK")
 
 
 def names(d): return sorted(p.name for p in Path(d).iterdir() if p.suffix == ".zip")

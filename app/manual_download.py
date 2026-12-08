@@ -160,11 +160,12 @@ async def _download_episode(
     if not success:
         job_status.log_line(JOB_NAME, f"❌ {episode.episode_no}화 \"{episode.subtitle}\" 다운로드 실패 (이미지 URL 수집 또는 다운로드 오류)")
         repository.add_episode_history(
-            title_id, info.title_name, episode.episode_no, episode.subtitle, "failed", "이미지 URL 수집 또는 다운로드 오류"
+            title_id, info.title_name, episode.episode_no, episode.subtitle, "failed", "이미지 URL 수집 또는 다운로드 오류",
+            trigger_type=repository.JOB_TRIGGER_MANUAL,
         )
         return False
     zip_episode_folders(webtoon_dir)
-    repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success")
+    repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success", trigger_type=repository.JOB_TRIGGER_MANUAL)
     job_status.log_line(JOB_NAME, f"✅ {episode.episode_no}화 \"{episode.subtitle}\" 완료 (압축 후 폴더 삭제)")
     return True
 

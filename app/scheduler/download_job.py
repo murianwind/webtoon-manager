@@ -115,6 +115,7 @@ async def run_download_job(target: str = "naver", scheduled: bool = False) -> No
 async def _run_download_job_impl(platforms: set[str], scheduled: bool = False, partial: bool = False, slot: str = SCHEDULED_SLOT) -> None:
     """partial: 일부 플랫폼은 이미 다른 실행이 맡고 있어서 나머지만 실행하는 경우 — 안내 줄은 job_status.start가 로그를 비운 뒤에 남겨야 사라지지 않는다.
     slot: 이 실행이 상태/로그를 남길 칸(정기 "download" / 수동 "download_manual") — 안쪽 로그는 job_status.log_download가 같은 칸으로 보낸다."""
+    trigger_type = repository.JOB_TRIGGER_SCHEDULED if scheduled else repository.JOB_TRIGGER_MANUAL  # 이번 실행이 남기는 다운로드 이력의 구분
     job_status.start(slot)  # 설정 읽기 등에서 예외가 나도 칸이 "실행 중"으로 남아 run_guarded가 실패로 마무리하게 가장 먼저 연다
     settings = get_settings()
     # 신작 스캔이 자동으로 구독 추가해 둔 매일+ 작품은 받지 않는다 — 저장해 둔 매일+ 목록으로(네트워크 없이) 먼저 제외됨으로 정리한다
@@ -137,7 +138,7 @@ async def _run_download_job_impl(platforms: set[str], scheduled: bool = False, p
     async with aiohttp.ClientSession() as session:
         for webtoon in active_webtoons:
             try:
-                await _download_new_episodes_for_one(session, settings, webtoon.title_id, adult_tracker, failures)
+                await _download_new_episodes_for_one(session, settings, webtoon.title_id, adult_tracker, failures, trigger_type)
             except Exception as e:
                 had_error = True
                 log.error("웹툰(titleId=%s) 다운로드 처리 중 예외 — 다음 웹툰으로 진행: %s", webtoon.title_id, e)
@@ -155,7 +156,7 @@ async def _run_download_job_impl(platforms: set[str], scheduled: bool = False, p
 
         try:
             if "kakao" in platforms:
-                await _download_kakao_subscriptions(settings, failures, skip_waiting=scheduled and waitfree_sync.is_enabled())
+                await _download_kakao_subscriptions(settings, failures, skip_waiting=scheduled and waitfree_sync.is_enabled(), trigger_type=trigger_type)
         except Exception as e:
             had_error = True
             log.error("카카오페이지 자동 다운로드 중 예외: %s", e)

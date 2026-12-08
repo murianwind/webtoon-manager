@@ -25,7 +25,10 @@ async function loadEpisodeHistory(page) {
 
       const summary = document.createElement("div");
       summary.className = "job-history-summary";
+      const triggerLabel = JOB_TRIGGER_LABEL[item.trigger_type];  // 실행 이력과 같은 정기/수동 표시 — 구분이 없는 옛 기록은 표시하지 않는다
+      const triggerBadge = triggerLabel ? `<span class="badge job-history-trigger trigger-${item.trigger_type}">${triggerLabel}</span>` : "";
       summary.innerHTML = `
+        ${triggerBadge}
         <span class="job-history-name">${escapeHtml(item.title_name)}</span>
         <span class="job-history-time">${item.episode_no}화 ${escapeHtml(item.subtitle)} · ${escapeHtml(timeLabel)}</span>
         <span class="badge job-${item.status}">${escapeHtml(statusLabel)}</span>

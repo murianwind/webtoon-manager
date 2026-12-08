@@ -44,6 +44,7 @@ async def main():
     assert state["attempts"] == [1, 5] and s["status"] == "success" and state["xml"] == ["작품"] and state["cover"] == 1 and len(state["zips"]) == 2
     assert "3화: 유료/잠김 — 건너뜀" in logs(s) and "3개 회차 다운로드 시작" in logs(s) and "✅ 1화 \"1화\" 완료" in logs(s) and logs(s).rstrip().endswith("수동 다운로드 종료")
     assert hist("1") == [(1, "success"), (5, "success")]
+    assert {r["trigger_type"] for r in repository.list_episode_history_since("2000-01-01") if r["title_id"] == "1"} == {"manual"}      # 수동 다운로드 화면에서 받은 이력은 "수동"
     kw = state["kw"]; assert kw["title_id"] == "1" and kw["folder_zero_fill"] == 4 and kw["download_root"] == DL and kw["cookies"] == {}
     print("2) 선택 회차 다운로드 OK (번호순, 잠김 건너뜀, 이력, 압축)")
 

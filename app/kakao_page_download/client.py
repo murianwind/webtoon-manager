@@ -172,54 +172,65 @@ class KakaoPageClient:
             return None
         return ready.get("result") or {}
 
-    async def use_waitfree_ticket(self, product_id: int) -> tuple[bool, str]:
-        """회차 하나를 기다무 대여권으로 연다. (성공 여부, 사람이 읽을 이유). 이 회차에 실제로 쓸 수 있는 이용권이
+    @staticmethod
+    def _rejection_reason(action: str, status: int | None, body: dict | None) -> str:
+        """서버가 사용 요청을 받고도 열어 주지 않은 이유 한 줄 — HTTP 상태와, 서버가 준 결과 코드/메시지(있으면)를 함께 남긴다."""
+        detail = f"HTTP {status}"
+        code, message = (body or {}).get("result_code"), (body or {}).get("message")
+        if code is not None:
+            detail += f", 결과 코드 {code}"
+        if message:
+            detail += f": {message}"
+        return f"{action}에 실패했습니다({detail})"
+
+    async def use_waitfree_ticket(self, product_id: int) -> tuple[bool, str, bool]:
+        """회차 하나를 기다무 대여권으로 연다. (성공 여부, 사람이 읽을 이유, 거절 여부 — 사용 요청을 서버로 보냈는데 열리지 않았으면 True, 요청을 보내기 전에 걸러졌으면 False). 이 회차에 실제로 쓸 수 있는 이용권이
         기다무(RT05)라고 서버가 알려줄 때만 쓴다 — 선물권 등 다른 이용권이나 결제가 필요한 경우는 쓰지 않는다."""
         result = await self._ready_to_use(product_id, "이용권 확인")
         if result is None:
-            return False, "이용권 상태를 확인하지 못했습니다"
+            return False, "이용권 상태를 확인하지 못했습니다", False
         if (result.get("single") or {}).get("waitfree_block"):
-            return False, "기다무로 열 수 없는 회차입니다"
+            return False, "기다무로 열 수 없는 회차입니다", False
         ticket_type = ((result.get("available") or {}).get("ticket_rental_type"))
         if ticket_type != WAITFREE_TICKET_TYPE:
-            return False, "기다무를 쓸 수 없습니다" + (f"(가능한 이용권: {ticket_type})" if ticket_type else "")
+            return False, "기다무를 쓸 수 없습니다" + (f"(가능한 이용권: {ticket_type})" if ticket_type else ""), False
         status, used = await self._request_json(
             "POST", TICKET_USE_URL, data={"product_id": product_id, "ticket_type": WAITFREE_TICKET_TYPE}, label=f"기다무 사용 product_id={product_id}"
         )
         if not used or used.get("result_code") != 0:
-            return False, f"기다무 사용에 실패했습니다(HTTP {status})"
+            return False, self._rejection_reason("기다무 사용", status, used), True
         self.last_waitfree_charged_at = (used.get("result") or {}).get("waitfree_charged_at")  # 다음 충전 시각 — 이 시각에 맞춰 받기에 쓴다
-        return True, "기다무로 열었습니다"
+        return True, "기다무로 열었습니다", False
 
-    async def use_rental_ticket(self, product_id: int) -> tuple[bool, str, int | None]:
-        """회차 하나를 일반 대여권(RT01/RT02)으로 연다. (성공 여부, 사람이 읽을 이유, 이 작품에 남은 대여권 수 또는 None).
+    async def use_rental_ticket(self, product_id: int) -> tuple[bool, str, int | None, bool]:
+        """회차 하나를 일반 대여권(RT01/RT02)으로 연다. (성공 여부, 사람이 읽을 이유, 이 작품에 남은 대여권 수 또는 None, 거절 여부 — 사용 요청을 서버로 보냈는데 열리지 않았으면 True(응답을 못 받아 확인하지 못한 경우 포함), 요청을 보내기 전에 걸러졌으면 False).
         서버가 이 회차에 쓸 수 있는 이용권이 RT01 또는 RT02(작품마다 다름)라고 알려 주고, 보유 대여권이 1장 이상이고, 기다무로 열 수 없는 회차(기다무가 없는 작품이거나
         waitfree_block)일 때만 쓴다 — 기다무로 열 수 있는 회차에 대여권을 쓰는 낭비와 선물권/결제를 막는다. 사용 요청은 **한 번만** 보낸다:
         응답을 못 받았으면 서버가 처리했는지 다시 조회해서(대여 중이 됐는지) 판단하고, 절대 다시 보내지 않는다(이중 소모 방지)."""
         result = await self._ready_to_use(product_id, "대여권 확인")
         if result is None:
-            return False, "이용권 상태를 확인하지 못했습니다", None
+            return False, "이용권 상태를 확인하지 못했습니다", None, False
         series_has_waitfree = (result.get("series") or {}).get("is_waitfree")
         if series_has_waitfree is None:
-            return False, "작품의 기다무 정보를 확인하지 못했습니다", None
+            return False, "작품의 기다무 정보를 확인하지 못했습니다", None, False
         if series_has_waitfree and not (result.get("single") or {}).get("waitfree_block"):
-            return False, "기다무로 열 수 있는 회차라 대여권을 쓰지 않습니다", None
+            return False, "기다무로 열 수 있는 회차라 대여권을 쓰지 않습니다", None, False
         count = int((result.get("my") or {}).get("ticket_rental_count") or 0)
         ticket_type = (result.get("available") or {}).get("ticket_rental_type")
         if ticket_type not in RENTAL_TICKET_TYPES or count < 1:
-            return False, "사용할 수 있는 대여권이 없습니다" + (f"(가능한 이용권: {ticket_type})" if ticket_type and ticket_type not in RENTAL_TICKET_TYPES else ""), count
+            return False, "사용할 수 있는 대여권이 없습니다" + (f"(가능한 이용권: {ticket_type})" if ticket_type and ticket_type not in RENTAL_TICKET_TYPES else ""), count, False
         status, used = await self._request_json(
             "POST", TICKET_USE_URL, data={"product_id": product_id, "ticket_type": ticket_type}, label=f"대여권 사용 product_id={product_id}"
         )
         if used is not None:
             if used.get("result_code") == 0:
-                return True, "대여권으로 열었습니다", count - 1
-            return False, f"대여권 사용에 실패했습니다(HTTP {status})", count
+                return True, "대여권으로 열었습니다", count - 1, False
+            return False, self._rejection_reason("대여권 사용", status, used), count, True
         # 응답을 받지 못했다 — 서버가 처리했을 수도 있으니, 다시 보내지 않고 대여 중이 됐는지만 확인한다
         check = await self._ready_to_use(product_id, "대여권 사용 확인")
         if check is not None and (check.get("single") or {}).get("read_access_type") == "RAT2":
-            return True, "대여권으로 열었습니다(응답은 못 받았지만 대여 중으로 확인됨)", count - 1
-        return False, f"대여권 사용 결과를 확인하지 못했습니다(HTTP {status}) — 다시 시도하지 않습니다", count
+            return True, "대여권으로 열었습니다(응답은 못 받았지만 대여 중으로 확인됨)", count - 1, False
+        return False, f"대여권 사용 결과를 확인하지 못했습니다(HTTP {status}) — 다시 시도하지 않습니다", count, True
 
     async def fetch_series_status(self, series_id: int) -> tuple[int | None, dict | None]:
         """(HTTP 상태, 작품 기본 정보)를 돌려준다. 정보가 없으면 (상태, None), 요청 자체가 실패하면 (None, None) — 작품이 사라진 것(404)과

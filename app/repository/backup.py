@@ -101,7 +101,7 @@ _ARCHIVE_PENDING_FINISH_COLUMNS = ("title_id", "marked_at")
 
 
 _EPISODE_HISTORY_COLUMNS = (
-    "id", "title_id", "title_name", "episode_no", "subtitle", "status", "error_msg", "downloaded_at", "platform",
+    "id", "title_id", "title_name", "episode_no", "subtitle", "status", "error_msg", "downloaded_at", "platform", "trigger_type",
 )
 
 

@@ -98,7 +98,7 @@ print("3) 정기 다운로드 건너뛰기 OK")
 
 # Scenario 4: 정기 다운로드를 시작하는 곳 — 스케줄이 부를 때만(scheduled=True) 옵션을 따르고, 수동 실행은 옵션과 상관없이 전부 확인한다
 seen = []
-async def spy_subs(settings, failures, *, skip_waiting=False, now=None, only=None): seen.append(skip_waiting)
+async def spy_subs(settings, failures, *, skip_waiting=False, now=None, only=None, trigger_type=None): seen.append(skip_waiting)
 kakao_download_orig = scheduler.download_job._download_kakao_subscriptions; scheduler.download_job._download_kakao_subscriptions = spy_subs
 repository.set_setting(waitfree_sync.SETTING_KEY, "1")
 async def run_job(scheduled): scheduler.download_job._download_claimed_platforms.clear(); await scheduler.run_download_job("kakao", scheduled=scheduled)
@@ -176,7 +176,7 @@ class RunnerClient:
     async def viewer_image_urls(self, series_id, product_id): return [f"u{product_id}"]
     async def download_image(self, url): return b"x", "image/jpeg"
     async def ticket_info(self, series_id): return kp.TicketInfo(waitfree_ready=self.ready, waitfree_available_at=None if self.ready else self.available_at)
-    async def use_waitfree_ticket(self, product_id): self.last_waitfree_charged_at = self.charged_at; return True, ""
+    async def use_waitfree_ticket(self, product_id): self.last_waitfree_charged_at = self.charged_at; return True, "", False
     async def mark_episode_read(self, series_id, product_id): return True
     async def fetch_about(self, series_id): return None
 async def no_metadata(*a, **k): return None
