@@ -63,6 +63,8 @@ def _validate_download_folder(raw_path: str) -> str:
     folder = Path(path)
     if not folder.is_absolute():
         raise HTTPException(status_code=400, detail="절대 경로로 입력해주세요(예: /webtoon_download_kakao).")
+    if not download_roots.is_allowed_root(path, get_settings()):
+        raise HTTPException(status_code=400, detail=f"허용되지 않은 폴더입니다. {download_roots.NOT_ALLOWED_HINT}")
     if not folder.is_dir():
         raise HTTPException(
             status_code=400,

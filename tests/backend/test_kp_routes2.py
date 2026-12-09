@@ -63,6 +63,7 @@ auth.discord_config.set_webhook_url("https://discord.com/api/webhooks/1/test")  
 
 def export(days=25): return json.dumps([{"domain": ".kakao.com", "name": n, "value": f"val-{n}", "path": "/", "expirationDate": time.time() + days * 86400} for n in auth.REQUIRED_COOKIES])
 DEFAULT_ROOT = Path(os.environ["DOWNLOAD_ROOT"]); KROOT = Path(tempfile.mkdtemp())
+os.environ["ALLOWED_DOWNLOAD_ROOTS"] = str(KROOT.parent); get_settings.cache_clear()       # 별도 마운트 폴더(DOWNLOAD_ROOT 밖)를 허용 목록에 넣는다
 async def wait_manual(c, timeout=5.0):
     end = time.time() + timeout
     while time.time() < end:

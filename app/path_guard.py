@@ -18,3 +18,12 @@ def resolve_under_root(root: str, relative_path: str) -> Path:
     if resolved_root != target and resolved_root not in target.parents:
         raise PathOutsideRootError("경로가 아카이브 루트 밖입니다.")
     return target
+
+
+def is_within_root(root: str, path: str) -> bool:
+    """path(절대 경로)가 root 자신이거나 root 아래인지(심볼릭 링크는 따라간 실제 위치로 비교)."""
+    try:
+        resolve_under_root(root, path)
+    except PathOutsideRootError:
+        return False
+    return True
