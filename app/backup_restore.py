@@ -76,7 +76,7 @@ def _missing_download_folder_warnings(settings) -> list[str]:
         warnings.append(
             f"카카오페이지 구독 작품 {len(kakao_missing)}개의 폴더가 없습니다({_examples(kakao_missing)}). "
             "받은 회차 기록이 있는 작품은 기록에 없는 회차만 받고, 기록이 없는 작품은 자동 다운로드가 처음부터 전부 받습니다. "
-            "이미 받아 둔 파일이 있다면 다운로드 폴더(볼륨)가 제대로 연결돼 있는지 "
+            "복원한 기록은 백업 시점의 것이라 실제 파일과 다를 수 있습니다. 이미 받아 둔 파일이 있다면 다운로드 폴더(볼륨)가 제대로 연결돼 있는지 "
             "스케줄이 돌기 전에 확인하세요."
         )
     naver_root = Path(download_roots.naver_root(settings))

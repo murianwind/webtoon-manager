@@ -90,6 +90,15 @@ assert repository.get_setting(download_roots.NAVER_ROOT_SETTING_KEY) is None and
 assert any("네이버" in w and "/다른환경/Webtoon_Download" in w and "기본 폴더" in w for w in rep["warnings"]) and not any("카카오페이지 다운로드 폴더(" in w for w in rep["warnings"]), rep["warnings"]
 print("4) 다운로드 폴더 경로 점검 OK")
 
+# ═══ 4-2. 기록이 있는 작품과 없는 작품의 폴더가 둘 다 없으면, 경고 하나에 두 경우(recorded_only / new_folder)가 모두 설명된다 ═══
+for sid, title, numbers in ((901, "폴더없음 기록있음", "[1, 2, 3]"), (902, "폴더없음 기록없음", None)):
+    repository.upsert_new_kakao_webtoon(sid, title, status=repository.STATUS_ACTIVE, author_summary="")
+    with db.write_transaction() as cx: cx.execute("UPDATE kakao_webtoons SET downloaded_numbers = ? WHERE title_id = ?", (numbers, sid))
+warn = next(w for w in backup_restore.check_environment(ST)["warnings"] if "폴더없음 기록있음" in w and "폴더없음 기록없음" in w)
+assert "받은 회차 기록이 있는 작품은 기록에 없는 회차만 받고" in warn and "기록이 없는 작품은 자동 다운로드가 처음부터 전부 받습니다" in warn and "백업 시점" in warn, warn
+with db.write_transaction() as cx: cx.execute("DELETE FROM kakao_webtoons WHERE title_id IN (901, 902)")          # 뒤 시나리오에 영향이 없게 정리
+print("4-2) 기록 유무별 폴더 경고 설명 OK")
+
 # ═══ 5. 폴더가 실제로 연결돼 있으면 폴더 경고가 없다(작품 폴더 이름은 플랫폼별 규칙) ═══
 (KROOT / remove_forbidden_str_kakao("카카오 구독작")).mkdir(); naver_root = Path(download_roots.naver_root(ST)); (naver_root / remove_forbidden_str("네이버작")).mkdir(parents=True, exist_ok=True)
 (naver_root / remove_forbidden_str("성인작")).mkdir(exist_ok=True); repository.set_setting(kp.DOWNLOAD_ROOT_SETTING_KEY, str(KROOT))
