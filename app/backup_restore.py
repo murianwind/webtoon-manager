@@ -42,14 +42,19 @@ def check_environment(settings, *, fix: bool = False) -> dict:
 def _reset_unusable_download_roots(settings) -> list[str]:
     """이 환경에 없거나 허용된 폴더(DOWNLOAD_ROOT·ALLOWED_DOWNLOAD_ROOTS) 밖인 다운로드 폴더 설정을 기본값으로 되돌린다."""
     warnings = []
-    for key, label in ((download_roots.NAVER_ROOT_SETTING_KEY, "네이버"), (kakao_page_download.DOWNLOAD_ROOT_SETTING_KEY, "카카오페이지")):
+    # 허용 밖일 때 그대로 두면 생기는 일 — 카카오페이지만 "받은 회차 기록"(kakao_webtoons.downloaded_numbers)으로 받을 회차를 정한다(네이버는 last_downloaded_no)
+    roots = (
+        (download_roots.NAVER_ROOT_SETTING_KEY, "네이버", "그대로 두면 기본 폴더에는 받은 파일이 없으니, "),
+        (kakao_page_download.DOWNLOAD_ROOT_SETTING_KEY, "카카오페이지",
+         "그대로 두면 기본 폴더에는 받은 파일이 없어서 받은 회차 기록이 없는 작품은 처음부터 다시 받을 수 있으니, "),
+    )
+    for key, label, consequence in roots:
         value = repository.get_setting(key)
         if value and Path(value).is_dir() and not download_roots.is_allowed_root(value, settings):
             repository.set_setting(key, None)
             warnings.append(
                 f"{label} 다운로드 폴더({value})가 허용된 폴더 밖이라서 기본 폴더로 되돌렸습니다. "
-                "그대로 두면 기본 폴더에는 받은 파일이 없어서 받은 회차 기록이 없는 작품은 처음부터 다시 받을 수 있으니, 환경변수 ALLOWED_DOWNLOAD_ROOTS에 그 폴더를 추가한 뒤 "
-                "설정 > 다운로드 폴더에서 다시 고르세요."
+                f"{consequence}환경변수 ALLOWED_DOWNLOAD_ROOTS에 그 폴더를 추가한 뒤 설정 > 다운로드 폴더에서 다시 고르세요."
             )
         elif value and not Path(value).is_dir():
             repository.set_setting(key, None)

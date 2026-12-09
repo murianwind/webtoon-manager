@@ -76,6 +76,12 @@ async def main():
         assert repository.get_setting(kp.DOWNLOAD_ROOT_SETTING_KEY) is None
         warning = next(w for w in j["warnings"] if str(OUTSIDE) in w)
         assert "카카오페이지" in warning and "ALLOWED_DOWNLOAD_ROOTS" in warning and "다시 받" in warning and not any(str(INSIDE) in w and "되돌렸" in w for w in j["warnings"]), j["warnings"]
+        # 네이버 경고에는 카카오 전용 개념("받은 회차 기록")이 들어가지 않는다
+        repository.set_setting(download_roots.NAVER_ROOT_SETTING_KEY, str(OUTSIDE))
+        naver_warnings = [w for w in backup_restore.check_environment(get_settings(), fix=True)["warnings"] if w.startswith("네이버 다운로드 폴더")]
+        assert len(naver_warnings) == 1 and "ALLOWED_DOWNLOAD_ROOTS" in naver_warnings[0] and "받은 회차 기록" not in naver_warnings[0], naver_warnings
+        assert repository.get_setting(download_roots.NAVER_ROOT_SETTING_KEY) is None
+        repository.set_setting(download_roots.NAVER_ROOT_SETTING_KEY, str(INSIDE))
         # 허용 목록에 넣어 둔 환경이면 같은 백업이 그대로 복원된다
         use_allowed(str(OUTSIDE))
         j = (await c.post("/api/restore", json=backup)).json()
