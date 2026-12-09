@@ -15,8 +15,8 @@
 #   RCLONE_CONFIG_HOST_PATH     rclone 사용 시 rclone.conf가 있는 호스트 폴더
 #   WEB_PORT                    선택          접속 포트 (기본 8000)
 #
-# ── 앱이 읽는 환경변수는 아래 environment의 6개가 전부입니다 ──
-#   DOWNLOAD_ROOT, WEBTOON_DOWNLOAD_HOST_PATH, ARCHIVE_ROOT, RCLONE_CONFIG_PATH, DATABASE_PATH, COOKIE_FILE_PATH
+# ── 앱이 읽는 환경변수는 아래 environment의 7개가 전부입니다 ──
+#   DOWNLOAD_ROOT, WEBTOON_DOWNLOAD_HOST_PATH, ARCHIVE_ROOT, RCLONE_CONFIG_PATH, DATABASE_PATH, COOKIE_FILE_PATH, ALLOWED_DOWNLOAD_ROOTS
 #   그 밖의 값(다운로드 속도, 요청 간격, 타임아웃 등)은 환경변수로 바꿀 수 없습니다 — 다운로드 속도는 설정 화면의 "다운로드 속도 조절"에서,
 #   나머지는 고정값입니다. 예전 환경변수(MAX_NEW_EPISODES_PER_TITLE, BATCH_REST_MINUTES, DELAY_SECONDS, REQUEST_TIMEOUT_SECONDS,
 #   MAX_CONCURRENT_DOWNLOADS, ARTIST_SCAN_CONCURRENCY, FOLDER_ZERO_FILL, IMAGE_ZERO_FILL)를 지정해 두면 무시되고 시작할 때 경고가 남습니다.
@@ -33,6 +33,9 @@ services:
       - "${WEB_PORT:-8000}:8000"
     environment:
       DOWNLOAD_ROOT: /webtoon_download
+      # 선택: 설정 화면에서 "다운로드 폴더"로 고를 수 있는 곳은 DOWNLOAD_ROOT 아래뿐이다. 카카오페이지 폴더를 다른 곳에 따로 마운트해서
+      # 쓰려면 그 컨테이너 경로를 쉼표로 적는다(예: "/webtoon_download_kakao,/other"). 비워 두면 DOWNLOAD_ROOT 아래만 허용한다.
+      ALLOWED_DOWNLOAD_ROOTS: ""
       # 선택: 설정 화면이 "받는 폴더"를 호스트 경로로도 보여주게 하려면 호스트 폴더 경로를 그대로 넘겨준다(위 volumes에서 쓰는 값과 같음).
       WEBTOON_DOWNLOAD_HOST_PATH: ${WEBTOON_DOWNLOAD_HOST_PATH}
       # 아카이빙(웹툰 파일을 별도 보관 폴더로 자동 정리) 기능을 쓰고 싶을 때만

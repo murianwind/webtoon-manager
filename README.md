@@ -66,6 +66,7 @@ services:
       - "${WEB_PORT:-8000}:8000"
     environment:
       DOWNLOAD_ROOT: /webtoon_download
+      ALLOWED_DOWNLOAD_ROOTS: ""
       WEBTOON_DOWNLOAD_HOST_PATH: ${WEBTOON_DOWNLOAD_HOST_PATH}
       ARCHIVE_ROOT: /webtoon_archive
       DATABASE_PATH: /data/webtoons.db
@@ -342,7 +343,7 @@ Windows에서 rclone으로 마운트한 드라이브는 Docker Desktop이 인식
 
 ## 모든 설정 옵션
 
-이 프로그램의 옵션은 **세 곳**에만 있습니다. 이 목록에 없는 숨겨진 옵션은 없습니다(환경변수로 읽는 값은 아래 ②의 6개가 전부입니다).
+이 프로그램의 옵션은 **세 곳**에만 있습니다. 이 목록에 없는 숨겨진 옵션은 없습니다(환경변수로 읽는 값은 아래 ②의 7개가 전부입니다).
 
 ### ① docker-compose 변수 (설치할 때 채우는 값)
 
@@ -360,12 +361,13 @@ Windows에서 rclone으로 마운트한 드라이브는 Docker Desktop이 인식
 
 ### ② 컨테이너 환경변수 (compose의 `environment`) — 앱이 읽는 환경변수의 전부
 
-보통은 `docker-compose.yml`에 적힌 그대로 두면 됩니다. **이 6개 말고는 환경변수로 바꿀 수 있는 옵션이 없습니다.**
+보통은 `docker-compose.yml`에 적힌 그대로 두면 됩니다. **이 7개 말고는 환경변수로 바꿀 수 있는 옵션이 없습니다.**
 
 | 환경변수 | compose에서 넣는 값 | 설명 |
 |---|---|---|
 | `DOWNLOAD_ROOT` | `/webtoon_download` | 컨테이너 안의 다운로드 폴더 |
 | `WEBTOON_DOWNLOAD_HOST_PATH` | `${WEBTOON_DOWNLOAD_HOST_PATH}` | 설정 화면이 "받는 폴더"를 호스트 경로로도 보여주기 위한 값(안 넘기면 컨테이너 경로만 보임) |
+| `ALLOWED_DOWNLOAD_ROOTS` | 빈 값(`""`) | 설정 화면에서 "다운로드 폴더"로 고를 수 있는 폴더를 `DOWNLOAD_ROOT` 밖으로 넓힐 때 쓰는 허용 목록(쉼표로 구분, 컨테이너 안 절대 경로). 비우면 `DOWNLOAD_ROOT` 아래만 허용합니다. 카카오페이지 폴더를 따로 마운트해서 쓴다면 그 경로를 적으세요. 백업을 복원할 때도 허용 밖 폴더 설정은 기본 폴더로 되돌립니다 |
 | `ARCHIVE_ROOT` | `/webtoon_archive` | 컨테이너 안의 보관 폴더. 비우면 "아카이빙" 탭에 안내 화면만 뜹니다 |
 | `RCLONE_CONFIG_PATH` | `/rclone-config/rclone.conf` | rclone 설정 파일 위치. 비우면 rclone 원격은 쓰지 않습니다 |
 | `DATABASE_PATH` | `/data/webtoons.db` | 설정과 구독 기록을 저장하는 데이터 파일 |

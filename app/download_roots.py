@@ -9,7 +9,10 @@
   웹툰 유형 아카이빙 대상은 실행할 때마다 폴더를 새로 받아 쓰므로 폴더를 바꿔도 자동으로 따라간다(옮기는 건 사용자 몫).
 """
 
+from pathlib import Path
+
 from app import kakao_page_download, repository
+from app.path_guard import is_within_root
 
 NAVER_ROOT_SETTING_KEY = "naver_download_root"
 LOCAL_ROOT_NAMES = ("archive", "download", "kakao_download", "download_base")
@@ -43,3 +46,30 @@ def host_path_of(container_path: str, settings) -> str:
         return host
     sep = "\\" if "\\" in host else "/"  # 윈도우 경로면 역슬래시로 이어 붙인다
     return host.rstrip("\\/") + sep + rest.replace("/", sep)
+
+
+def allowed_roots(settings) -> list[str]:
+    """설정 화면/복원이 "다운로드 폴더"로 받아 주는 폴더들: DOWNLOAD_ROOT와 환경변수 ALLOWED_DOWNLOAD_ROOTS(쉼표로 구분, 절대 경로만)."""
+    return [settings.download_root, *(item for item in _allowed_entries(settings) if Path(item).is_absolute())]
+
+
+def _allowed_entries(settings) -> list[str]:
+    return [item for item in (part.strip() for part in settings.allowed_download_roots.split(",")) if item]
+
+
+def ignored_allowed_entries(settings) -> list[str]:
+    """ALLOWED_DOWNLOAD_ROOTS에 적었지만 절대 경로가 아니라서 무시되는 항목(시작할 때 경고하려고)."""
+    return [item for item in _allowed_entries(settings) if not Path(item).is_absolute()]
+
+
+def warn_ignored_allowed_entries(logger, settings) -> None:
+    ignored = ignored_allowed_entries(settings)
+    if ignored:
+        logger.warning("환경변수 ALLOWED_DOWNLOAD_ROOTS의 항목이 절대 경로가 아니라서 무시합니다: %s", ", ".join(ignored))
+
+
+def is_allowed_root(path: str, settings) -> bool:
+    return any(is_within_root(root, path) for root in allowed_roots(settings))
+
+
+NOT_ALLOWED_HINT = "다운로드 폴더는 DOWNLOAD_ROOT 아래이거나 환경변수 ALLOWED_DOWNLOAD_ROOTS에 적어 둔 폴더 아래여야 합니다."

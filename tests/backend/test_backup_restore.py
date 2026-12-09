@@ -83,7 +83,7 @@ assert "rclone" in warnings                                                     
 print("3) 다시 입력할 항목/환경 경고 OK")
 
 # ═══ 4. 환경이 다른 다운로드 폴더 경로: 이 환경에 없으면 기본 폴더로 되돌리고 알린다 / 있으면 그대로 ═══
-data = json.loads(json.dumps(backup)); good = tempfile.mkdtemp()
+data = json.loads(json.dumps(backup)); good = tempfile.mkdtemp(dir=ST.download_root)        # 허용된 폴더(DOWNLOAD_ROOT 아래)
 data["settings"] += [{"key": download_roots.NAVER_ROOT_SETTING_KEY, "value": "/다른환경/Webtoon_Download"}, {"key": kp.DOWNLOAD_ROOT_SETTING_KEY, "value": good}]
 rep = backup_restore.restore_backup(data, ST)
 assert repository.get_setting(download_roots.NAVER_ROOT_SETTING_KEY) is None and repository.get_setting(kp.DOWNLOAD_ROOT_SETTING_KEY) == good
