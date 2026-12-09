@@ -96,6 +96,9 @@ async def main():
         assert r.status_code == 400 and "카카오페이지" in r.json()["detail"], r.text
         r = await post(c, naver=str(OUTSIDE), kakao=str(OUTSIDE)); assert r.status_code == 400 and "네이버" in r.json()["detail"], r.text
         assert repository.get_setting(download_roots.NAVER_ROOT_SETTING_KEY) == str(BASE)
+        gone = Path(tempfile.mkdtemp()); repository.set_setting(kp.DOWNLOAD_ROOT_SETTING_KEY, str(gone)); gone.rmdir()                # 저장된 값과 같아도 폴더가 지금 없으면 기존 검사가 거부
+        r = await post(c, naver=str(BASE), kakao=str(gone)); assert r.status_code == 400 and "그 폴더가 없습니다" in r.json()["detail"], r.text
+        repository.set_setting(kp.DOWNLOAD_ROOT_SETTING_KEY, str(OUTSIDE))
         print("5) 저장돼 있던 허용 밖 값은 그대로 두면 통과, 바꾸면 항목 이름과 함께 거부 OK")
 
         # Scenario 6: 허용 목록의 모양 — 후행 슬래시/중복은 그대로 동작하고, "/" 를 적으면 전부 허용(관리자의 선택), 잘못된 항목은 무시하되 알 수 있다
