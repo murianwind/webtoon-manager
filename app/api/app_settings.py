@@ -54,17 +54,18 @@ def _download_roots_state() -> dict:
     }
 
 
-def _validate_download_folder(raw_path: str) -> str:
+def _validate_download_folder(raw_path: str, label: str, current: str) -> str:
     """비어 있으면 "" (기본 폴더로 되돌림). 아니면 이미 있는(컨테이너에 마운트된) 절대 경로의 쓸 수 있는 폴더만 받는다 — 없는
-    폴더를 자동으로 만들면 마운트가 안 된 경로일 때 컨테이너 안에만 저장돼서, 컨테이너를 다시 만들면 받은 파일이 사라지기 때문이다."""
+    폴더를 자동으로 만들면 마운트가 안 된 경로일 때 컨테이너 안에만 저장돼서, 컨테이너를 다시 만들면 받은 파일이 사라지기 때문이다.
+    허용된 폴더 밖이면 거부하되, 이미 저장돼 있는 값과 같으면 검사하지 않는다(화면은 두 폴더를 함께 보내서, 한쪽만 바꿔도 저장돼 있던 다른 쪽 값이 같이 온다)."""
     path = raw_path.strip()
     if not path:
         return ""
     folder = Path(path)
     if not folder.is_absolute():
         raise HTTPException(status_code=400, detail="절대 경로로 입력해주세요(예: /webtoon_download_kakao).")
-    if not download_roots.is_allowed_root(path, get_settings()):
-        raise HTTPException(status_code=400, detail=f"허용되지 않은 폴더입니다. {download_roots.NOT_ALLOWED_HINT}")
+    if path != current and not download_roots.is_allowed_root(path, get_settings()):
+        raise HTTPException(status_code=400, detail=f"{label} 다운로드 폴더가 허용되지 않은 폴더입니다. {download_roots.NOT_ALLOWED_HINT}")
     if not folder.is_dir():
         raise HTTPException(
             status_code=400,
@@ -88,8 +89,8 @@ async def set_download_roots(payload: DownloadRootsIn):
     """네이버/카카오페이지 다운로드 폴더. 폴더를 바꿔도 이미 받은 파일을 옮기지는 않는다(옮기는 건 사용자가 직접). 웹툰 유형
     아카이빙 대상은 실행할 때 새 폴더를 보고, 폴더 유형 대상/일괄 이동은 "다운로드 폴더"(네이버)와 "카카오페이지 다운로드
     폴더"를 각각 고를 수 있다."""
-    naver = _validate_download_folder(payload.naver)
-    kakao = _validate_download_folder(payload.kakao)
+    naver = _validate_download_folder(payload.naver, "네이버", repository.get_setting(download_roots.NAVER_ROOT_SETTING_KEY) or "")
+    kakao = _validate_download_folder(payload.kakao, "카카오페이지", repository.get_setting(kakao_page_download.DOWNLOAD_ROOT_SETTING_KEY) or "")
     await asyncio.to_thread(repository.set_setting, download_roots.NAVER_ROOT_SETTING_KEY, naver or None)
     await asyncio.to_thread(repository.set_setting, kakao_page_download.DOWNLOAD_ROOT_SETTING_KEY, kakao or None)
     return await asyncio.to_thread(_download_roots_state)

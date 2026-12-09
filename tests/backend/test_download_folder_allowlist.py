@@ -75,7 +75,7 @@ async def main():
         assert repository.get_setting(download_roots.NAVER_ROOT_SETTING_KEY) == str(INSIDE)
         assert repository.get_setting(kp.DOWNLOAD_ROOT_SETTING_KEY) is None
         warning = next(w for w in j["warnings"] if str(OUTSIDE) in w)
-        assert "카카오페이지" in warning and "ALLOWED_DOWNLOAD_ROOTS" in warning and not any(str(INSIDE) in w and "되돌렸" in w for w in j["warnings"]), j["warnings"]
+        assert "카카오페이지" in warning and "ALLOWED_DOWNLOAD_ROOTS" in warning and "다시 받" in warning and not any(str(INSIDE) in w and "되돌렸" in w for w in j["warnings"]), j["warnings"]
         # 허용 목록에 넣어 둔 환경이면 같은 백업이 그대로 복원된다
         use_allowed(str(OUTSIDE))
         j = (await c.post("/api/restore", json=backup)).json()
@@ -85,6 +85,30 @@ async def main():
         assert any("이 환경에 없어서" in w for w in backup_restore.check_environment(get_settings(), fix=True)["warnings"])
         assert repository.get_setting(kp.DOWNLOAD_ROOT_SETTING_KEY) is None
         print("4) 복원: 허용 밖은 기본으로 되돌리고 경고 OK")
+
+        # Scenario 5: 이미 저장된 허용 밖 값이 있어도 다른 쪽만 바꿔 저장할 수 있다(화면은 두 값을 함께 보낸다). 바꾸려는 값이 허용 밖이면 어느 항목인지 알려 준다
+        use_allowed(str(OUTSIDE))
+        assert (await post(c, naver=str(INSIDE), kakao=str(OUTSIDE))).status_code == 200
+        use_allowed("")                                                                                                                # 허용 목록을 없앤 환경: 저장돼 있던 카카오 폴더는 허용 밖이 된다
+        assert (await post(c, naver=str(BASE), kakao=str(OUTSIDE))).status_code == 200                                                # 값이 그대로면 통과(네이버만 바꾼 것)
+        assert repository.get_setting(kp.DOWNLOAD_ROOT_SETTING_KEY) == str(OUTSIDE) and repository.get_setting(download_roots.NAVER_ROOT_SETTING_KEY) == str(BASE)
+        r = await post(c, naver=str(BASE), kakao=str(sub))                                                                             # 다른 허용 밖 값으로 바꾸는 것은 거부
+        assert r.status_code == 400 and "카카오페이지" in r.json()["detail"], r.text
+        r = await post(c, naver=str(OUTSIDE), kakao=str(OUTSIDE)); assert r.status_code == 400 and "네이버" in r.json()["detail"], r.text
+        assert repository.get_setting(download_roots.NAVER_ROOT_SETTING_KEY) == str(BASE)
+        print("5) 저장돼 있던 허용 밖 값은 그대로 두면 통과, 바꾸면 항목 이름과 함께 거부 OK")
+
+        # Scenario 6: 허용 목록의 모양 — 후행 슬래시/중복은 그대로 동작하고, "/" 를 적으면 전부 허용(관리자의 선택), 잘못된 항목은 무시하되 알 수 있다
+        use_allowed(f"{OUTSIDE}/, {OUTSIDE}")
+        assert (await post(c, naver=str(sub))).status_code == 200 and (await post(c, naver=str(lookalike))).status_code == 400
+        use_allowed("/")
+        assert (await post(c, naver=str(lookalike))).status_code == 200
+        use_allowed("relative/dir, ,/abs/ok")
+        assert download_roots.ignored_allowed_entries(get_settings()) == ["relative/dir"], download_roots.ignored_allowed_entries(get_settings())
+        assert download_roots.allowed_roots(get_settings()) == [get_settings().download_root, "/abs/ok"]
+        use_allowed("")
+        assert download_roots.ignored_allowed_entries(get_settings()) == []
+        print("6) 허용 목록 모양/무시된 항목 알림 OK")
 
 
 asyncio.run(main())

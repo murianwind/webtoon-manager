@@ -50,8 +50,22 @@ def host_path_of(container_path: str, settings) -> str:
 
 def allowed_roots(settings) -> list[str]:
     """설정 화면/복원이 "다운로드 폴더"로 받아 주는 폴더들: DOWNLOAD_ROOT와 환경변수 ALLOWED_DOWNLOAD_ROOTS(쉼표로 구분, 절대 경로만)."""
-    extra = [item.strip() for item in settings.allowed_download_roots.split(",")]
-    return [settings.download_root, *(item for item in extra if Path(item).is_absolute())]
+    return [settings.download_root, *(item for item in _allowed_entries(settings) if Path(item).is_absolute())]
+
+
+def _allowed_entries(settings) -> list[str]:
+    return [item for item in (part.strip() for part in settings.allowed_download_roots.split(",")) if item]
+
+
+def ignored_allowed_entries(settings) -> list[str]:
+    """ALLOWED_DOWNLOAD_ROOTS에 적었지만 절대 경로가 아니라서 무시되는 항목(시작할 때 경고하려고)."""
+    return [item for item in _allowed_entries(settings) if not Path(item).is_absolute()]
+
+
+def warn_ignored_allowed_entries(logger, settings) -> None:
+    ignored = ignored_allowed_entries(settings)
+    if ignored:
+        logger.warning("환경변수 ALLOWED_DOWNLOAD_ROOTS의 항목이 절대 경로가 아니라서 무시합니다: %s", ", ".join(ignored))
 
 
 def is_allowed_root(path: str, settings) -> bool:

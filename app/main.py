@@ -19,7 +19,7 @@ from starlette.types import Scope
 from app.api.routes import router as api_router
 from app.discord_bot import start_bot, stop_bot
 from app.log_redaction import RedactingFilter
-from app import job_status, kakao_catalog, kakao_records, report_dispatch, repository
+from app import download_roots, job_status, kakao_catalog, kakao_records, report_dispatch, repository
 from app.config import get_settings, warn_removed_env_variables
 from app.scheduler import create_scheduler
 from app.tracker import ensure_default_tags_seeded
@@ -37,6 +37,7 @@ def _configure_logging() -> None:
 async def lifespan(app: FastAPI):
     _configure_logging()
     warn_removed_env_variables(logging.getLogger(__name__))  # 예전 환경변수가 남아 있으면 조용히 무시되지 않게 알린다
+    download_roots.warn_ignored_allowed_entries(logging.getLogger(__name__), get_settings())  # 허용 목록에 잘못 적은 항목이 조용히 버려지지 않게 알린다
     ensure_default_tags_seeded()
     await asyncio.to_thread(job_status.restore_last_runs)  # 재시작해도 수동 실행 화면에 마지막 실행의 결과와 로그가 남게
     await start_bot()

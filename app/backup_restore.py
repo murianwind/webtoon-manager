@@ -48,7 +48,8 @@ def _reset_unusable_download_roots(settings) -> list[str]:
             repository.set_setting(key, None)
             warnings.append(
                 f"{label} 다운로드 폴더({value})가 허용된 폴더 밖이라서 기본 폴더로 되돌렸습니다. "
-                "그 폴더를 쓰려면 환경변수 ALLOWED_DOWNLOAD_ROOTS에 추가한 뒤 설정에서 다시 고르세요."
+                "그대로 두면 이미 받은 작품을 기본 폴더에서 처음부터 다시 받을 수 있으니, 환경변수 ALLOWED_DOWNLOAD_ROOTS에 그 폴더를 추가한 뒤 "
+                "설정 > 다운로드 폴더에서 다시 고르세요."
             )
         elif value and not Path(value).is_dir():
             repository.set_setting(key, None)

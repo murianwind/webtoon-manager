@@ -20,7 +20,7 @@
 - `app/log_redaction.py`: 디스코드 웹훅/봇 토큰, 카카오페이지 서명 주소의 `token`/`signature`/`credential` 값, 저장된 카카오 로그인 쿠키 값을 로그에서 가립니다.
 - `app/report_seen.py`: 다운로드 리포트가 같은 회차를 두 번 보고하지 않게, 이미 보고한 회차(받은/실패한 회차, 미등록 작품의 새 에피소드)를 기억합니다. 전송이 성공한 뒤에만 기록하고, 테스트 발송은 기록하지 않습니다.
 - `app/kakao_authors.py`: 카카오페이지 작품 "정보"의 글/그림/원작 구분을 읽어 관심 작가 등록 규칙(원작자 우선, 없으면 글 작가, 그림 작가 제외)을 적용합니다.
-- `app/download_roots.py`: 네이버/카카오 다운로드 폴더를 정하는 곳. 폴더를 쓰는 코드는 모두 여기를 거칩니다. 설정 저장(`app_settings._validate_download_folder`)과 복원(`backup_restore._reset_unusable_download_roots`)은 `is_allowed_root`로 같은 검사를 합니다: `DOWNLOAD_ROOT` 아래이거나 환경변수 `ALLOWED_DOWNLOAD_ROOTS`(쉼표로 구분한 절대 경로) 아래만 받습니다(심볼릭 링크는 실제 위치로 비교). 인증이 없는 앱이라 설정 하나로 서버의 아무 폴더나 다운로드 폴더가 되는 것을 막기 위한 것이고, 이미 저장된 값은 건드리지 않습니다(새로 저장·복원할 때만 검사). 테스트: `tests/backend/test_download_folder_allowlist.py`.
+- `app/download_roots.py`: 네이버/카카오 다운로드 폴더를 정하는 곳. 폴더를 쓰는 코드는 모두 여기를 거칩니다. 설정 저장(`app_settings._validate_download_folder`)과 복원(`backup_restore._reset_unusable_download_roots`)은 `is_allowed_root`로 같은 검사를 합니다: `DOWNLOAD_ROOT` 아래이거나 환경변수 `ALLOWED_DOWNLOAD_ROOTS`(쉼표로 구분한 절대 경로) 아래만 받습니다(심볼릭 링크는 실제 위치로 비교). 인증이 없는 앱이라 설정 하나로 서버의 아무 폴더나 다운로드 폴더가 되는 것을 막기 위한 것이고, 이미 저장된 값은 건드리지 않습니다(새로 저장·복원할 때만 검사하고, 저장돼 있던 값과 같은 값은 검사하지 않아서 화면이 두 폴더를 함께 보내도 한쪽만 바꿀 수 있습니다). 허용 목록에 절대 경로가 아닌 항목을 적으면 무시하고 시작할 때 경고합니다. 테스트: `tests/backend/test_download_folder_allowlist.py`.
 - 80줄이 넘는 함수는 "지금 동작을 그대로 고정하는" 특성 테스트를 먼저 쓴 뒤 단계별 작은 함수로 나눴습니다. 새로 큰 함수가 생기면 같은 방식으로 다루세요.
 
 ## 테스트
