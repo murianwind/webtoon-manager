@@ -78,7 +78,7 @@ assert report["status"] == "restored"
 reenter = " | ".join(report["reenter"])
 assert "디스코드 웹훅" in reenter and "카카오페이지 로그인 쿠키" in reenter and "성인 인증" in reenter and "봇 토큰" in reenter, reenter     # 비밀값은 백업에 없으니 다시 입력
 warnings = " | ".join(report["warnings"])
-assert "카카오페이지 구독 작품 1개의 폴더가 없습니다" in warnings and "자동 다운로드가 그 작품을 처음부터 전부 받습니다" in warnings, warnings    # 폴더가 안 붙은 새 컨테이너의 위험
+assert "카카오페이지 구독 작품 1개의 폴더가 없습니다" in warnings and "받은 회차 기록이 있는 작품은 기록에 없는 회차만 받고" in warnings and "기록이 없는 작품은 자동 다운로드가 처음부터 전부 받습니다" in warnings, warnings    # 폴더가 안 붙은 새 컨테이너의 위험
 assert "rclone" in warnings                                                                                          # rclone 원격을 쓰는 아카이빙 대상이 있는데 설정 파일이 없음
 print("3) 다시 입력할 항목/환경 경고 OK")
 
