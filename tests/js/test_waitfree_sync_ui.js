@@ -83,5 +83,9 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   failing.run("window.__p = loadWaitfreeSyncSetting();"); await failing.w.__p; await idle();
   f$("waitfree-sync-toggle").checked = true; f$("waitfree-sync-toggle").dispatchEvent(new failing.w.Event("change")); await idle();
   ok(f$("waitfree-sync-toggle").checked === false && /저장 실패/.test(f$("waitfree-sync-save-result").textContent), "저장 실패 시 되돌림: " + f$("waitfree-sync-save-result").textContent);
+  // Scenario 7: 제목 링크의 모양은 웹툰 전체 목록의 제목 링크와 같다 — 글자색은 주변과 같고, 평소에는 밑줄이 없고, 마우스를 올리면 밑줄
+  const css = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "app", "static", "style.css"), "utf8");
+  ok(/\.waitfree-title a\s*\{[^}]*color:\s*inherit[^}]*text-decoration:\s*none/.test(css), "예정 목록 제목 링크: 글자색 상속 + 밑줄 없음");
+  ok(/\.waitfree-title a:hover\s*\{[^}]*text-decoration:\s*underline/.test(css), "예정 목록 제목 링크: 마우스를 올리면 밑줄");
   done();
 })();
