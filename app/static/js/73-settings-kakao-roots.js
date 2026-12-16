@@ -98,7 +98,7 @@ async function refreshWaitfreeSchedule() {
     for (const item of data.items) {
       const li = document.createElement("li");
       const seconds = Math.round((new Date(item.due_at).getTime() - Date.now()) / 1000);
-      li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title">${escapeHtml(item.title)}</span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
+      li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title"><a href="${escapeHtml(kakaoContentUrl(item.title_id))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a></span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
       list.appendChild(li);
     }
     document.getElementById("waitfree-schedule-empty").classList.toggle("hidden", data.items.length > 0);
