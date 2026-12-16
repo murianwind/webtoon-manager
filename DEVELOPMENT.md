@@ -499,3 +499,11 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 - **사유 로그**: `KakaoPageClient._rejection_reason`이 `대여권 사용에 실패했습니다(HTTP 200, 결과 코드 9: 사용 불가)`처럼 HTTP 상태 + 서버의 `result_code`/`message`를 한 줄로 만들어 기존 진행 로그 줄에 그대로 붙습니다(기다무 사용도 같음).
 - **테스트**: `tests/backend/test_episode_history_trigger.py`(저장/조회/API, 카카오 수동·정기·수동 실행, 거절 vs 이용권 없음), `test_download_job.py`·`test_download_trigger_split.py`(구분이 안쪽 함수까지 전해짐), `test_naver_auto_download.py`·`test_naver_manual_download.py`, `test_backup_restore.py`(열 보존/옛 백업).
 
+
+## 다크모드: 시스템 설정에 따라 자동 (선택 설정 없음)
+
+- **동작**: 기기(PC·모바일)의 라이트/다크 설정을 그대로 따릅니다(자동 설정이면 시간대에 맞춰 바뀜). 사용자가 고르는 설정, 저장값, JS는 없습니다.
+- **구조**: `style.css` 맨 위 `:root`가 라이트 값, 바로 아래 `@media (prefers-color-scheme: dark) { :root { … } }`가 **같은 이름의 변수**를 어두운 값으로 다시 정의합니다. `:root`의 `color-scheme: light dark`와 `index.html`의 `<meta name="color-scheme">`는 입력창·선택 상자·스크롤바 같은 기본 부품과 첫 화면의 흰 깜빡임을 맞춥니다. 어두운 배경에서도 그대로 읽히는 `--accent`, `--warn`만 다크에서 다시 정의하지 않습니다.
+- **색 추가 규칙**: 규칙 안에 색을 직접 적지 말고 변수를 씁니다. 새 변수는 `:root`(라이트)와 다크 블록 **두 곳에** 정의합니다. 상태 배지·칩은 연한 배경(`--xxx-bg`)과 글자(`--xxx-fg`) 쌍입니다. 예외는 브랜드 색(`.platform-badge`, `.badge.new-episode`/`new-release`, `.kp-*` 상태 배지)뿐이며 어두운 배경에서도 흰 글자가 읽힙니다.
+- **테스트**: `tests/js/test_dark_mode_css.js`가 CSS 글자를 읽어 (1) 라이트/다크 변수 이름이 맞는지, (2) 쓰는 변수가 모두 정의됐는지, (3) `:root` 밖에 색이 직접 적히지 않았는지, (4) `color-scheme` 선언을 확인합니다. jsdom은 색을 그리지 못하므로 실제 모양은 PC·모바일에서 눈으로 봐야 합니다.
+- **참고**: `--radius`는 `style.css`에서 쓰지만 정의가 없고(원래부터), `--nav-h`는 `10-tabs.js`가 값을 넣습니다. 둘 다 색이 아니라 이번 변경과 무관합니다.
