@@ -18,6 +18,11 @@ const vars = (body) => Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([
 const light = lightMatch ? vars(lightMatch[1]) : {};
 const dark = darkMedia ? vars(darkMedia[1]) : {};
 
+// Scenario 0: 이 테스트가 읽는 CSS 모양 — :root 블록 두 개가 "{ 변수들 }" 한 덩어리여야 한다(안에 }나 중첩 규칙이 들어가면 못 읽는다).
+// 못 읽으면 아래 검사들이 영문 모를 이유로 실패하므로, 원인을 먼저 알려 준다
+ok(!!lightMatch, "라이트 :root { … } 블록을 읽지 못했다 — :root 안에 }나 중첩 규칙이 생기지 않았는지, 이 테스트의 정규식을 맞춰야 하는지 확인");
+ok(!!darkMedia, "다크 @media (prefers-color-scheme: dark) { :root { … } } 블록을 읽지 못했다 — 안에 }나 다른 규칙이 섞이지 않았는지, 이 테스트의 정규식을 맞춰야 하는지 확인");
+
 // Scenario 1: 시스템이 다크이면 색 변수를 어두운 값으로 다시 정의한다
 ok(!!darkMedia, "@media (prefers-color-scheme: dark) 안에 :root 변수 덮어쓰기가 있다");
 ok(Object.keys(light).length > 20, "라이트 기본 변수가 정의돼 있다(상태 배지·칩 색 포함): " + Object.keys(light).length + "개");
@@ -38,6 +43,7 @@ ok(undefinedVars.length === 0, "var()로 쓰는 색 변수는 :root에 모두 �
 ok(!/var\(\s*--[\w-]+\s*,\s*#/.test(withoutComments), "var()의 기본값으로 밝은 색을 적지 않는다");
 
 // Scenario 3: :root 밖의 규칙에는 색을 직접 적지 않는다(브랜드 색 예외)
+// 브랜드 색 예외 목록 — 새 브랜드 색 클래스(예: 새 .kp-* 상태 배지)를 추가하면 여기 정규식도 함께 고친다(DEVELOPMENT.md '다크모드' 절)
 const BRAND = /^(\.platform-badge(\.platform-\w+)?|\.badge\.new-episode|\.badge\.new-release|\.kp-(badge|free|owned|locked|waitfree|rental|waitfree-wait|rental-needed|done))$/;
 const rest = withoutComments.replace(/(?:^|\})\s*:root\s*\{[^}]*\}/g, "}").replace(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{[^}]*\}\s*\}/g, "");
 const literal = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|:\s*(?:white|black)\b/;
