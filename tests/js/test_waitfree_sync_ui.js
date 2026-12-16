@@ -33,6 +33,16 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   ok(/(후|곧 시작|분 안)/.test(r[0]) && /(후|곧 시작|분 안)/.test(r[1]), "남은 시간 표시: " + JSON.stringify(r));
   ok(/다운로드 예정/.test($("waitfree-schedule-box").textContent), "목록 제목 '다운로드 예정'");
 
+  // Scenario 2-2: 제목은 카카오페이지 작품 화면으로 가는 링크(새 창). 웹툰 전체 목록의 제목 링크와 같은 주소·방식. 제목의 특수문자는 글자 그대로 보인다
+  const links = () => [...w.document.querySelectorAll("#waitfree-schedule-list li .waitfree-title a")];
+  ok(links().length === 2 && links()[0].getAttribute("href") === "https://page.kakao.com/content/1" && links()[1].getAttribute("href") === "https://page.kakao.com/content/2", "제목이 카카오 작품 주소 링크: " + links().map((a) => a.getAttribute("href")));
+  ok(links().every((a) => a.target === "_blank" && /noopener/.test(a.rel)) && links()[0].textContent === "도굴왕: 엔드라인", "새 창으로 열리고 opener를 끊는다");
+  const keep = items;
+  items = [{ title_id: 9, title: "<b>A&B</b>", next_at: "2026-10-13T12:00:00+00:00", due_at: "2026-10-13T12:01:10+00:00" }];
+  run("window.__p = refreshWaitfreeSchedule();"); await w.__p; await idle();
+  ok(links().length === 1 && links()[0].textContent === "<b>A&B</b>" && !w.document.querySelector("#waitfree-schedule-list b"), "제목 특수문자는 태그로 해석되지 않는다");
+  items = keep; run("window.__p = refreshWaitfreeSchedule();"); await w.__p; await idle();
+
   // Scenario 3: 남은 시간 표기(순수 함수)
   const t = (sec) => { run(`window.__t = waitfreeRemainingText(${sec});`); return w.__t; };
   ok(t(-5) === "곧 시작" && t(30) === "1분 안에" && t(90) === "1분 후" && t(45 * 60) === "45분 후" && t(2 * 3600 + 13 * 60) === "2시간 13분 후" && t(3 * 3600) === "3시간 후" && t(26 * 3600) === "1일 2시간 후", "남은 시간 표기: " + [-5, 30, 90, 2700, 7980, 10800, 93600].map(t).join(" | "));
