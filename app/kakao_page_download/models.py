@@ -256,11 +256,16 @@ def normalize_subtitle(subtitle: str) -> str:
     return " ".join(_file_safe(subtitle).split())
 
 
+# 작품 제목 바로 뒤에 붙는 구분 기호(공백, 하이픈 계열, 콜론) — 부제목 앞에서만 뗀다
+_SUBTITLE_LEADING_SEPARATORS = " \t-–—:"
+
+
 def derive_subtitle(title: str, series_title: str) -> str:
-    """카카오페이지 회차 제목은 "작품제목 26화"처럼 작품 제목이 앞에 붙어 있어서, 그걸 뺀 "26화"를 부제목으로 쓴다."""
+    """카카오페이지 회차 제목은 "작품제목 26화"처럼 작품 제목이 앞에 붙어 있어서, 그걸 뺀 "26화"를 부제목으로 쓴다.
+    "작품제목- 88화"처럼 작품 제목 뒤에 구분 기호가 붙은 경우도 있어서, 뺀 뒤 앞에 남은 구분 기호와 공백도 뗀다(→ "88화")."""
     text = (title or "").strip()
     if series_title and text.startswith(series_title):
-        rest = text[len(series_title):].strip()
+        rest = text[len(series_title):].lstrip(_SUBTITLE_LEADING_SEPARATORS)
         if rest:
             return rest
     return text
