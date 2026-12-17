@@ -16,7 +16,12 @@ _GCM_TAG_BYTES = 16
 
 
 class DecryptError(Exception):
-    """키가 없거나 형식이 맞지 않거나, 데이터가 이 키로 풀리지 않는다."""
+    """키가 없거나 형식이 맞지 않거나, 데이터가 이 키로 풀리지 않는다.
+    retryable: 다시 받으면 결과가 달라질 수 있는가 — 키 문제는 다시 받아도 같고, 데이터 문제(짧거나 인증 실패)는 받다가 끊긴 경우일 수 있다."""
+
+    def __init__(self, message: str, *, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 def decrypt_image(data: bytes, decrypt_key: str | None) -> bytes:
@@ -29,8 +34,8 @@ def decrypt_image(data: bytes, decrypt_key: str | None) -> bytes:
     if len(key) not in (16, 24, 32):
         raise DecryptError(f"복호화 키 길이가 맞지 않습니다({len(key)}바이트)")
     if len(data) < _IV_BYTES + _GCM_TAG_BYTES:
-        raise DecryptError("받은 데이터가 너무 짧습니다")
+        raise DecryptError("받은 데이터가 너무 짧습니다", retryable=True)
     try:
         return AESGCM(key).decrypt(data[:_IV_BYTES], data[_IV_BYTES:], None)
     except InvalidTag as e:
-        raise DecryptError("키가 맞지 않거나 데이터가 손상되었습니다") from e
+        raise DecryptError("키가 맞지 않거나 데이터가 손상되었습니다", retryable=True) from e

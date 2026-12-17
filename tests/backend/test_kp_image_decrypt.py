@@ -149,5 +149,44 @@ async def run():
     print("5) 못 풀면 회차 실패 — zip도 기록도 남기지 않음 OK")
 
 
+    # ═══ 시나리오 6: 다시 받아도 결과가 같은 키 문제는 재시도·대기 없이 바로 실패, 데이터 문제(손상 가능)는 재시도한다 ═══
+    def image_fetches(c): return sum(1 for m, u in c._session.calls if "page-edge.kakao.com" in u)
+    client = new_client(lambda i: encrypt(PLAIN[i], KEYS[i]), viewer_json(keys=None))
+    urls = await client.viewer_image_urls(1, 2)
+    assert await client.download_image(urls[0]) is None and image_fetches(client) == 1, f"키 없음인데 {image_fetches(client)}번 받음"
+    client = new_client(lambda i: encrypt(PLAIN[i], KEYS[i]), viewer_json(keys=["!!!"] * 3))
+    urls = await client.viewer_image_urls(1, 2)
+    assert await client.download_image(urls[0]) is None and image_fetches(client) == 1, "키 형식 오류인데 재시도함"
+    client = new_client(lambda i: b"x" * 64, viewer_json())
+    urls = await client.viewer_image_urls(1, 2)
+    assert await client.download_image(urls[0]) is None and image_fetches(client) > 1, "손상 가능한 데이터는 다시 받아 봐야 함"
+    print("6) 키 문제는 재시도 없이 실패, 데이터 문제는 재시도 OK")
+
+    # ═══ 시나리오 7: 같은 주소가 처음엔 암호화, 다음 목록 조회에서는 암호화 없음으로 오면 이전 키로 풀려 하지 않는다 ═══
+    encrypted_first = {"on": True}
+    def body_of(i): return encrypt(PLAIN[i], KEYS[i]) if encrypted_first["on"] else PLAIN[i]
+    def viewer_now(): return viewer_json() if encrypted_first["on"] else viewer_json(encrypted=False, keys=None)
+    def handler(method, url, params):
+        if "viewer/data" in url: return FakeResp(200, viewer_now())
+        if "page-edge.kakao.com" in url: return FakeResp(200, body=body_of(URLS.index(url)), ctype="application/octet-stream")
+        raise AssertionError(url)
+    client = kp.KakaoPageClient(FakeSession(handler), dict(COOKIES), 10)
+    urls = await client.viewer_image_urls(1, 2)
+    assert (await client.download_image(urls[0]))[0] == PLAIN[0]
+    encrypted_first["on"] = False
+    urls = await client.viewer_image_urls(1, 2)
+    got = await client.download_image(urls[0])
+    assert got is not None and got[0] == PLAIN[0], "비암호화로 바뀐 주소에 이전 키를 적용함"
+    assert len(client._encrypted_image_keys) == 0, "키 맵이 새 목록 기준으로 갱신되지 않음"
+    print("7) 목록 조회마다 키 맵 갱신 OK (옛 키 잔존 없음)")
+
+    # ═══ 시나리오 8: 키 길이 24·32바이트(AES-192/256)도 풀린다 ═══
+    from app.kakao_page_download.image_decrypt import decrypt_image
+    for size in (16, 24, 32):
+        key = base64.urlsafe_b64encode(os.urandom(size)).decode().rstrip("=")
+        assert decrypt_image(encrypt(PLAIN[0], key), key) == PLAIN[0], size
+    print("8) 키 길이 16/24/32바이트 OK")
+
+
 asyncio.run(run())
 print("\n전부 통과")

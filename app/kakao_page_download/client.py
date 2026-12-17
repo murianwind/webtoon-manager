@@ -278,10 +278,10 @@ class KakaoPageClient:
         image_data = ((data.get("viewer_data") or {}).get("imageDownloadData")) or {}
         files = image_data.get("files") or []
         urls = [f["secureUrl"] for f in sorted(files, key=lambda f: f.get("no", 0)) if f.get("secureUrl")]
-        if image_data.get("isEncrypted") is True:  # 이미지가 암호화돼 내려온다 — 받을 때 풀 수 있게 주소별 키를 기억해 둔다
-            for f in files:
-                if f.get("secureUrl"):
-                    self._encrypted_image_keys[f["secureUrl"]] = f.get("decryptKey")
+        # 이미지가 암호화돼 내려오면(isEncrypted) 받을 때 풀 수 있게 주소별 키를 기억한다. 목록을 받을 때마다 새로 채워서 옛 키가 남지 않게 한다
+        self._encrypted_image_keys = (
+            {f["secureUrl"]: f.get("decryptKey") for f in files if f.get("secureUrl")} if image_data.get("isEncrypted") is True else {}
+        )
         if not urls:
             self.last_failure = f"이미지 목록이 비어 있음(result_code={data.get('result_code')})"
             log.warning("카카오페이지 이미지 목록이 비어 있습니다 (series_id=%s, product_id=%s): result_code=%s", series_id, product_id, data.get("result_code"))
@@ -323,6 +323,8 @@ class KakaoPageClient:
                             except DecryptError as e:
                                 log.warning("카카오페이지 이미지를 풀지 못했습니다 (%s%s): %s", target.host, target.path, e)
                                 self.last_failure = f"이미지 복호화 실패({e})"
+                                if not e.retryable:
+                                    return None  # 키 문제는 다시 받아도 같다 — 재시도·대기 없이 실패
                             else:
                                 return body, response.headers.get("Content-Type", "")
                     else:
