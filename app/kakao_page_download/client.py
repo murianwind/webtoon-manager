@@ -11,6 +11,7 @@ import aiohttp
 from yarl import URL
 
 from app import kakao_api, kakao_page_auth
+from app.kakao_page_download.image_decrypt import DecryptError, decrypt_image
 
 from app.kakao_page_download.models import (
     ABOUT_URL,
@@ -77,6 +78,7 @@ class KakaoPageClient:
         self._timeout = aiohttp.ClientTimeout(total=timeout_seconds)
         self.cookies = dict(cookies)
         self.cookies_changed = False
+        self._encrypted_image_keys: dict[str, str | None] = {}  # 암호화된 이미지의 주소 → decryptKey(없으면 None). viewer_image_urls가 채우고 download_image가 푼다
         self.last_failure: str | None = None  # 가장 최근 받기 실패의 원인(화면 로그 한 줄에 붙인다). 새 회차를 받기 시작할 때 지운다
         self.last_waitfree_charged_at: str | None = None  # 가장 최근 기다무 사용 응답이 알려 준 다음 충전 시각(waitfree_charged_at)
         self.last_waitfree_period_minutes: int = 0  # 가장 최근 이용권 조회가 알려 준 기다무 충전 주기(분) — 못 받았으면 0
@@ -273,8 +275,13 @@ class KakaoPageClient:
             if status:
                 log.warning("카카오페이지 이미지 목록을 받지 못했습니다 (series_id=%s, product_id=%s): HTTP %s", series_id, product_id, status)
             return None
-        files = (((data.get("viewer_data") or {}).get("imageDownloadData") or {}).get("files")) or []
+        image_data = ((data.get("viewer_data") or {}).get("imageDownloadData")) or {}
+        files = image_data.get("files") or []
         urls = [f["secureUrl"] for f in sorted(files, key=lambda f: f.get("no", 0)) if f.get("secureUrl")]
+        # 이미지가 암호화돼 내려오면(isEncrypted) 받을 때 풀 수 있게 주소별 키를 기억한다. 목록을 받을 때마다 새로 채워서 옛 키가 남지 않게 한다
+        self._encrypted_image_keys = (
+            {f["secureUrl"]: f.get("decryptKey") for f in files if f.get("secureUrl")} if image_data.get("isEncrypted") is True else {}
+        )
         if not urls:
             self.last_failure = f"이미지 목록이 비어 있음(result_code={data.get('result_code')})"
             log.warning("카카오페이지 이미지 목록이 비어 있습니다 (series_id=%s, product_id=%s): result_code=%s", series_id, product_id, data.get("result_code"))
@@ -294,6 +301,12 @@ class KakaoPageClient:
         log.warning("카카오페이지 감상 기록에 실패했습니다 (series_id=%s, product_id=%s): HTTP %s", series_id, product_id, status)
         return False
 
+    def _decrypt_if_encrypted(self, url: str, body: bytes) -> bytes:
+        """viewer/data가 암호화됐다고 알려 준 이미지면 키로 풀어서, 아니면 받은 그대로 돌려준다. 풀 수 없으면 DecryptError."""
+        if url not in self._encrypted_image_keys:
+            return body
+        return decrypt_image(body, self._encrypted_image_keys[url])
+
     async def download_image(self, url: str) -> tuple[bytes, str] | None:
         """이미지 하나를 (바이트, Content-Type)으로. 실패하면 잠깐 쉬고 몇 번 더 시도하고, 그래도 안 되면 None.
         서명된 주소(token/signature)는 한 글자만 달라져도 404가 되어서, 주소를 다시 인코딩하지 않고 받은 그대로 보낸다."""
@@ -305,7 +318,15 @@ class KakaoPageClient:
                     if response.status == 200:
                         body = await response.read()
                         if body:
-                            return body, response.headers.get("Content-Type", "")
+                            try:
+                                body = self._decrypt_if_encrypted(url, body)
+                            except DecryptError as e:
+                                log.warning("카카오페이지 이미지를 풀지 못했습니다 (%s%s): %s", target.host, target.path, e)
+                                self.last_failure = f"이미지 복호화 실패({e})"
+                                if not e.retryable:
+                                    return None  # 키 문제는 다시 받아도 같다 — 재시도·대기 없이 실패
+                            else:
+                                return body, response.headers.get("Content-Type", "")
                     else:
                         # 토큰/서명은 남기지 않고, 어느 서버의 어느 경로가 어떤 응답이었는지만 기록한다(원인 파악용)
                         snippet = (await response.text(errors="replace"))[:120].replace("\n", " ") if response.status != 200 else ""
