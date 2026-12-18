@@ -1,7 +1,7 @@
-"""일반 대여권(RT01/RT02) 사용 — 실제 캡처(대여권.har, 무적자·모범택시 캡처)의 응답 형태를 따른다.
+"""일반 대여권(RT01/RT02)과 선물권(RT06) 사용 — 실제 캡처(대여권.har, 무적자·모범택시 캡처)의 응답 형태를 따른다.
 
 - ready_to_use: available.ticket_rental_type "RT01" 또는 "RT02"(작품마다 다름), my.ticket_rental_count(작품별 보유 장수), single.waitfree_block, series.is_waitfree
-- ticket/use: POST product_id + ticket_type=(서버가 알려 준 RT01/RT02) → 성공하면 그 회차가 대여 중(RAT2)이 된다
+- ticket/use: POST product_id + ticket_type=(서버가 알려 준 RT01/RT02/RT06) → 성공하면 그 회차가 대여 중(RAT2)이 된다
 - 쓰는 곳은 "기다무로 못 여는 회차"뿐(기다무 불가 회차이거나 기다무가 없는 작품). 결제/구매 주소는 코드에 없다.
 """
 import asyncio
@@ -54,11 +54,24 @@ async def client_level():
     site = Site([item(1)], ticket_type="RT02")
     ok, reason, _, refused = await client(site).use_rental_ticket(5001)
     assert not ok and site.posts == [] and "기다무" in reason, reason
-    # Scenario 3: 서버가 알려 주는 이용권이 대여권(RT01/RT02)이 아니면(선물권 RT06 등) 쓰지 않는다
-    for kind in ("RT06", "RT05", "RT03", None):
+    # Scenario 3: 서버가 알려 주는 이용권이 대여권(RT01/RT02)이나 선물권(RT06)이 아니면(기다무 RT05, 모르는 종류, 없음) 쓰지 않는다
+    for kind in ("RT05", "RT03", None):
         site = Site([item(1, blocked=True)], ticket_type=kind)
         ok, reason, _, refused = await client(site).use_rental_ticket(5001)
         assert not ok and site.posts == [], (kind, reason)
+    # Scenario 3-1: 선물권(RT06)도 대여권과 똑같이 쓴다 — 서버가 알려 준 종류 그대로 한 번만 쓰고, 남은 장수를 돌려준다.
+    #   (실제 사례: SSS급 죽어야 사는 헌터 154화 — 서버가 "가능한 이용권: RT06"이라고 알려 줌, 화면에는 "대여권 1장")
+    site = Site([item(1, blocked=True)], ticket_type="RT06")
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
+    assert ok and remaining == 2 and site.rental == 2 and refused is False, (ok, reason, remaining)
+    assert site.posts == [("v1/ticket/use", {"product_id": 5001, "ticket_type": "RT06"})], site.posts
+    # Scenario 3-2: RT06도 보유 0장이면 쓰지 않고, 기다무로 열 수 있는 회차에는 쓰지 않는다
+    site = Site([item(1, blocked=True)], rental=0, ticket_type="RT06")
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
+    assert not ok and site.posts == [] and remaining == 0, reason
+    site = Site([item(1)], ticket_type="RT06")
+    ok, reason, _, refused = await client(site).use_rental_ticket(5001)
+    assert not ok and site.posts == [] and "기다무" in reason, reason
     # Scenario 4: 기다무로 열 수 있는 회차(기다무가 있는 작품의 일반 잠긴 회차)에는 쓰지 않는다 — 낭비 방지
     site = Site([item(1)])
     ok, reason, _, refused = await client(site).use_rental_ticket(5001)
@@ -113,6 +126,12 @@ async def auto_download():
     assert names(root / "작품") == ["0001_1화.zip", "0002_2화.zip", "0003_3화.zip"], names(root / "작품")
     assert [p[1] for p in use_posts(site)] == [{"product_id": 5002, "ticket_type": "RT01"}, {"product_id": 5003, "ticket_type": "RT01"}]
     assert r.ticket_needed is not None and r.ticket_needed.number == 4
+    # Scenario 10-1: 선물권(RT06)만 있는 작품도 자동 다운로드가 대여권처럼 번호순으로 쓴다
+    root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True)], rental=1, ticket_type="RT06")
+    r = await run(site, use_rental_tickets=True)
+    assert r.downloaded == [1, 2] and r.rental_used == [2] and r.rental_remaining == 0, (r.downloaded, r.rental_used)
+    assert [p[1] for p in use_posts(site)] == [{"product_id": 5002, "ticket_type": "RT06"}], use_posts(site)
+    assert r.ticket_needed is not None and r.ticket_needed.number == 3
     # Scenario 11: 기다무 한 장과 대여권을 함께 — 기다무로 열 수 있는 첫 잠긴 회차는 기다무(RT05), 그 뒤 기다무 불가 회차는 대여권(RT01)
     root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2), item(3, blocked=True), item(4, blocked=True)], rental=5, waitfree=True)
     r = await run(site, use_rental_tickets=True)
@@ -203,7 +222,7 @@ def no_purchase():
     source = inspect.getsource(kp)
     for forbidden in ("ticket/buy", "/store/", "store/view", "inven/", "cash"):
         assert forbidden not in source.replace("cash_amount", ""), forbidden
-    assert kp.RENTAL_TICKET_TYPES == ("RT01", "RT02") and kp.WAITFREE_TICKET_TYPE == "RT05"
+    assert kp.RENTAL_TICKET_TYPES == ("RT01", "RT02", "RT06") and kp.WAITFREE_TICKET_TYPE == "RT05"   # 쓰는 이용권 종류는 이것뿐(일반 대여권, 선물권, 기다무) — 늘리려면 이 테스트를 의식적으로 바꿔야 한다
     # 이 모듈만이 아니라 앱 전체(파이썬/자바스크립트)에 구매 주소가 없다
     root = Path(kp.__file__).resolve().parent
     for path in list(root.rglob("*.py")) + list((root / "static").rglob("*.js")):
