@@ -181,7 +181,7 @@ async def enrich_one(
     repository.update_genres_and_tags(title_id, info.genres_ko, info.tags)
     repository.update_is_paused(title_id, info.is_paused)
     repository.update_is_new(title_id, info.is_new)
-    # 연재 요일(작품 정보 API)도 조회 결과로 저장한다 — 요일별 목록에서 빠진 휴재 작품의 요일을 전체 재동기화/신작 스캔이 한 번에 채운다(목록에 있으면 목록의 요일이 우선).
+    # 연재 요일(작품 정보 API)도 조회 결과로 저장한다 — 요일별 목록에서 빠진 휴재 작품의 요일을 작가/태그 동기화/신작 스캔이 한 번에 채운다(목록에 있으면 목록의 요일이 우선).
     if info.weekdays or info.is_finished:  # 요일이 비어 있고 완결도 아니면 저장하지 않는다 — "요일 없음"으로 기록하면 요일 조회(모바일 페이지 폴백)가 일주일 동안 다시 안 묻는다
         weekdays.save_lookup(title_id, info.weekdays, http=200, finished=info.is_finished)
     tracked = repository.get(title_id)
@@ -423,7 +423,7 @@ async def refresh_inactive_metadata(session: aiohttp.ClientSession, settings: Se
     """
     구독중(active)이 아닌(구독해제/제외됨) 웹툰들의 정보(태그/장르/휴재/신작 등)를
     가볍게 갱신한다. 신작 스캔(scan_subscriptions_for_updates)은 구독중인 것만
-    처리하기 때문에, 구독해제/제외됨은 사용자가 수동으로 "지금 전체 재동기화"를
+    처리하기 때문에, 구독해제/제외됨은 사용자가 수동으로 "작가/태그 동기화"를
     누르지 않는 한 계속 예전 정보(빈 태그, 신작 여부 등)로 남아있는 문제가 있었다 —
     이걸 신작 스캔이 돌 때마다 자동으로 같이 처리해서, 수동 재동기화가 항상 필요하지
     않도록 한다. 저자를 "등록된 작가"로 올리지는 않는다(구독한 게 아니므로).
@@ -448,7 +448,7 @@ async def refresh_inactive_kakao_status(settings: Settings, *, all_batches: bool
     """구독 중이 아닌(구독해제/제외됨) 카카오 작품의 연재 상태(완결/휴재/서비스 종료)를 알아내 저장한다. 카카오 요일 목록은 연재 중인 작품만 담고
     완결 여부는 다운로드를 끝냈을 때만 저장돼서, 받지 않는 작품은 완결이나 서비스가 끝난 작품도 제외됨에 그대로 보였다.
     아직 안 알아본(또는 다시 볼 때가 된) 작품만 묻는다 — 기본(신작 스캔)은 한 번에 LOOKUP_BATCH개까지만 하고 다음 스캔에서 이어서 한다.
-    all_batches=True("지금 전체 재동기화")면 LOOKUP_BATCH개씩 끝까지 이어서 하고, 묶음 사이에 BATCH_REST_SECONDS만큼 쉰다(카카오에 몰리지 않게).
+    all_batches=True("작가/태그 동기화")면 LOOKUP_BATCH개씩 끝까지 이어서 하고, 묶음 사이에 BATCH_REST_SECONDS만큼 쉰다(카카오에 몰리지 않게).
     묶음마다 progress("N/전체")로 진행 상황을 알린다. 못 알아낸 작품도 결과가 저장돼(일시 오류는 하루 동안 다시 안 묻는다) 목록이 줄어들므로 끝나지 않는 일은 없다.
     완결(on_issue N)은 DB에 완결로 저장하고(다시 연재하면 해제), 작품 정보가 없으면(404/410) 서비스 종료로 기록한다. 일시 오류는 상태를 바꾸지 않는다.
     상태를 알아낸 작품 수를 돌려준다."""

@@ -2,35 +2,10 @@
 // (index.html에서 파일 이름 순서대로 로드된다 — 클래식 스크립트라 최상위 선언은 전역으로 공유된다)
 // ── 작가/태그 관리 (별도 페이지) ───────────────────────────
 
-let registryPollTimer = null;
-
 async function loadRegistryPage() {
   await loadAuthorList();
   await loadTagList();
   await loadKakaoAuthorList();
-  await refreshRegistryJobStatuses();
-}
-
-document.getElementById("btn-resync-registry").addEventListener("click", async () => {
-  await apiCall("/api/registry/resync", { method: "POST" });
-  startRegistryPolling();
-});
-
-async function refreshRegistryJobStatuses() {
-  let statuses;
-  try {
-    statuses = await apiCall("/api/jobs/status");
-  } catch (e) {
-    return;
-  }
-  applyJobStatusToLabel(statuses.registry, "registry-resync-status", "재동기화 중...", true);
-
-  if (statuses.registry?.status !== "running") {
-    loadAuthorList();
-    loadTagList();
-    if (kakaoWebtoonsEnabled) loadKakaoAuthorList(); // 카카오 작가도 함께 채워졌으니 목록을 새로 불러온다
-    stopRegistryPolling();
-  }
 }
 
 // 작업 상태를 한 줄 문구로 — 실행 중에는 runningText, showProgress를 켜면 최신 로그 줄의 내용(앞의 "시각 — "은 뗀다)을 덧붙여 오래 걸리는 작업의 진행 상황을 보여 준다.
@@ -44,18 +19,6 @@ function applyJobStatusToLabel(st, elementId, runningText, showProgress = false)
   else if (st.status === "success") el.textContent = "완료됨";
   else if (st.status === "error") el.textContent = "실패 (통합 이력 탭 참고)";
   else el.textContent = "";
-}
-
-function startRegistryPolling() {
-  stopRegistryPolling();
-  refreshRegistryJobStatuses();
-  registryPollTimer = setInterval(refreshRegistryJobStatuses, 2000);
-}
-function stopRegistryPolling() {
-  if (registryPollTimer) {
-    clearInterval(registryPollTimer);
-    registryPollTimer = null;
-  }
 }
 
 // 칩 하나를 만든다. selected=true면 파란 "선택됨" 칩(× 아이콘, 클릭 시 onAction),
@@ -121,7 +84,7 @@ function renderRegisteredAuthors() {
   container.innerHTML = "";
   if (registered.length === 0) {
     container.innerHTML =
-      '<p class="chip-empty-message">구독중인 웹툰이 없거나, 아직 저자 정보를 확인하지 못했습니다. "지금 전체 재동기화"를 눌러보세요.</p>';
+      '<p class="chip-empty-message">구독중인 웹툰이 없거나, 아직 저자 정보를 확인하지 못했습니다. "수동 실행" 탭의 "작가/태그 동기화"를 눌러보세요.</p>';
     return;
   }
   for (const a of registered) {

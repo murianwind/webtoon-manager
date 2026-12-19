@@ -2,7 +2,7 @@
 
 배경: 휴재 중인 성인(18세) 작품은 요일별 목록에서 빠지고, 로그인 없이 읽는 모바일 작품 페이지에도 요일 칸이 없어서 "기타"에 남았다(실제 사례: 소꿉친구 컴플렉스 목요, 화스트 페이스 일요 —
 둘 다 휴재). 실제 응답(HAR 캡처)의 작품 정보 API에는 publishDayOfWeekList가 있다. 그래서 요일 조회는 정보 API가 먼저이고, 요일을 못 얻을 때만(완결이 아닌데 비어 있거나 요청이 실패)
-예전의 모바일 작품 페이지로 한 번 더 확인한다. 정보를 받는 곳(enrich_one — 전체 재동기화/신작 스캔)은 그 요일도 같이 저장한다.
+예전의 모바일 작품 페이지로 한 번 더 확인한다. 정보를 받는 곳(enrich_one — 작가/태그 동기화/신작 스캔)은 그 요일도 같이 저장한다.
 """
 import asyncio
 import json
@@ -60,7 +60,7 @@ assert look(site(info=ConnectionError("a"), page=ConnectionError("b"))) == Title
 assert look(site(info=FakeResponse(200, empty), page=FakeResponse(200, text="<html>요일 없는 페이지</html>"))) == TitlePage(status=200, days=[], finished=False, paused=True), "정보 API가 말한 완결/휴재 여부를 유지"
 print("4) 상태 남기기 OK")
 
-# Scenario 5: 정보를 받는 곳(enrich_one)이 요일도 조회 결과에 저장한다 — 요일별 목록에 없는 휴재 작품의 요일을 전체 재동기화/신작 스캔이 한 번에 채운다. 완결 여부와 HTTP 200도 함께(진단용)
+# Scenario 5: 정보를 받는 곳(enrich_one)이 요일도 조회 결과에 저장한다 — 요일별 목록에 없는 휴재 작품의 요일을 작가/태그 동기화/신작 스캔이 한 번에 채운다. 완결 여부와 HTTP 200도 함께(진단용)
 INFO = {}
 async def fake_info(session, title_id, timeout): return INFO.get(title_id)
 naver_api.fetch_title_info = fake_info

@@ -1,4 +1,4 @@
-// "지금 전체 재동기화"(작가/태그 관리) 버튼 옆 상태 문구 — 몇 분 걸릴 수 있는 작업(카카오 40개씩 쉬어 가며 확인)이라 실행 중에는 최신 진행 상황을 함께 보여 준다.
+// "작가/태그 동기화"(수동 실행 화면) 상태 문구 — 몇 분 걸릴 수 있는 작업(카카오 40개씩 쉬어 가며 확인)이라 실행 중에는 최신 진행 상황을 함께 보여 준다.
 // 로그 한 줄은 "시각 — 내용" 형태라 시각은 떼고 내용만. 끝나면 "완료됨", 오류면 안내. (다른 화면의 같은 함수 사용처는 예전처럼 고정 문구)
 const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
@@ -6,7 +6,7 @@ const { makeApp, idle, ok, done } = require("./harness");
   const { w, calls, run } = makeApp({ "/api/registry/resync": {}, "/api/jobs/status": () => ({ registry }), "/api/authors/interested": [], "/api/authors/candidates": [], "/api/tags/catalog": [], "/api/watched-tags": [] });
   await idle();
   const label = () => w.document.getElementById("registry-resync-status").textContent;
-  const poll = async () => { run("refreshRegistryJobStatuses();"); await idle(); };
+  const poll = async () => { run("refreshJobStatus();"); await idle(); };
 
   // Scenario 1: 실행 중 — 로그가 없으면 "재동기화 중...", 있으면 마지막 줄의 내용(시각 제외)을 덧붙인다
   await poll(); ok(label() === "재동기화 중...", "로그 없음: " + label());

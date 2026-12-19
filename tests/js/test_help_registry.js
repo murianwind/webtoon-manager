@@ -18,18 +18,8 @@ const { makeApp, idle, ok, done } = require("./harness");
     ok(!help.hidden && btn.getAttribute("aria-expanded") === "true", `${title}: 누르면 열린다`);
     w.document.body.click();
   }
-  // Scenario 1-1: 맨 위 "지금 전체 재동기화" 설명은 그 버튼 바로 옆 ? 안에 있다
-  const resyncBtn = w.document.getElementById("btn-resync-registry");
-  const resyncHelp = resyncBtn.nextElementSibling;
-  ok(resyncHelp && resyncHelp.classList.contains("help") && resyncHelp.querySelector(".help-text").textContent.includes("작가/태그를 다시 채웁니다") && resyncHelp.querySelector(".help-btn").getAttribute("aria-label") === "전체 재동기화 도움말", "재동기화 설명은 버튼 옆 ? 안에 있다");
-
-  // Scenario 1-2: 재동기화 ?는 상태 문구와 같은 줄(같은 .registry-resync-row)에 있고 aria-controls가 말풍선 id와 일치한다
-  const row = resyncBtn.parentElement;
-  ok(row.classList.contains("registry-resync-row") && row.contains(w.document.getElementById("registry-resync-status")) && row.contains(resyncHelp), "재동기화 ?는 버튼·상태 문구와 같은 줄");
-  const rb = resyncHelp.querySelector(".help-btn");
-  ok(rb.getAttribute("aria-controls") === resyncHelp.querySelector(".help-text").id, "aria-controls가 말풍선 id와 일치");
   // Scenario 1-3: 한 카드의 ?가 열려 있을 때 다른 카드의 ?를 누르면 먼저 열린 것이 닫힌다
-  const authorBtn = cardOf("작가").querySelector(".help-btn");
+  const authorBtn = cardOf("작가").querySelector(".help-btn"), rb = cardOf("카카오웹툰 작가").querySelector(".help-btn");
   rb.click(); authorBtn.click();
   ok(rb.getAttribute("aria-expanded") === "false" && authorBtn.getAttribute("aria-expanded") === "true" && w.document.querySelectorAll(".help.open").length === 1, "다른 카드의 ?를 누르면 앞의 것은 닫힌다");
   w.document.body.click();

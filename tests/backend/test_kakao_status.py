@@ -73,7 +73,7 @@ asyncio.run(tracker.refresh_inactive_kakao_status(get_settings())); saved = kaka
 assert saved["100"]["http"] is None and saved["100"]["on_issue"] is None and len(saved) == kakao_status.LOOKUP_BATCH, len(saved)
 print("4) 한 작품 실패 격리 OK")
 
-# Scenario 6: "지금 전체 재동기화"용 — all_batches면 40개씩 끝까지 이어서 확인하고, 묶음 사이에 BATCH_REST_SECONDS만큼 쉰다(카카오에 몰리지 않게). 묶음마다 진행 상황을 알린다.
+# Scenario 6: "작가/태그 동기화"용 — all_batches면 40개씩 끝까지 이어서 확인하고, 묶음 사이에 BATCH_REST_SECONDS만큼 쉰다(카카오에 몰리지 않게). 묶음마다 진행 상황을 알린다.
 # 한 작품이 실패해도(그 결과는 저장돼 하루 동안 다시 안 묻는다) 무한히 돌지 않고 끝난다. 기본 호출(all_batches 없음)은 예전처럼 한 묶음만
 for i in range(150, 200): repository.upsert_new_kakao_webtoon(i, f"더많음{i}", status=repository.STATUS_EXCLUDED)
 async def any_status(self, series_id): asked.append(series_id); return (200, {"on_issue": "Y"})
@@ -98,7 +98,7 @@ repository.set_setting(kakao_status.LOOKUP_KEY, None); sleeps.clear(); messages.
 failed = asyncio.run(asyncio.wait_for(tracker.refresh_inactive_kakao_status(get_settings(), all_batches=True, progress=messages.append), 10))
 assert failed == 0 and len(kakao_status.get_lookup()) == total and len(messages) == batches, "전부 실패해도 끝난다(실패도 기록돼 다시 안 묻는다)"
 tracker.asyncio.sleep = _real_sleep
-print("6) 전체 재동기화용 끝까지 이어 확인 OK")
+print("6) 작가/태그 동기화용 끝까지 이어 확인 OK")
 
 # Scenario 7: 요일/판매 상태 — 요일별 목록에 없는 연재(Y)/휴재(P) 작품은 작품 개요에서 연재 요일을 알아내 저장하고(요일별 목록에 있는 작품과 완결/종료/판매 중지는 개요를 묻지 않는다),
 # 판매 중지(state ST62 — 실제 사례 록사나: on_issue는 Y 그대로)는 완결처럼 가린다. 개요를 못 받으면 요일 없음(상태 확인은 그대로 성공)

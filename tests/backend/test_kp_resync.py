@@ -1,4 +1,4 @@
-"""지금 전체 재동기화 — 카카오: 작품 정보(글/그림/원작)로 관심 작가 등록 + 글 작가 저장, 상태별 규칙, 실패 격리, 네이버와 함께 실행.
+"""작가/태그 동기화 — 카카오: 작품 정보(글/그림/원작)로 관심 작가 등록 + 글 작가 저장, 상태별 규칙, 실패 격리, 네이버와 함께 실행.
 그리고 카카오 구독해제/제외됨 작품의 완결·서비스 종료 확인(40개씩 묶음으로 끝까지, 카카오 관리를 켰을 때만)."""
 import asyncio
 import httpx
@@ -59,7 +59,7 @@ async def main():
     before = watched(); await tracker.resync_kakao_registry(client, settings); assert watched() == before
     print("2) 재실행 OK (멱등)")
 
-    # ── 3. 전체 재동기화 API: 카카오 관리를 켰을 때만 카카오를 함께 ──
+    # ── 3. 작가/태그 동기화 API: 카카오 관리를 켰을 때만 카카오를 함께 ──
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:
         async def run_resync():
             calls.clear(); status_calls.clear(); job_status.start("registry")
@@ -75,7 +75,7 @@ async def main():
         repository.set_setting("kakao_webtoons_enabled", "1"); st = await run_resync()
         assert st["status"] == "success" and "원작1" in watched() and "글2" in watched() and sorted(calls) == [1, 2, 3, 4, 5, 6, 7]
         text = "\n".join(st["log"]); assert "카카오 작가 재동기화 시작" in text and "완료" in text, text[-300:]
-        print("3) 전체 재동기화 API OK (카카오 관리 켰을 때만 함께, 로그/상태)")
+        print("3) 작가/태그 동기화 API OK (카카오 관리 켰을 때만 함께, 로그/상태)")
 
         # ── 3b. 같은 버튼이 카카오 구독해제/제외됨 작품의 완결·서비스 종료도 확인한다(구독 중은 안 묻는다) — 켰을 때만, 진행 로그와 함께 ──
         repository.set_setting("kakao_webtoons_enabled", "0"); st = await run_resync(); assert status_calls == [], "꺼져 있으면 확인하지 않는다"
