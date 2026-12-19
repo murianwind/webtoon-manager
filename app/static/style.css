@@ -599,6 +599,8 @@ select {
 .manual-run-buttons button {
   white-space: nowrap; /* 버튼 글자는 줄바꿈하지 않는다 */
 }
+.manual-run-buttons .help-btn { padding: 0; }
+.manual-run-buttons .help { margin-left: 0; align-self: center; } /* 줄 맨 앞의 ? — 제목 옆용 왼쪽 여백은 없앤다 */
 .manual-run-buttons .run-target-select {
   max-width: 100%; /* 선택 상자가 화면보다 커지지 않는다 */
 }
