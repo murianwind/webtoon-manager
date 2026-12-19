@@ -79,7 +79,7 @@ async def kakao_manual():
             await _o(0.02)
     log_text = "\n".join(st["log"])
     assert rows() == [(1, "success", "", "manual"), (2, "failed", "이용권 사용 거절", "manual"), (3, "success", "", "manual")], rows()
-    assert "2번 회차: 대여권 사용에 실패했습니다(HTTP 200, 결과 코드 9: 사용 불가) — 건너뜀" in log_text, log_text
+    assert "2번 회차: 대여권 사용(RT01)에 실패했습니다(HTTP 200, 결과 코드 9: 사용 불가) — 건너뜀" in log_text, log_text
     print("3) 카카오 수동: 수동 구분 + 거절 회차 실패 기록 + 사유 로그 OK")
 
     # Scenario 4: 대여권이 없어서 건너뛴 회차(요청을 보내지 않음)는 실패로 기록하지 않는다
@@ -122,7 +122,7 @@ async def kakao_auto():
     assert rows("2") == [(1, "success", "", "scheduled"), (2, "failed", "이용권 사용 거절", "scheduled")] and failures == [], (rows("2"), failures)
     assert len(use_posts(site)) == 1
     log_text = "\n".join(job_status.snapshot()["download"]["log"])
-    assert "2번 회차: 대여권 사용에 실패했습니다(HTTP 200, 결과 코드 9: 사용 불가) — 이 작품의 대여권 사용은 여기서 멈춥니다" in log_text, log_text
+    assert "2번 회차: 대여권 사용(RT01)에 실패했습니다(HTTP 200, 결과 코드 9: 사용 불가) — 이 작품의 대여권 사용은 여기서 멈춥니다" in log_text, log_text
     print("5) 카카오 정기: 정기 구분 + 거절 회차 실패 기록 + 사유 로그 OK")
 
     # Scenario 6: 정기 스케줄이 아니라 "수동 실행"(실행 화면)으로 돈 경우는 같은 이력이 "수동"으로 남는다

@@ -140,12 +140,12 @@ async def main():
     assert r.downloaded == [1] and site3.posts == []
     print("3) 자동 OK (잠긴 첫 회차만 기다무로 받음, 한 장이라 그 뒤는 대기, 없거나 막힌 회차는 건드리지 않음)")
 
-    # ── 4. 선물권/결제는 절대 쓰지 않는다 ──
+    # ── 4. 기다무 사용은 RT05만 — 선물권(RT06)은 대여권 경로(test_kp_rental_ticket)에서만 쓰고, 결제는 절대 쓰지 않는다 ──
     for kind in ("RT06", "TT01", ""):
         s = Site(locked, ticket_type=kind, gift=3); root4 = Path(tempfile.mkdtemp())
         r = await kp.run_download(client(s), series_id=1, title=None, download_root=str(root4), max_episodes=20)
         assert r.downloaded == [1] and s.posts == [], (kind, s.posts)
-    print("4) RT05 이외에는 쓰지 않음 OK (선물권 RT06, 결제형 TT01, 빈 값 모두 ticket/use를 부르지 않음)")
+    print("4) 기다무 사용은 RT05 이외에는 쓰지 않음 OK (RT06, 결제형 TT01, 빈 값 모두 기다무로는 ticket/use를 부르지 않음)")
 
     # ── 5. 수동: 잠긴 회차를 골라 받기 (기다무 한 장) ──
     site = Site([item(1, "작품 1화", free=True), item(2, "작품 2화"), item(3, "작품 3화")]); root = Path(tempfile.mkdtemp())

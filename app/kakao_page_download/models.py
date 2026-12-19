@@ -52,7 +52,7 @@ WAITFREE_TICKET_TYPE = "RT05"  # 기다무 대여권
 
 
 TICKET_REFUSED_NOTE = "이용권 사용 거절"  # 이용권 사용을 서버로 보냈는데 열리지 않은 회차를 다운로드 이력에 실패로 남길 때의 사유(자세한 이유는 실행 이력 로그에 있다)
-RENTAL_TICKET_TYPES = ("RT01", "RT02")  # 일반 대여권(작품마다 구매해 둔 것, 3일 대여) — 작품에 따라 서버가 RT01 또는 RT02로 알려 준다(실제 캡처: 모범택시 RT01, 무적자 RT02). 기다무와 이 둘만 쓴다. 선물권(RT06) 등은 쓰지 않고, 결제/구매는 아예 없다
+RENTAL_TICKET_TYPES = ("RT01", "RT02", "RT06")  # 대여권으로 쓰는 이용권 — 일반 대여권(작품마다 구매해 둔 것, 3일 대여)은 작품에 따라 서버가 RT01 또는 RT02로 알려 주고(실제 캡처: 모범택시 RT01, 무적자 RT02), 선물권은 RT06으로 알려 준다(SSS급 죽어야 사는 헌터 154화). 셋 다 같은 규칙으로 쓴다. 기다무(RT05)는 따로 다루고, 결제/구매는 아예 없다
 
 
 _IMAGE_SLIDE_TYPE = "SD03"  # 이미지 회차(그 밖의 종류는 동영상 등이라 받지 않는다)
@@ -119,7 +119,7 @@ class Episode:
 class TicketInfo:
     """작품의 이용권 현황 — 카카오페이지 작품 화면의 "대여권 N장 | 소장권 N장 | 기다무" 표시와 같은 값."""
 
-    rental_count: int = 0  # 대여권(선물권 등)
+    rental_count: int = 0  # 대여권(일반 대여권과 선물권)
     own_count: int = 0  # 소장권
     waitfree_ready: bool = False  # 지금 기다무를 쓸 수 있음
     waitfree_available_at: str | None = None  # 기다무를 다시 쓸 수 있게 되는 시각(쓸 수 없을 때)
