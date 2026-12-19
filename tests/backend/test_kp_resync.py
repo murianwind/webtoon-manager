@@ -74,7 +74,7 @@ async def main():
         assert calls == [] and watched() == {} and st["status"] == "success"                                            # 꺼져 있으면 카카오는 건드리지 않는다
         repository.set_setting("kakao_webtoons_enabled", "1"); st = await run_resync()
         assert st["status"] == "success" and "원작1" in watched() and "글2" in watched() and sorted(calls) == [1, 2, 3, 4, 5, 6, 7]
-        text = "\n".join(st["log"]); assert "카카오 작가 재동기화 시작" in text and "완료" in text, text[-300:]
+        text = "\n".join(st["log"]); assert "카카오 작가 동기화 시작" in text and "완료" in text, text[-300:]
         print("3) 작가/태그 동기화 API OK (카카오 관리 켰을 때만 함께, 로그/상태)")
 
         # ── 3b. 같은 버튼이 카카오 구독해제/제외됨 작품의 완결·서비스 종료도 확인한다(구독 중은 안 묻는다) — 켰을 때만, 진행 로그와 함께 ──

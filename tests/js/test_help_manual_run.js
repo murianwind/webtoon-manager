@@ -9,7 +9,7 @@ const { makeApp, idle, ok, done } = require("./harness");
   ok(rows.length === 2 && rows.every((r) => r.lastElementChild.classList.contains("help")), "버튼 줄 맨 끝이 ?다(다른 화면처럼 제목/버튼 뒤)");
   const text = rows[0].lastElementChild.querySelector(".help-text");
   const lines = [...text.querySelectorAll(".help-line")];
-  ok(lines.length === 3 && /^빠른 상태 스캔/.test(lines[0].textContent.trim()) && /^메타 동기화/.test(lines[1].textContent.trim()) && /^작가\/태그 동기화/.test(lines[2].textContent.trim()), "설명 세 줄(빠른 상태 스캔 / 메타 동기화 / 작가/태그 동기화)");
+  ok(lines.length === 4 && /^신작 스캔 실행/.test(lines[0].textContent.trim()) && /^빠른 상태 스캔/.test(lines[1].textContent.trim()) && /^메타 동기화/.test(lines[2].textContent.trim()) && /^작가\/태그 동기화/.test(lines[3].textContent.trim()), "설명 네 줄(신작 스캔 실행 / 빠른 상태 스캔 / 메타 동기화 / 작가/태그 동기화)");
   ok(text.textContent.includes("요일을 모르는 작품") && text.textContent.includes("새로 교체"), "설명 내용이 그대로 있다");
   const btn = rows[0].lastElementChild.querySelector(".help-btn");
   ok(btn.getAttribute("aria-label") === "조회·동기화 버튼 설명 도움말" && btn.getAttribute("aria-controls") === text.id && text.hidden, "접근성 이름·aria-controls·처음엔 닫힘");

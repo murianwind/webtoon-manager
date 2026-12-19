@@ -292,13 +292,13 @@ async def resync_registry():
     async def _run():
         settings = get_settings()
         job_status.start("registry")
-        job_status.log_line("registry", "작가/태그 재동기화 시작")
+        job_status.log_line("registry", "작가/태그 동기화 시작")
         try:
             async with aiohttp.ClientSession() as session:
                 count = await tracker.resync_registry(session, settings)
             kakao_count = None
             if await asyncio.to_thread(repository.get_setting, "kakao_webtoons_enabled") == "1":
-                job_status.log_line("registry", "카카오 작가 재동기화 시작")
+                job_status.log_line("registry", "카카오 작가 동기화 시작")
                 async with kakao_page_download.new_session() as kakao_session:
                     kakao_client = kakao_page_download.client_or_anonymous(kakao_session, settings.request_timeout_seconds)
                     kakao_count = await tracker.resync_kakao_registry(kakao_client, settings)

@@ -511,7 +511,7 @@ async def resync_registry(session: aiohttp.ClientSession, settings: Settings) ->
     """
     targets = repository.list_all()  # 제외됨도 포함 — 구독 상태와 무관하게 저자/태그 정보는 채워야 함
     if not targets:
-        job_status.log_line("registry", "재동기화 대상 웹툰이 없습니다")
+        job_status.log_line("registry", "동기화 대상 웹툰이 없습니다")
         return 0
 
     semaphore = asyncio.Semaphore(settings.artist_scan_concurrency)
@@ -543,7 +543,7 @@ async def resync_kakao_registry(client: kakao_page_download.KakaoPageClient, set
     """
     rows = list(repository.get_kakao_webtoons_map().values())
     if not rows:
-        job_status.log_line("registry", "재동기화 대상 카카오 웹툰이 없습니다")
+        job_status.log_line("registry", "동기화 대상 카카오 웹툰이 없습니다")
         return 0
 
     semaphore = asyncio.Semaphore(settings.artist_scan_concurrency)

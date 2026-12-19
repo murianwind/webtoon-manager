@@ -18,7 +18,7 @@ const { makeApp, idle, ok, done } = require("./harness");
   run("loadJobHistory();"); await idle();
   ok([...w.document.querySelectorAll("h2")].some((h) => h.textContent.trim() === "실행 이력") && ![...w.document.querySelectorAll("h2")].some((h) => h.textContent.trim() === "통합 이력"), "제목: 실행 이력");
   const got = entries().map(summary);
-  ok(JSON.stringify(got) === JSON.stringify([["아카이빙", "정기"], ["아카이빙", "수동"], ["신작 스캔", ""], ["작가/태그 재동기화", "수동"]]), "이름과 구분: " + JSON.stringify(got));
+  ok(JSON.stringify(got) === JSON.stringify([["아카이빙", "정기"], ["아카이빙", "수동"], ["신작 스캔", ""], ["작가/태그 동기화", "수동"]]), "이름과 구분: " + JSON.stringify(got));
   ok(entries()[0].querySelector(".job-history-trigger").className.includes("trigger-scheduled") && entries()[1].querySelector(".job-history-trigger").className.includes("trigger-manual"), "구분 배지 모양");
   ok(entries()[0].querySelector(".badge.job-success").textContent.trim() === "성공" && entries()[1].querySelector(".badge.job-error").textContent.trim() === "실패", "결과 배지는 그대로 한글");
 

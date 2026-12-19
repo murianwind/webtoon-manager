@@ -8,11 +8,11 @@ const { makeApp, idle, ok, done } = require("./harness");
   const label = () => w.document.getElementById("registry-resync-status").textContent;
   const poll = async () => { run("refreshJobStatus();"); await idle(); };
 
-  // Scenario 1: 실행 중 — 로그가 없으면 "재동기화 중...", 있으면 마지막 줄의 내용(시각 제외)을 덧붙인다
-  await poll(); ok(label() === "재동기화 중...", "로그 없음: " + label());
+  // Scenario 1: 실행 중 — 로그가 없으면 "동기화 중...", 있으면 마지막 줄의 내용(시각 제외)을 덧붙인다
+  await poll(); ok(label() === "동기화 중...", "로그 없음: " + label());
   registry = { status: "running", log: ["2026-11-03T01:00:00+00:00 — 작가/태그 재동기화 시작", "2026-11-03T01:00:30+00:00 — 카카오 구독해제/제외됨 상태 확인 40/105개 진행"] };
-  await poll(); ok(label() === "재동기화 중... 카카오 구독해제/제외됨 상태 확인 40/105개 진행", "마지막 줄(시각 제외): " + label());
-  registry = { status: "running", log: ["시각 없는 줄"] }; await poll(); ok(label() === "재동기화 중... 시각 없는 줄", "시각 구분이 없으면 줄 그대로: " + label());
+  await poll(); ok(label() === "동기화 중... 카카오 구독해제/제외됨 상태 확인 40/105개 진행", "마지막 줄(시각 제외): " + label());
+  registry = { status: "running", log: ["시각 없는 줄"] }; await poll(); ok(label() === "동기화 중... 시각 없는 줄", "시각 구분이 없으면 줄 그대로: " + label());
 
   // Scenario 2: 끝나면 "완료됨"(진행 문구는 사라진다), 오류면 안내
   registry = { status: "success", log: ["2026-11-03T01:05:00+00:00 — 끝"] }; await poll(); ok(label() === "완료됨", "완료: " + label());

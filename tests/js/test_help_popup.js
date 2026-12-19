@@ -174,6 +174,12 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
   // ── Scenario 9-1: 말풍선 안에는 블록 요소(div/p)를 넣지 않는다 — .help-text는 span(구문 요소)이라서
   ok(doc.querySelectorAll(".help-text div, .help-text p").length === 0, "모든 .help-text 안에 div/p가 없다");
 
+  // ── Scenario 9-2: 말풍선 안에 항목이 여러 개면 항목 사이에 구분선이 있다(항목끼리 구분이 안 된다는 불편) — 같은 말풍선 안 .help-line끼리 이웃으로 이어져 있어야 규칙이 적용된다
+  const sepCss = bodyOf(".help-text .help-line + .help-line");
+  ok(/border-top\s*:\s*1px\s+solid\s+var\(--border\)/.test(sepCss) && /margin-top\s*:/.test(sepCss) && /padding-top\s*:/.test(sepCss), "항목 사이 구분선(연한 선 + 위아래 여백, 색은 변수): " + sepCss);
+  const multi = [...doc.querySelectorAll(".help-text")].filter((t) => t.querySelectorAll(".help-line").length > 1);
+  ok(multi.length >= 5 && multi.every((t) => [...t.querySelectorAll(".help-line")].every((l) => l.parentElement === t)), "여러 항목 말풍선 " + multi.length + "개 — 항목은 모두 말풍선의 바로 아래 자식이다");
+
   // ── Scenario 10: 죽은 코드 없음 — 쓰지 않게 된 낡은 규칙/함수가 남아 있지 않다
   const html = fs.readFileSync(path.join(__dirname, "..", "..", "app", "static", "index.html"), "utf8");
   const js = fs.readFileSync(path.join(__dirname, "..", "..", "app", "static", "js", "73-settings-kakao-roots.js"), "utf8");

@@ -56,8 +56,8 @@ const { makeApp, idle, ok, done } = require("./harness");
   ok(cells[1][0] === "폴더 일괄 이동" && cells[1][1] === "실패" && cells[1][2].includes("job-error"), "이력 2줄: " + cells[1]);
   ok(cells[2][0] === "다운로드" && cells[2][1] === "실패", "이력 3줄: " + cells[2]);
 
-  // Scenario 6: 작가/태그 재동기화 문구도 "이력 탭"을 가리킨다(설정 탭에는 실행 이력이 없다)
-  run("applyJobStatusToLabel({status:'error', log:[]}, 'registry-resync-status', '재동기화 중...');"); await idle();
-  ok(/이력 탭/.test(text("registry-resync-status")) && !/설정 탭/.test(text("registry-resync-status")), "재동기화 실패 안내: " + text("registry-resync-status"));
+  // Scenario 6: 작가/태그 동기화 문구도 "이력 탭"을 가리킨다(설정 탭에는 실행 이력이 없다)
+  run("applyJobStatusToLabel({status:'error', log:[]}, 'registry-resync-status', '동기화 중...');"); await idle();
+  ok(/이력 탭/.test(text("registry-resync-status")) && !/설정 탭/.test(text("registry-resync-status")), "동기화 실패 안내: " + text("registry-resync-status"));
   done();
 })();
