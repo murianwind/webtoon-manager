@@ -25,6 +25,7 @@
   --fav-border: #b6e4c9; --fav-bg: #eaf8f0; --fav-fg: #0b6b36; --fav-hover-bg: #d3f0e0; --fav-remove-fg: #4f8f6b;
   --day-chip-bg: #e8f8ef;
   --star-bg: #fff7df; --star-border: #f0d98c; --star-fg: #7a5800; --star-hover-bg: #ffefbf;
+  --help-shadow: rgba(0, 0, 0, 0.18);
   --backup-warn-fg: #b45309;
   --kp-wait-fg: #333; --kp-before-fg: #999;
   color-scheme: light dark; /* 입력창, 선택 상자, 스크롤바 같은 기본 부품도 시스템 설정을 따른다 */
@@ -56,6 +57,7 @@
     --fav-border: #245c3a; --fav-bg: #12301f; --fav-fg: #6ee7a0; --fav-hover-bg: #1a4a2e; --fav-remove-fg: #4ea173;
     --day-chip-bg: #12301f;
     --star-bg: #3a3010; --star-border: #6b5a1c; --star-fg: #f0d070; --star-hover-bg: #4a3d14;
+    --help-shadow: rgba(0, 0, 0, 0.6);
     --backup-warn-fg: #f59e0b;
     --kp-wait-fg: #d4d4d8; --kp-before-fg: #71717a;
   }
@@ -672,8 +674,31 @@ select {
 .backup-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .backup-actions .file-input-label { display: flex; align-items: center; gap: 8px; margin-left: 0; }
 .backup-actions .file-input-label input[type="file"] { margin-top: 0; }
-/* .hint는 입력칸에 바짝 붙이려고 위쪽 여백이 음수라서, 버튼 아래에 오면 버튼을 덮는다 */
-.hint-after-controls { margin-top: 0; }
+/* "?" 도움말: 버튼을 누르면 설명이 그 옆에 말풍선으로 열린다(16-help-popup.js). 색은 전부 변수라 다크 모드를 따른다 */
+.help { position: relative; display: inline-block; vertical-align: middle; margin-left: 6px; font-size: 13px; font-weight: 400; }
+.help-btn { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1; }
+.help-btn:hover, .help.open .help-btn { color: var(--accent); border-color: var(--accent); }
+.help-text {
+  position: absolute; left: 0; top: calc(100% + 8px); z-index: 30;
+  width: max-content; max-width: min(380px, 80vw); max-height: 60vh; overflow-y: auto;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--card); color: var(--text); box-shadow: 0 6px 20px var(--help-shadow);
+  font-size: 12px; font-weight: 400; line-height: 1.6; text-align: left; white-space: normal; cursor: auto;
+}
+.help-text[hidden] { display: none; }
+.help-text::before { /* 말풍선 꼬리 */
+  content: ""; position: absolute; top: -6px; left: 5px; width: 10px; height: 10px; transform: rotate(45deg);
+  background: var(--card); border-left: 1px solid var(--border); border-top: 1px solid var(--border);
+}
+/* 체크박스(라벨)와 ?를 한 줄에 — ?가 라벨 안에 있으면 눌렀을 때 체크가 뒤집히므로 라벨 밖에 둔다 */
+.field-head { display: flex; align-items: center; margin-bottom: 10px; }
+.field-head .checkbox-label, .field-group .field-head label { margin-bottom: 0; }
+.field-head .help { margin-left: 2px; }
+/* 카드 제목 줄 — ?를 h2 밖에 둬서 제목(제목 이름)에 "도움말"이 섞이지 않게 한다 */
+.card-title { display: flex; align-items: center; margin: 0 0 12px; }
+.card-title h2 { margin: 0; }
+/* 스케줄 탭 맨 위 제목 줄 — 설명이 그 옆의 ?로 들어간다 */
+.panel-head { font-size: 13px; font-weight: 600; margin: 0 0 12px; }
 
 /* 수동 다운로드 테이블 */
 .manual-actions {
@@ -1234,3 +1259,10 @@ select {
 .clearable-wrap .input-clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); padding: 2px 8px; border: none; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
 .clearable-wrap .input-clear:hover { color: var(--text); border: none; }
 .clearable-wrap > input:placeholder-shown + .input-clear { display: none; }
+
+/* 좁은 화면: 말풍선을 화면 가운데에 연다(옆으로 넘치지 않게) */
+@media (max-width: 640px) {
+  .help { position: static; }
+  .help-text { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(100vw - 32px); max-width: 420px; }
+  .help-text::before { display: none; }
+}

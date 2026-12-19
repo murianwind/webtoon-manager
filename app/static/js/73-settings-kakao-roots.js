@@ -292,23 +292,22 @@ async function renderDownloadRootPicker(kind) {
   }
 }
 
-function downloadRootsStatusText(data) {
-  const part = (label, side) => (side.effective_host ? `${label}: ${side.effective_host} (컨테이너: ${side.effective})` : `${label}: ${side.effective}`);
-  return `현재 받는 폴더 — ${part("네이버", data.naver)}${kakaoWebtoonsEnabled ? ` / ${part("카카오페이지", data.kakao)}` : ""}`;
+// 서버가 알려 준 폴더 설정을 화면(선택기 두 개)에 반영한다 — 불러온 뒤와 저장한 뒤에 똑같이 쓴다(저장 때 서버가 값을 바꿔 돌려줘도 그대로 보인다)
+function applyDownloadRoots(data) {
+  downloadRootsInfo = data;
+  downloadRootDraft.naver = data.naver.path || "";
+  downloadRootDraft.kakao = data.kakao.path || "";
+  renderDownloadRootPicker("naver");
+  renderDownloadRootPicker("kakao");
 }
 
 async function loadDownloadRoots() {
   const statusEl = document.getElementById("download-roots-status");
   syncDownloadRootsVisibility();
   try {
-    const data = await apiCall("/api/settings/download-roots");
-    downloadRootsInfo = data;
-    downloadRootDraft.naver = data.naver.path || "";
-    downloadRootDraft.kakao = data.kakao.path || "";
-    renderDownloadRootPicker("naver");
-    renderDownloadRootPicker("kakao");
+    applyDownloadRoots(await apiCall("/api/settings/download-roots"));
     statusEl.classList.remove("error");
-    statusEl.textContent = downloadRootsStatusText(data);
+    statusEl.textContent = "";
   } catch (e) {
     statusEl.classList.add("error");
     statusEl.textContent = e.message;
@@ -322,8 +321,8 @@ document.getElementById("btn-download-roots-save").addEventListener("click", asy
   try {
     const body = { naver: downloadRootDraft.naver, kakao: downloadRootDraft.kakao };
     const data = await apiCall("/api/settings/download-roots", { method: "POST", body: JSON.stringify(body) });
-    downloadRootsInfo = data;
-    statusEl.textContent = `저장했습니다. ${downloadRootsStatusText(data)}`;
+    applyDownloadRoots(data);
+    statusEl.textContent = "저장했습니다.";
   } catch (e) {
     statusEl.classList.add("error");
     statusEl.textContent = e.message;
