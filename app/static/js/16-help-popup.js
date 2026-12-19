@@ -1,6 +1,6 @@
 // "?" 도움말 버튼: 눌러서 설명을 말풍선으로 열고, 다시 누르거나 바깥을 누르거나 Esc를 누르면 닫는다.
 // 마크업은 index.html에 미리 적혀 있다: <span class="help"><button class="help-btn">?</button><span class="help-text" hidden>설명</span></span>
-// 이벤트는 문서 한 곳에서 받아서(위임) 화면을 다시 그려도 항목마다 다시 달 필요가 없다. 말풍선 모양은 style.css의 .help-text.
+// 이벤트는 문서 한 곳에서 받아서(위임; 다른 코드가 stopPropagation()으로 클릭을 막아도 바깥 클릭으로 닫히도록 capture 단계에서) 화면을 다시 그려도 항목마다 다시 달 필요가 없다. 말풍선 모양은 style.css의 .help-text.
 // 열린 말풍선은 한 번에 하나뿐이다.
 const HELP_OPEN_CLASS = "open";
 
@@ -25,7 +25,7 @@ document.addEventListener("click", (event) => {
   const willOpen = !box.classList.contains(HELP_OPEN_CLASS);
   closeOpenHelp();
   if (willOpen) setHelpOpen(box, true);
-});
+}, true);
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;

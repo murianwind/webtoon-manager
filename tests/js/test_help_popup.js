@@ -85,6 +85,13 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
   doc.querySelector("nav button, .tab-btn, [data-page]").click();
   ok(doc.querySelectorAll(".help.open").length === 0, "열린 채로 페이지 탭을 바꾸면 닫힌다");
 
+  // 다른 코드가 stopPropagation()으로 클릭을 막는 버튼(이력 삭제 버튼 등)을 눌러도 열린 말풍선은 닫힌다
+  const stopper = doc.createElement("button"); stopper.addEventListener("click", (e) => e.stopPropagation()); doc.body.appendChild(stopper);
+  buttons[0].click();
+  stopper.click();
+  ok(buttons[0].getAttribute("aria-expanded") === "false" && doc.querySelectorAll(".help.open").length === 0, "stopPropagation 하는 버튼을 눌러도 말풍선이 닫힌다");
+  stopper.remove();
+
   // ── Scenario 6: 설명 내용이 하나도 사라지지 않았고, 알맞은 자리(카드 제목/항목 이름 옆)에 있다
   const CARD = true;
   const EXPECT = [
