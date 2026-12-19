@@ -72,6 +72,14 @@ async def client_level():
     site = Site([item(1)], ticket_type="RT06")
     ok, reason, _, refused = await client(site).use_rental_ticket(5001)
     assert not ok and site.posts == [] and "기다무" in reason, reason
+    # Scenario 3-3: RT06 사용을 서버가 거절하면 한 번만 보내고 실패로 돌려주며, 이유에 어떤 이용권이었는지(RT06)가 남는다 — 선물권이라 거절됐는지 나중에 구분할 수 있게
+    site = Site([item(1, blocked=True)], ticket_type="RT06", fail_use=[5001])
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
+    assert not ok and refused is True and len(use_posts(site)) == 1 and site.rental == 3 and "RT06" in reason, (ok, reason, refused)
+    # Scenario 3-4: RT06 사용 응답이 유실돼도 서버가 처리했다면 한 번만 보내고, 대여 중(RAT2)으로 확인해 성공 처리한다(이중 소모 방지)
+    site = Site([item(1, blocked=True)], ticket_type="RT06", lose_response=[5001])
+    ok, reason, remaining, refused = await client(site).use_rental_ticket(5001)
+    assert ok and remaining == 2 and len(use_posts(site)) == 1 and site.rental == 2, (ok, reason, remaining, site.posts)
     # Scenario 4: 기다무로 열 수 있는 회차(기다무가 있는 작품의 일반 잠긴 회차)에는 쓰지 않는다 — 낭비 방지
     site = Site([item(1)])
     ok, reason, _, refused = await client(site).use_rental_ticket(5001)
@@ -132,6 +140,10 @@ async def auto_download():
     assert r.downloaded == [1, 2] and r.rental_used == [2] and r.rental_remaining == 0, (r.downloaded, r.rental_used)
     assert [p[1] for p in use_posts(site)] == [{"product_id": 5002, "ticket_type": "RT06"}], use_posts(site)
     assert r.ticket_needed is not None and r.ticket_needed.number == 3
+    # Scenario 10-2: RT06 사용이 거절되면 ticket/use는 한 번만 보내고, 그 작품은 거기서 멈추며(뒤 회차에 쓰지 않음), 거절된 회차가 결과에 남는다
+    root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True)], rental=2, ticket_type="RT06", fail_use=[5002])
+    r = await run(site, use_rental_tickets=True)
+    assert r.downloaded == [1] and r.rental_used == [] and len(use_posts(site)) == 1 and r.open_refused and r.open_refused[0][0] == 2, (r.downloaded, r.open_refused, use_posts(site))
     # Scenario 11: 기다무 한 장과 대여권을 함께 — 기다무로 열 수 있는 첫 잠긴 회차는 기다무(RT05), 그 뒤 기다무 불가 회차는 대여권(RT01)
     root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2), item(3, blocked=True), item(4, blocked=True)], rental=5, waitfree=True)
     r = await run(site, use_rental_tickets=True)
@@ -210,6 +222,14 @@ async def manual_download():
     r = await sel(site, [4, 2, 3, 1], use_rental_tickets=True)
     assert r.downloaded == [1, 2, 3] and r.rental_used == [2, 3] and r.skipped_locked == [4] and r.rental_remaining == 0, (r.downloaded, r.rental_used, r.skipped_locked)
     assert [p[1]["product_id"] for p in use_posts(site)] == [5002, 5003]
+    # Scenario 18-1: 선물권(RT06)도 수동 다운로드에서 대여권처럼 확인 값이 있을 때 보유 수까지 쓴다
+    root = tempfile.mkdtemp(); site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True)], rental=1, ticket_type="RT06")
+    r = await sel(site, [1, 2, 3], use_rental_tickets=True)
+    assert r.downloaded == [1, 2] and r.rental_used == [2] and r.skipped_locked == [3] and r.rental_remaining == 0, (r.downloaded, r.rental_used, r.skipped_locked)
+    assert [p[1] for p in use_posts(site)] == [{"product_id": 5002, "ticket_type": "RT06"}], use_posts(site)
+    root = tempfile.mkdtemp(); site = Site([item(1, free=True), item(2, blocked=True)], rental=1, ticket_type="RT06")
+    r = await sel(site, [1, 2])                                   # 확인 값이 없으면 선물권도 쓰지 않는다
+    assert r.downloaded == [1] and r.skipped_locked == [2] and use_posts(site) == []
     # Scenario 19: 기다무로 열 수 있는 회차는 확인 값이 있어도 대여권으로 열지 않는다(기다무 규칙 그대로)
     root = tempfile.mkdtemp(); site = Site([item(1, free=True), item(2)], rental=3, waitfree=False)
     r = await sel(site, [1, 2], use_rental_tickets=True)

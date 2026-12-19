@@ -206,7 +206,7 @@ class KakaoPageClient:
 
     async def use_rental_ticket(self, product_id: int) -> tuple[bool, str, int | None, bool]:
         """회차 하나를 대여권(일반 대여권 RT01/RT02, 선물권 RT06 — 서버가 알려 주는 쪽)으로 연다. (성공 여부, 사람이 읽을 이유, 이 작품에 남은 대여권 수 또는 None, 거절 여부 — 사용 요청을 서버로 보냈는데 열리지 않았으면 True(응답을 못 받아 확인하지 못한 경우 포함), 요청을 보내기 전에 걸러졌으면 False).
-        서버가 이 회차에 쓸 수 있는 이용권이 RT01 또는 RT02(작품마다 다름)라고 알려 주고, 보유 대여권이 1장 이상이고, 기다무로 열 수 없는 회차(기다무가 없는 작품이거나
+        서버가 이 회차에 쓸 수 있는 이용권이 RT01/RT02/RT06(작품마다 다름)이라고 알려 주고, 보유 대여권이 1장 이상이고, 기다무로 열 수 없는 회차(기다무가 없는 작품이거나
         waitfree_block)일 때만 쓴다 — 기다무로 열 수 있는 회차에 대여권을 쓰는 낭비와 결제를 막는다. 사용 요청은 **한 번만** 보낸다:
         응답을 못 받았으면 서버가 처리했는지 다시 조회해서(대여 중이 됐는지) 판단하고, 절대 다시 보내지 않는다(이중 소모 방지)."""
         result = await self._ready_to_use(product_id, "대여권 확인")
@@ -227,7 +227,7 @@ class KakaoPageClient:
         if used is not None:
             if used.get("result_code") == 0:
                 return True, "대여권으로 열었습니다", count - 1, False
-            return False, self._rejection_reason("대여권 사용", status, used), count, True
+            return False, self._rejection_reason(f"대여권 사용({ticket_type})", status, used), count, True
         # 응답을 받지 못했다 — 서버가 처리했을 수도 있으니, 다시 보내지 않고 대여 중이 됐는지만 확인한다
         check = await self._ready_to_use(product_id, "대여권 사용 확인")
         if check is not None and (check.get("single") or {}).get("read_access_type") == "RAT2":
