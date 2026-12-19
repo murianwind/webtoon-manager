@@ -708,8 +708,9 @@ select {
   flex-wrap: wrap;
 }
 .manual-actions button { font-size: 12px; padding: 6px 10px; }
-/* 버튼 줄 끝의 ? — 위 button 규칙이 ?의 동그란 모양을 망치지 않게 되돌린다. 말풍선 안의 굵은 글씨(버튼 이름) */
+/* 버튼 줄 맨 앞의 ? — 줄바꿈돼도 말풍선(left:0 기준)이 화면 오른쪽으로 넘치지 않게 맨 앞에 둔다. 위 button 규칙이 ?의 동그란 모양을 망치지 않게 되돌리고, 제목 옆용 왼쪽 여백은 없앤다. 아래는 말풍선 안의 굵은 글씨(버튼 이름) */
 .manual-actions .help-btn { padding: 0; font-size: 12px; }
+.manual-actions .help { margin-left: 0; }
 .help-text b { font-weight: 600; margin-right: 4px; }
 .help-text .help-line { display: block; } /* 한 줄씩 (span이라 display로 블록처럼) */
 .help-text .help-line.hidden { display: none; }

@@ -72,6 +72,15 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   ok(JSON.stringify(visible(N)) === JSON.stringify(N.slice(0, 2)), "네이버 선택을 지우면 다시 2개");
   const nHelp = nbar.querySelector(".help-text").textContent;
   ok(/전체선택/.test(nHelp) && /미보유만 선택/.test(nHelp), "네이버 안내: " + nHelp.replace(/\s+/g, " "));
+  // Scenario 5-1: 네이버 ? — 열리면 두 줄 설명이 보이고, aria-controls가 가리키는 말풍선이 실제로 있다
+  const nHelpBtn = nbar.querySelector(".help-btn");
+  nHelpBtn.click();
+  ok(nHelpBtn.getAttribute("aria-expanded") === "true" && !!$(nHelpBtn.getAttribute("aria-controls")) && !$(nHelpBtn.getAttribute("aria-controls")).hidden && $(nHelpBtn.getAttribute("aria-controls")).querySelectorAll(".help-line").length === 2, "네이버 ?: 열리면 두 줄 설명이 보인다");
+  w.document.body.click();
+  // 줄 맨 앞의 ?는 첫 버튼 앞에 들여쓰기가 생기지 않는다(.help의 기본 왼쪽 여백은 제목 옆용)
+  const fs = require("fs"), css = fs.readFileSync(require("path").join(__dirname, "..", "..", "app", "static", "style.css"), "utf8");
+  ok(/\.manual-actions \.help\s*\{[^}]*margin-left\s*:\s*0/.test(css), "버튼 줄 안의 ?는 왼쪽 여백 0");
+
   // Scenario 6: 네이버 ?가 열려 있을 때 카카오 ?를 누르면 하나만 열려 있다
   setPlatform("kakao"); await analyze("69500409");
   const kBtn2 = $(K[0]).parentElement.querySelector(".help-btn"), nBtn = nbar.querySelector(".help-btn");
