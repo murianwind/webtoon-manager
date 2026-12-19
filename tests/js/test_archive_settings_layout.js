@@ -16,10 +16,10 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   run("window.__p = loadArchiveSettings();"); await w.__p; await idle();
 
   // Scenario 1: 카드 순서 — 아카이빙 대상, 아카이빙 공통 설정, 완결 자동이동 설정, 폴더 일괄 이동
-  const cards = [...w.document.querySelectorAll("#archive-main-content > .settings-card > h2")].map((h) => h.textContent.trim());
+  const cards = [...w.document.querySelectorAll("#archive-main-content > .settings-card > .card-title > h2")].map((h) => h.textContent.trim());
   ok(JSON.stringify(cards) === JSON.stringify(["아카이빙 대상", "아카이빙 공통 설정", "완결 자동이동 설정", "폴더 일괄 이동 (1회성)"]), "카드 순서: " + JSON.stringify(cards));
   // Scenario 2: 공통 설정은 두 부분 — 같은 이름 파일 처리 / 파일명 변경 설정
-  const common = [...w.document.querySelectorAll("#archive-main-content > .settings-card")].find((c) => c.querySelector("h2").textContent.trim() === "아카이빙 공통 설정");
+  const common = [...w.document.querySelectorAll("#archive-main-content > .settings-card")].find((c) => c.querySelector(".card-title > h2").textContent.trim() === "아카이빙 공통 설정");
   const sections = [...common.querySelectorAll("h3")].map((h) => h.textContent.trim());
   ok(JSON.stringify(sections) === JSON.stringify(["같은 이름 파일 처리", "파일명 변경 설정"]), "공통 설정의 두 부분: " + JSON.stringify(sections));
   ok(!!common.querySelector("#archive-preset-select") && !!common.querySelector("#archive-filename-template") && !!common.querySelector("#archive-filename-template-preview"), "파일명 변경 설정에 프리셋/편집/미리보기가 그대로 있다");
@@ -45,7 +45,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   ok(posts.length === 2 && posts[1].on_finish_unsubscribe === false && posts[1].conflict_policy === "rename", "완결 설정만 저장(충돌 정책은 서버 값 유지): " + JSON.stringify(posts[1]));
   ok($("archive-finish-save-result").textContent === "저장했습니다.", "완결 설정 저장 결과 안내");
   // Scenario 6: 완결 자동이동 카드 안내 — 이동이 끝나면 그 웹툰의 아카이빙 대상 설정이 삭제된다는 것과 이동 시점
-  const finish = [...w.document.querySelectorAll("#archive-main-content > .settings-card")].find((c) => c.querySelector("h2").textContent.trim() === "완결 자동이동 설정");
+  const finish = [...w.document.querySelectorAll("#archive-main-content > .settings-card")].find((c) => c.querySelector(".card-title > h2").textContent.trim() === "완결 자동이동 설정");
   ok(/이동이 끝나면/.test(finish.textContent) && /아카이빙 대상"에서 삭제/.test(finish.textContent), "완결 이동 뒤 대상 삭제 안내: " + finish.textContent.replace(/\s+/g, " ").slice(0, 300));
   // Scenario 7: 수동 완결 처리 확인 창에도 같은 안내
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "app", "static", "js", "92-archive-targets.js"), "utf8");

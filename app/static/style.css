@@ -222,9 +222,9 @@ select {
 .archive-common-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .archive-common-section h3 { margin: 0 0 8px; font-size: 14px; }
 /* 전역 .hint는 제목(h2) 바로 밑에 끼우는 용도라 위쪽 여백이 -8px다 — h3/버튼 밑에서는 그대로 쓰면 겹치므로 이 구역 안에서는 되돌린다 */
-.archive-common-section .hint { margin: 0 0 12px; }
+.archive-common-section .card-title { margin: 0 0 8px; } /* 소제목(h3) 옆 ? */
+.archive-common-section .card-title h3 { margin: 0; }
 .archive-save-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; }
-.archive-save-row + .hint { margin-top: 12px; }
 .archive-option-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 10px; }
 .archive-option-card { flex: 1 1 200px; display: block; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; background: var(--card); }
 .archive-option-card input { margin-right: 6px; }

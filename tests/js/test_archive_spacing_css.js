@@ -9,20 +9,17 @@ const rule = (selector) => {
   return m ? m[1] : null;
 };
 const px = (decls, prop) => { const m = decls && decls.match(new RegExp("(?:^|;|\\s)" + prop + ":\\s*([^;]+)")); return m ? m[1].trim() : null; };
-const firstMarginTop = (decls) => { const m = px(decls, "margin"); if (m) return parseFloat(m.split(/\s+/)[0]); const t = px(decls, "margin-top"); return t ? parseFloat(t) : null; };
 const marginBottom = (decls) => { const b = px(decls, "margin-bottom"); if (b) return parseFloat(b); const m = px(decls, "margin"); if (!m) return null; const p = m.split(/\s+/); return parseFloat(p.length === 1 ? p[0] : p.length === 2 ? p[0] : p[2]); };
 
 (async () => {
   const { w } = makeApp({ "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" } }); await idle();
-  const common = [...w.document.querySelectorAll("#archive-main-content > .settings-card")].find((c) => c.querySelector("h2").textContent.trim() === "아카이빙 공통 설정");
-  // Scenario 1: 공통 설정 안 제목(h3)과 설명 사이에 여백이 있다 — 설명의 위쪽 여백이 음수가 아니고, 제목 아래 여백이 있다
-  const hint = rule(".archive-common-section .hint");
-  ok(hint && firstMarginTop(hint) >= 0, "공통 설정 안의 설명은 위쪽 여백이 음수가 아니다: " + hint);
+  const common = [...w.document.querySelectorAll("#archive-main-content > .settings-card")].find((c) => c.querySelector(".card-title > h2").textContent.trim() === "아카이빙 공통 설정");
+  // Scenario 1: 공통 설정 안 소제목(h3)과 아래 내용 사이에 여백이 있다(설명은 ? 팝업으로 옮겨 펼친 .hint가 남지 않는다)
+  ok(common.querySelectorAll("p.hint").length === 0, "공통 설정에는 펼친 설명(.hint)이 남지 않는다");
   ok(marginBottom(rule(".archive-common-section h3")) >= 6, "h3 아래 여백 6px 이상");
-  // Scenario 2: 저장 버튼과 밑의 설명이 겹치지 않는다 — 버튼과 결과 문구를 한 줄(.archive-save-row)로 묶고 그 아래 설명에 위쪽 여백
+  // Scenario 2: 저장 버튼과 결과 문구를 한 줄(.archive-save-row)로 묶는다
   const saveBtn = w.document.getElementById("btn-save-archive-conflict");
   ok(saveBtn.parentElement.classList.contains("archive-save-row") && saveBtn.parentElement.contains(w.document.getElementById("archive-conflict-save-result")), "저장 버튼과 결과 문구가 한 줄로 묶임");
-  ok(saveBtn.parentElement.nextElementSibling.classList.contains("hint") && firstMarginTop(rule(".archive-save-row + .hint")) >= 8, "저장 줄 바로 밑 설명의 위쪽 여백 8px 이상");
   // Scenario 3: 폴더 선택기 — 즐겨찾기 줄과 현재 위치 줄 사이, 현재 위치 줄과 폴더 목록 사이에 여백
   ok(marginBottom(rule(".folder-favorites-row")) >= 12, "즐겨찾기 줄 아래 여백 12px 이상: " + rule(".folder-favorites-row"));
   ok(marginBottom(rule(".folder-picker-path-row")) >= 6, "현재 위치 줄 아래 여백 6px 이상: " + rule(".folder-picker-path-row"));
