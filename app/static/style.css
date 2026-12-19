@@ -844,9 +844,6 @@ select {
   gap: 10px;
   margin-bottom: 6px;
 }
-.registry-resync-row + .hint {
-  margin-top: 4px;
-}
 
 /* 실행 이력 */
 .job-history-list {

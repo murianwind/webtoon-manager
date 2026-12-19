@@ -185,16 +185,13 @@
     <div class="settings-card">
       <div class="registry-resync-row">
         <button id="btn-resync-registry">지금 전체 재동기화</button>
+        <span class="help"><button type="button" class="help-btn" aria-label="전체 재동기화 도움말" aria-expanded="false" aria-controls="help-registry-resync">?</button><span class="help-text" id="help-registry-resync" role="note" hidden>추적 중인(구독중/구독해제/제외됨) 웹툰을 전부 훑어서 작가/태그를 다시 채웁니다. 네이버 구독해제/제외됨 작품은 완결 여부도 함께 저장합니다(제외됨 화면에서 완결 작품을 가리는 데 쓰입니다). 카카오웹툰 관리를 켰으면 카카오페이지 작품도 함께 처리합니다 — 작품 정보의 글/그림/원작 구분으로 원작자가 있으면 원작자를, 없으면 글 작가를 등록하고(그림 작가는 안 함), 구독할 때 작품 정보를 못 받았거나 예전에 구독해 둔 작품도 채웁니다. 또 카카오 구독해제/제외됨 작품의 완결·서비스 종료도 확인합니다 — 작품이 많으면 40개씩 쉬어 가며 끝까지 확인하므로 몇 분 걸릴 수 있고, 진행 상황은 버튼 옆 문구에 나옵니다.</span></span>
         <span id="registry-resync-status" class="hint-inline"></span>
       </div>
-      <p class="hint">추적 중인(구독중/구독해제/제외됨) 웹툰을 전부 훑어서 작가/태그를 다시 채웁니다. 네이버 구독해제/제외됨 작품은 완결 여부도 함께 저장합니다(제외됨 화면에서 완결 작품을 가리는 데 쓰입니다). 카카오웹툰 관리를 켰으면 카카오페이지 작품도 함께 처리합니다 — 작품 정보의 글/그림/원작 구분으로 원작자가 있으면 원작자를, 없으면 글 작가를 등록하고(그림 작가는 안 함), 구독할 때 작품 정보를 못 받았거나 예전에 구독해 둔 작품도 채웁니다. 또 카카오 구독해제/제외됨 작품의 완결·서비스 종료도 확인합니다 — 작품이 많으면 40개씩 쉬어 가며 끝까지 확인하므로 몇 분 걸릴 수 있고, 진행 상황은 버튼 옆 문구에 나옵니다.</p>
     </div>
 
     <div class="settings-card">
-      <h2>작가</h2>
-      <p class="hint">구독중인 웹툰들의 저자가 자동으로 "선택됨"에 뜹니다. 작품에 작가와 원작자가 따로 있으면 <strong>원작자가 등록되고</strong>
-      ("(원작)"으로 표시), 원작자가 없으면 작가가 등록됩니다. "사용 가능"에는 아직 선택하지 않은 작가/원작자와, 네이버 연재중
-      작품 목록에서 뽑은 이름 후보가 나옵니다(추가 조회 없이 즉시 표시) — 클릭하면 등록됩니다.</p>
+      <div class="card-title"><h2>작가</h2><span class="help"><button type="button" class="help-btn" aria-label="작가 도움말" aria-expanded="false" aria-controls="help-registry-1">?</button><span class="help-text" id="help-registry-1" role="note" hidden>구독중인 웹툰들의 저자가 자동으로 "선택됨"에 뜹니다. 작품에 작가와 원작자가 따로 있으면 <strong>원작자가 등록되고</strong> ("(원작)"으로 표시), 원작자가 없으면 작가가 등록됩니다. "사용 가능"에는 아직 선택하지 않은 작가/원작자와, 네이버 연재중 작품 목록에서 뽑은 이름 후보가 나옵니다(추가 조회 없이 즉시 표시) — 클릭하면 등록됩니다.</span></span></div>
       <div class="chip-section">
         <div class="chip-column">
           <h4>선택됨</h4>
@@ -233,10 +230,7 @@
     </div>
 
     <div class="settings-card">
-      <h2>카카오웹툰 작가</h2>
-      <p class="hint">카카오웹툰은 작가에 고유 ID가 없어서 이름 자체로 다룹니다. 네이버와 같이 구독하면 그 작품의 작가가
-      "선택됨"에 자동으로 올라갑니다(원작자가 있으면 원작자, 없으면 글 작가 — "작가 자동 등록"이 켜져 있을 때). "사용 가능"은
-      요일별+신작+완결 전체 카탈로그에서 뽑은 이름 후보이고(완결작 포함, 조회에 몇 초 걸릴 수 있음), 클릭하면 직접 등록할 수 있습니다.</p>
+      <div class="card-title"><h2>카카오웹툰 작가</h2><span class="help"><button type="button" class="help-btn" aria-label="카카오웹툰 작가 도움말" aria-expanded="false" aria-controls="help-registry-2">?</button><span class="help-text" id="help-registry-2" role="note" hidden>카카오웹툰은 작가에 고유 ID가 없어서 이름 자체로 다룹니다. 네이버와 같이 구독하면 그 작품의 작가가 "선택됨"에 자동으로 올라갑니다(원작자가 있으면 원작자, 없으면 글 작가 — "작가 자동 등록"이 켜져 있을 때). "사용 가능"은 요일별+신작+완결 전체 카탈로그에서 뽑은 이름 후보이고(완결작 포함, 조회에 몇 초 걸릴 수 있음), 클릭하면 직접 등록할 수 있습니다.</span></span></div>
       <div class="chip-section">
         <div class="chip-column">
           <h4>선택됨</h4>
