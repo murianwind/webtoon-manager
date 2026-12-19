@@ -69,5 +69,11 @@ const { makeApp, idle, ok, done } = require("./harness");
   run("switchToTab('manual-run');"); await idle();
   ok($("registry-status-badge").textContent === "실행 중" && $("registry-resync-status").textContent === "재동기화 중... 카카오 상태 확인 80/105개 진행", "탭에 돌아오면 최신 상태: " + $("registry-resync-status").textContent);
   run("stopJobPolling();");
+
+  // Scenario 10: 한 번도 실행하지 않아 서버가 registry 상태를 내려주지 않아도 예외 없이 "대기"와 빈 문구로 남는다
+  const idleDoc = makeApp({ "/api/jobs/status": () => ({}) }); await idle();
+  idleDoc.run("refreshJobStatus();"); await idle();
+  const d2 = idleDoc.w.document;
+  ok(d2.getElementById("registry-status-badge").textContent === "대기" && d2.getElementById("registry-resync-status").textContent === "", "registry 상태가 없으면 대기/빈 문구");
   done();
 })();
