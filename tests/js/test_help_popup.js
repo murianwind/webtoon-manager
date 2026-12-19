@@ -171,6 +171,9 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
   ok(/var\(--/.test(bodyOf(".help-btn")) && !/#[0-9a-fA-F]{3,6}\b/.test(bodyOf(".help-btn")), "? 버튼 색도 CSS 변수");
   ok(/@media[^{]*max-width[^{]*\{[^@]*\.help-text[^{]*\{[^}]*position\s*:\s*fixed/.test(cleanCss), "좁은 화면(@media)에서는 position: fixed로 화면 가운데에 연다");
 
+  // ── Scenario 9-1: 말풍선 안에는 블록 요소(div/p)를 넣지 않는다 — .help-text는 span(구문 요소)이라서
+  ok(doc.querySelectorAll(".help-text div, .help-text p").length === 0, "모든 .help-text 안에 div/p가 없다");
+
   // ── Scenario 10: 죽은 코드 없음 — 쓰지 않게 된 낡은 규칙/함수가 남아 있지 않다
   const html = fs.readFileSync(path.join(__dirname, "..", "..", "app", "static", "index.html"), "utf8");
   const js = fs.readFileSync(path.join(__dirname, "..", "..", "app", "static", "js", "73-settings-kakao-roots.js"), "utf8");

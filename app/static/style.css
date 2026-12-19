@@ -711,6 +711,8 @@ select {
 /* 버튼 줄 끝의 ? — 위 button 규칙이 ?의 동그란 모양을 망치지 않게 되돌린다. 말풍선 안의 굵은 글씨(버튼 이름) */
 .manual-actions .help-btn { padding: 0; font-size: 12px; }
 .help-text b { font-weight: 600; margin-right: 4px; }
+.help-text .help-line { display: block; } /* 한 줄씩 (span이라 display로 블록처럼) */
+.help-text .help-line.hidden { display: none; }
 #manual-table, #kakao-manual-table {
   width: 100%;
   border-collapse: collapse;

@@ -26,7 +26,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   // Scenario 1: 버튼 일곱 개가 한 줄(한 컨테이너)에 이 순서로 있고, 그 바로 아래에 안내가 있다
   const ids = (el) => [...el.children].filter((c) => c.id).map((b) => b.id);
   ok(JSON.stringify(ids(bar)) === JSON.stringify(K) && K.every((id) => $(id).parentElement === bar), "한 줄에 순서대로: " + ids(bar));
-  ok(bar.lastElementChild.classList.contains("help") && !bar.nextElementSibling.classList.contains("manual-actions-hint"), "버튼 줄 맨 끝의 ? 안에 안내가 있고, 줄 아래에 따로 펼쳐 두지 않는다");
+  ok(bar.firstElementChild.classList.contains("help") && !bar.nextElementSibling.classList.contains("manual-actions-hint"), "버튼 줄 맨 앞의 ? 안에 안내가 있고(줄바꿈돼도 말풍선이 화면 오른쪽으로 넘치지 않는다), 줄 아래에 따로 펼쳐 두지 않는다");
   // Scenario 2: 처음(구독 중, 선택 없음)에는 처음 세 버튼만 보인다
   ok(JSON.stringify(visible(K)) === JSON.stringify(K.slice(0, 3)), "처음에는 3개: " + visible(K));
   // Scenario 3: 회차를 하나라도 고르면 나머지 네 개가 같은 줄에 나타난다(전체 7개), 모두 지우면 다시 숨는다
@@ -42,19 +42,29 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   const kHelp = bar.querySelector(".help-text");
   const hintText = kHelp.textContent.replace(/\s+/g, " ");
   ok(/전체선택/.test(hintText) && /미보유만 선택/.test(hintText) && /기록용 전체선택/.test(hintText) && /잠긴 회차/.test(hintText), "안내 내용: " + hintText);
+  // Scenario 4-1: ?를 누르면 말풍선이 열리고, 구독 중이면 기록용 전체선택 설명이 보인다(한 번에 하나만 열림)
+  const kBtn = bar.querySelector(".help-btn");
+  kBtn.click();
+  ok(kBtn.getAttribute("aria-expanded") === "true" && !kHelp.hidden && !$("kakao-hint-record-select-all").classList.contains("hidden") && /기록용 전체선택/.test($("kakao-hint-record-select-all").textContent), "카카오 ?: 열리고, 구독 중이면 기록용 전체선택 설명이 보인다");
+  ok(!kHelp.querySelector("div, p"), "말풍선 안에 블록 요소(div/p)가 없다(span 안에 div를 둘 수 없다)");
+  w.document.body.click();
+
   // Scenario 5: 구독하지 않은 작품 — 기록용 전체선택/기록 버튼은 없고, 선택하면 선택해제/선택 다운로드만 나타난다. 기록용 안내도 숨는다
   kakao = { ...kakaoBase, subscription: null }; await analyze("69500409");
   ok(JSON.stringify(visible(K)) === JSON.stringify(K.slice(0, 2)), "미구독 처음: " + visible(K));
   check("kakao-manual-ep-checkbox", 2);
   ok(JSON.stringify(visible(K)) === JSON.stringify([K[0], K[1], K[3], K[4]]), "미구독 선택 후: " + visible(K));
   ok(!/기록용 전체선택/.test([...kHelp.children].filter((c) => !c.classList.contains("hidden")).map((c) => c.textContent).join(" ")), "미구독: 기록용 안내 숨김");
+  bar.querySelector(".help-btn").click();
+  ok($("kakao-hint-record-select-all").classList.contains("hidden") && !bar.querySelector(".help-text").hidden, "미구독: ?는 열리지만 기록용 전체선택 설명은 숨는다");
+  w.document.body.click();
   kakao = { ...kakaoBase, subscription: "active" };
 
   // ── 네이버 ──
   const N = ["btn-manual-select-all", "btn-manual-select-missing", "btn-manual-select-none", "btn-manual-download", "btn-manual-record-done", "btn-manual-record-undone"];
   setPlatform("naver"); await analyze("333");
   const nbar = $(N[0]).parentElement;
-  ok(JSON.stringify(ids(nbar)) === JSON.stringify(N) && nbar.lastElementChild.classList.contains("help"), "네이버: 한 줄에 순서대로 + 맨 끝 ?: " + ids(nbar));
+  ok(JSON.stringify(ids(nbar)) === JSON.stringify(N) && nbar.firstElementChild.classList.contains("help"), "네이버: 한 줄에 순서대로 + 맨 앞 ?: " + ids(nbar));
   ok(JSON.stringify(visible(N)) === JSON.stringify(N.slice(0, 2)), "네이버 처음에는 전체선택/미보유만 선택: " + visible(N));
   check("manual-ep-checkbox", 2);
   ok(JSON.stringify(visible(N)) === JSON.stringify(N), "네이버 선택하면 6개: " + visible(N));
@@ -62,6 +72,12 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   ok(JSON.stringify(visible(N)) === JSON.stringify(N.slice(0, 2)), "네이버 선택을 지우면 다시 2개");
   const nHelp = nbar.querySelector(".help-text").textContent;
   ok(/전체선택/.test(nHelp) && /미보유만 선택/.test(nHelp), "네이버 안내: " + nHelp.replace(/\s+/g, " "));
+  // Scenario 6: 네이버 ?가 열려 있을 때 카카오 ?를 누르면 하나만 열려 있다
+  setPlatform("kakao"); await analyze("69500409");
+  const kBtn2 = $(K[0]).parentElement.querySelector(".help-btn"), nBtn = nbar.querySelector(".help-btn");
+  nBtn.click(); kBtn2.click();
+  ok(nBtn.getAttribute("aria-expanded") === "false" && kBtn2.getAttribute("aria-expanded") === "true" && w.document.querySelectorAll(".help.open").length === 1, "?는 한 번에 하나만 열린다");
+  w.document.body.click(); setPlatform("naver"); await analyze("333");
   naver = { ...naver, subscription: null }; await analyze("333");
   check("manual-ep-checkbox", 2);
   ok(JSON.stringify(visible(N)) === JSON.stringify([N[0], N[1], N[2], N[3]]), "네이버 미구독 선택 후: " + visible(N));
