@@ -57,7 +57,7 @@ async def api():
 asyncio.run(api())
 print("3) 원작자 저장/표시 API OK")
 
-# ── 4. 전체 재동기화/메타 동기화도 원작자를 저장한다 ──
+# ── 4. 작가/태그 동기화/메타 동기화도 원작자를 저장한다 ──
 async def resync():
     from app import job_status
     job_status.start("registry")

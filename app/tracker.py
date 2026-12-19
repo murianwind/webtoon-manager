@@ -181,7 +181,7 @@ async def enrich_one(
     repository.update_genres_and_tags(title_id, info.genres_ko, info.tags)
     repository.update_is_paused(title_id, info.is_paused)
     repository.update_is_new(title_id, info.is_new)
-    # 연재 요일(작품 정보 API)도 조회 결과로 저장한다 — 요일별 목록에서 빠진 휴재 작품의 요일을 전체 재동기화/신작 스캔이 한 번에 채운다(목록에 있으면 목록의 요일이 우선).
+    # 연재 요일(작품 정보 API)도 조회 결과로 저장한다 — 요일별 목록에서 빠진 휴재 작품의 요일을 작가/태그 동기화/신작 스캔이 한 번에 채운다(목록에 있으면 목록의 요일이 우선).
     if info.weekdays or info.is_finished:  # 요일이 비어 있고 완결도 아니면 저장하지 않는다 — "요일 없음"으로 기록하면 요일 조회(모바일 페이지 폴백)가 일주일 동안 다시 안 묻는다
         weekdays.save_lookup(title_id, info.weekdays, http=200, finished=info.is_finished)
     tracked = repository.get(title_id)

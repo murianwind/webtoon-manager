@@ -276,7 +276,11 @@ document.getElementById("btn-run-download").addEventListener("click", async () =
 });
 
 document.getElementById("btn-resync-registry").addEventListener("click", async () => {
-  await apiCall("/api/registry/resync", { method: "POST" });
+  try {
+    await apiCall("/api/registry/resync", { method: "POST" });
+  } catch (e) {
+    alert(e.message); // 시작하지 못한 사유를 알려 준다(다른 실행 버튼과 같은 방식)
+  }
   await refreshJobStatus();
 });
 

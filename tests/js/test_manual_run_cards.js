@@ -52,5 +52,22 @@ const { makeApp, idle, ok, done } = require("./harness");
   // Scenario 7: 줄 맨 끝의 ? 말풍선은 오른쪽 끝에 맞춰 펼친다(넓은 화면에서 오른쪽 밖으로 넘치지 않게)
   const css = require("fs").readFileSync(require("path").join(__dirname, "../../app/static/style.css"), "utf8").replace(/\s+/g, " ");
   ok(/@media \(min-width: 641px\) \{[^@]*\.manual-run-buttons \.help-text \{ left: auto; right: 0; \}/.test(css), "넓은 화면: 말풍선을 ? 오른쪽 끝에 맞춘다");
+
+  // Scenario 8: 동기화 요청이 거절/실패하면 예외가 처리되지 않은 채 남지 않고 다른 버튼처럼 알림창으로 안내한다
+  const realFetch = w.fetch;
+  w.fetch = async (url, opts = {}) => {
+    if (String(url) === "/api/registry/resync" && opts.method === "POST") return { ok: false, status: 409, json: async () => ({ detail: "이미 동기화가 진행 중입니다." }) };
+    return realFetch(url, opts);
+  };
+  $("btn-resync-registry").click(); await idle(); await idle();
+  ok(w.__alerts.some((m) => m.includes("이미 동기화가 진행 중입니다")), "실패 사유 안내: " + w.__alerts);
+  w.fetch = realFetch;
+
+  // Scenario 9: 다른 탭에 갔다가 수동 실행 탭으로 돌아오면 상태를 다시 불러오고 갱신을 이어 간다(작가/태그 동기화가 돌고 있으면 최신 진행 문구)
+  registry = { status: "running", log: ["2026-11-03T02:00:00+00:00 — 카카오 상태 확인 80/105개 진행"] };
+  run("switchToTab('history');"); await idle();
+  run("switchToTab('manual-run');"); await idle();
+  ok($("registry-status-badge").textContent === "실행 중" && $("registry-resync-status").textContent === "재동기화 중... 카카오 상태 확인 80/105개 진행", "탭에 돌아오면 최신 상태: " + $("registry-resync-status").textContent);
+  run("stopJobPolling();");
   done();
 })();
