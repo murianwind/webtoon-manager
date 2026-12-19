@@ -19,7 +19,8 @@ const { makeApp, idle, ok, done } = require("./harness");
 
   // Scenario 1: 디스코드 설정 + 발송하지 않는 시간 없음 → 입력칸이 나오고(정한 시각 없으면 비어 있고 기본값 안내), 저장하면 그 시각이 서버로 간다. 비우고 저장하면 지운다
   await load(); ok(shown("list-alert-time-edit") && !shown("list-alert-kept") && !shown("list-alert-quiet-hint") && $("list-alert-time").value === "", "처음: 입력칸만");
-  ok($("list-alert-time-edit").textContent.includes("오전 7시") && $("list-alert-time-edit").textContent.includes("발송하지 않는 시간"), "기본 시각/발송하지 않는 시간 안내");
+  const alertHelp = $("list-alert-group").querySelector(".help-text").textContent;
+  ok(alertHelp.includes("오전 7시") && alertHelp.includes("발송하지 않는 시간"), "기본 시각/발송하지 않는 시간 안내(? 팝업 안)");
   $("list-alert-time").value = "18:30"; $("btn-save-list-alert").click(); await idle();
   ok(JSON.stringify(server.posts.at(-1)) === JSON.stringify(["list-alert", { time: "18:30" }]) && server.time === "18:30" && $("list-alert-save-result").textContent === "저장했습니다.", "시각 저장: " + JSON.stringify(server.posts.at(-1)));
   await load(); ok($("list-alert-time").value === "18:30" && !shown("list-alert-kept") && !shown("list-alert-quiet-hint"), "다시 열면 저장한 시각(발송하지 않는 시간이 없으면 \"유지 중\" 줄/안내는 없다)");

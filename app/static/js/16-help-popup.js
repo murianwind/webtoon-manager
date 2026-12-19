@@ -1,0 +1,34 @@
+// "?" 도움말 버튼: 눌러서 설명을 말풍선으로 열고, 다시 누르거나 바깥을 누르거나 Esc를 누르면 닫는다.
+// 마크업은 index.html에 미리 적혀 있다: <span class="help"><button class="help-btn">?</button><span class="help-text" hidden>설명</span></span>
+// 이벤트는 문서 한 곳에서 받아서(위임) 화면을 다시 그려도 항목마다 다시 달 필요가 없다. 말풍선 모양은 style.css의 .help-text.
+// 열린 말풍선은 한 번에 하나뿐이다.
+const HELP_OPEN_CLASS = "open";
+
+function setHelpOpen(box, open) {
+  box.classList.toggle(HELP_OPEN_CLASS, open);
+  box.querySelector(".help-btn").setAttribute("aria-expanded", String(open));
+  box.querySelector(".help-text").hidden = !open;
+}
+
+function closeOpenHelp() {
+  const box = document.querySelector(`.help.${HELP_OPEN_CLASS}`);
+  if (box) setHelpOpen(box, false);
+  return box;
+}
+
+document.addEventListener("click", (event) => {
+  const box = event.target.closest(".help");
+  // 라벨 안에 들어 있어도 라벨이 입력칸을 눌러 주지(포커스/토글) 않게 한다
+  if (box && box.closest("label")) event.preventDefault();
+  if (!box) { closeOpenHelp(); return; } // 바깥을 누름
+  if (!event.target.closest(".help-btn")) return; // 말풍선 안쪽(글자 선택 등)은 그대로 둔다
+  const willOpen = !box.classList.contains(HELP_OPEN_CLASS);
+  closeOpenHelp();
+  if (willOpen) setHelpOpen(box, true);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const box = closeOpenHelp();
+  if (box) box.querySelector(".help-btn").focus();
+});

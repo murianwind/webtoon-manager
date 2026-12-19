@@ -29,12 +29,12 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
   const labelCss = bodyOf(".backup-actions .file-input-label");
   ok(/display\s*:\s*flex/.test(labelCss) && /align-items\s*:\s*center/.test(labelCss), "복원 파일 선택 칸은 글자와 입력이 가로로 나란히");
 
-  // Scenario 4: 안내 문구는 위로 끌려 올라가지 않는다(.hint의 음수 위쪽 여백이 이 카드에서는 0) — 버튼을 덮던 원인
-  const hint = $("backup-result").nextElementSibling;
-  ok(hint.classList.contains("hint") && hint.classList.contains("hint-after-controls"), "안내 문구에 .hint-after-controls");
-  const hintCss = bodyOf(".hint-after-controls");
-  ok(/margin-top\s*:\s*0\b/.test(hintCss), "이 카드의 안내 문구는 위쪽 여백 0: " + hintCss.trim());
-  ok(/margin-bottom\s*:\s*\d+px/.test(rowCss), "묶음 아래에 간격이 있어 문구와 붙지 않는다");
+  // Scenario 4: 안내 문구는 버튼 아래에 따로 있지 않고 카드 제목 옆 ? 팝업 안에 있다(그래서 버튼을 덮을 일이 없다)
+  ok(!$("backup-result").nextElementSibling || !$("backup-result").nextElementSibling.classList.contains("hint"), "버튼 아래에 안내 문구가 따로 없다");
+  const backupHelp = $("backup-result").closest(".settings-card").querySelector("h2 .help-text");
+  ok(!!backupHelp && backupHelp.textContent.includes("백업에는 구독/제외 목록"), "백업 안내는 카드 제목(h2) 옆 ? 팝업 안에 있다");
+  ok(bodyOf(".hint-after-controls").trim() === "", "쓰지 않는 .hint-after-controls 규칙은 지웠다");
+  ok(/margin-bottom\s*:\s*\d+px/.test(rowCss), "묶음 아래에 간격이 있어 다음 줄과 붙지 않는다");
 
   // Scenario 5: 다른 화면의 일반 .hint(음수 여백)는 그대로다
   ok(/margin\s*:\s*-8px\s+0\s+16px/.test(bodyOf(".hint")), "일반 .hint 규칙은 바뀌지 않았다");

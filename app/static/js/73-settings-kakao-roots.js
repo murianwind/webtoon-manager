@@ -292,11 +292,6 @@ async function renderDownloadRootPicker(kind) {
   }
 }
 
-function downloadRootsStatusText(data) {
-  const part = (label, side) => (side.effective_host ? `${label}: ${side.effective_host} (컨테이너: ${side.effective})` : `${label}: ${side.effective}`);
-  return `현재 받는 폴더 — ${part("네이버", data.naver)}${kakaoWebtoonsEnabled ? ` / ${part("카카오페이지", data.kakao)}` : ""}`;
-}
-
 async function loadDownloadRoots() {
   const statusEl = document.getElementById("download-roots-status");
   syncDownloadRootsVisibility();
@@ -308,7 +303,7 @@ async function loadDownloadRoots() {
     renderDownloadRootPicker("naver");
     renderDownloadRootPicker("kakao");
     statusEl.classList.remove("error");
-    statusEl.textContent = downloadRootsStatusText(data);
+    statusEl.textContent = "";
   } catch (e) {
     statusEl.classList.add("error");
     statusEl.textContent = e.message;
@@ -323,7 +318,7 @@ document.getElementById("btn-download-roots-save").addEventListener("click", asy
     const body = { naver: downloadRootDraft.naver, kakao: downloadRootDraft.kakao };
     const data = await apiCall("/api/settings/download-roots", { method: "POST", body: JSON.stringify(body) });
     downloadRootsInfo = data;
-    statusEl.textContent = `저장했습니다. ${downloadRootsStatusText(data)}`;
+    statusEl.textContent = "저장했습니다.";
   } catch (e) {
     statusEl.classList.add("error");
     statusEl.textContent = e.message;
