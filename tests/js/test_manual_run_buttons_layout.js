@@ -12,8 +12,9 @@ const { makeApp, idle, ok, done } = require("./harness");
 
   // 마크업: 이 줄 안에 버튼 여섯 개와 선택 상자가 모두 들어 있다(줄바꿈으로 내려가도 누락되지 않는다)
   const { w } = makeApp({}); await idle();
-  const rowEl = w.document.querySelector(".manual-run-buttons");
-  const ids = [...rowEl.querySelectorAll("button:not(.help-btn)")].map((b) => b.id);
-  ok(JSON.stringify(ids) === JSON.stringify(["btn-run-discovery", "btn-run-quick-scan", "btn-run-download", "btn-run-metadata-sync", "btn-run-report"]) && rowEl.querySelector("select#run-download-target"), "버튼 줄의 구성: " + ids);
+  const [row1, row2] = [...w.document.querySelectorAll(".manual-run-buttons")];
+  const idsOf = (r) => [...r.querySelectorAll("button:not(.help-btn)")].map((b) => b.id);
+  ok(JSON.stringify(idsOf(row1)) === JSON.stringify(["btn-run-discovery", "btn-run-quick-scan", "btn-run-metadata-sync", "btn-resync-registry"]), "첫 줄의 구성: " + idsOf(row1));
+  ok(JSON.stringify(idsOf(row2)) === JSON.stringify(["btn-run-download", "btn-run-report"]) && row2.querySelector("select#run-download-target"), "둘째 줄의 구성: " + idsOf(row2));
   done();
 })();

@@ -275,6 +275,11 @@ document.getElementById("btn-run-download").addEventListener("click", async () =
   await refreshJobStatus();
 });
 
+document.getElementById("btn-resync-registry").addEventListener("click", async () => {
+  await apiCall("/api/registry/resync", { method: "POST" });
+  await refreshJobStatus();
+});
+
 document.getElementById("btn-run-metadata-sync").addEventListener("click", async () => {
   await apiCall("/api/metadata/sync", { method: "POST" });
   await refreshJobStatus();

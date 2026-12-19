@@ -3,17 +3,16 @@ const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const { w } = makeApp({}); await idle();
   const doc = w.document, page = doc.getElementById("page-manual-run");
-  const row = page.querySelector(".manual-run-buttons");
+  const rows = [...page.querySelectorAll(".manual-run-buttons")];
 
-  // Scenario 1: 버튼 줄 맨 앞 ? 하나에 빠른 상태 스캔/메타 동기화 설명이 한 줄씩 들어 있다
-  const first = row.firstElementChild;
-  ok(first.classList.contains("help"), "버튼 줄 맨 앞이 ?다(줄바꿈돼도 말풍선이 오른쪽으로 넘치지 않게)");
-  const text = first.querySelector(".help-text");
+  // Scenario 1: 각 버튼 줄의 맨 끝(버튼 뒤)에 ?가 있고, 설명은 그 안에 한 줄씩 들어 있다(카드 구성은 test_manual_run_cards.js)
+  ok(rows.length === 2 && rows.every((r) => r.lastElementChild.classList.contains("help")), "버튼 줄 맨 끝이 ?다(다른 화면처럼 제목/버튼 뒤)");
+  const text = rows[0].lastElementChild.querySelector(".help-text");
   const lines = [...text.querySelectorAll(".help-line")];
-  ok(lines.length === 2 && /^빠른 상태 스캔/.test(lines[0].textContent.trim()) && /^메타 동기화/.test(lines[1].textContent.trim()), "설명 두 줄(빠른 상태 스캔 / 메타 동기화)");
+  ok(lines.length === 3 && /^빠른 상태 스캔/.test(lines[0].textContent.trim()) && /^메타 동기화/.test(lines[1].textContent.trim()) && /^작가\/태그 동기화/.test(lines[2].textContent.trim()), "설명 세 줄(빠른 상태 스캔 / 메타 동기화 / 작가/태그 동기화)");
   ok(text.textContent.includes("요일을 모르는 작품") && text.textContent.includes("새로 교체"), "설명 내용이 그대로 있다");
-  const btn = first.querySelector(".help-btn");
-  ok(btn.getAttribute("aria-label") === "실행 버튼 설명 도움말" && btn.getAttribute("aria-controls") === text.id && text.hidden, "접근성 이름·aria-controls·처음엔 닫힘");
+  const btn = rows[0].lastElementChild.querySelector(".help-btn");
+  ok(btn.getAttribute("aria-label") === "조회·동기화 버튼 설명 도움말" && btn.getAttribute("aria-controls") === text.id && text.hidden, "접근성 이름·aria-controls·처음엔 닫힘");
   btn.click(); ok(!text.hidden, "누르면 열린다"); doc.body.click();
 
   // Scenario 2: 아카이빙 수동 실행 카드의 설명은 제목 옆 ?에 있다
