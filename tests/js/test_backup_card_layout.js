@@ -31,7 +31,7 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
 
   // Scenario 4: 안내 문구는 버튼 아래에 따로 있지 않고 카드 제목 옆 ? 팝업 안에 있다(그래서 버튼을 덮을 일이 없다)
   ok(!$("backup-result").nextElementSibling || !$("backup-result").nextElementSibling.classList.contains("hint"), "버튼 아래에 안내 문구가 따로 없다");
-  const backupHelp = $("backup-result").closest(".settings-card").querySelector("h2 .help-text");
+  const backupHelp = $("backup-result").closest(".settings-card").querySelector(".card-title .help-text");
   ok(!!backupHelp && backupHelp.textContent.includes("백업에는 구독/제외 목록"), "백업 안내는 카드 제목(h2) 옆 ? 팝업 안에 있다");
   ok(bodyOf(".hint-after-controls").trim() === "", "쓰지 않는 .hint-after-controls 규칙은 지웠다");
   ok(/margin-bottom\s*:\s*\d+px/.test(rowCss), "묶음 아래에 간격이 있어 다음 줄과 붙지 않는다");

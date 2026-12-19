@@ -70,7 +70,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
 
   // Scenario 7: 연동 주소 카드 — 뷰어 서버 주소(+스캔 설정)와 이 앱의 외부 접속 주소가 한 카드에 있다. 디스코드 링크(바로가기/목록 제외)에 쓰는 주소라 리포트 카드처럼 웹훅이 있어야 보인다. 리포트 카드에는 더 없다
   const links = $("settings-card-links"), report = $("settings-card-report");
-  ok(links.querySelector("h2").firstChild.textContent.trim() === "연동 주소", "연동 주소 카드 제목");
+  ok(links.querySelector("h2").textContent.trim() === "연동 주소", "연동 주소 카드 제목");
   ok(["webtoon-server-url", "btn-save-webtoon-server-url", "viewer-scan-toggle", "viewer-scan-token", "viewer-scan-max-wait", "btn-save-viewer-scan", "app-public-base-url", "btn-save-app-public-base-url"].every((id) => links.contains($(id))), "두 주소와 뷰어 스캔 설정이 한 카드에");
   ok(!shown(links) && !shown(report), "웹훅이 없으면 연동 주소/리포트 카드 모두 숨김");
   ok(["webtoon-server-url", "app-public-base-url", "viewer-scan-toggle"].every((id) => !report.contains($(id))), "리포트 카드에는 주소/스캔 설정이 없다");

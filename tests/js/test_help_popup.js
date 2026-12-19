@@ -23,7 +23,10 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
   const buttons = [...settings.querySelectorAll(".help-btn")];
   ok(buttons.length >= 20, "설정 화면에 ? 버튼이 여러 개 있다: " + buttons.length);
   ok(buttons.every((b) => b.tagName === "BUTTON" && b.type === "button" && b.textContent.trim() === "?"), "모두 type=button인 ? 버튼(폼 제출 방지)");
-  ok(buttons.every((b) => b.getAttribute("aria-label") === "도움말" && b.getAttribute("aria-expanded") === "false"), "접근성 이름 '도움말' + 처음엔 닫힘");
+  ok(buttons.every((b) => /\S 도움말$/.test(b.getAttribute("aria-label")) && b.getAttribute("aria-expanded") === "false"), "접근성 이름이 항목마다 다르다('○○ 도움말') + 처음엔 닫힘");
+  ok(new Set(buttons.map((b) => b.getAttribute("aria-label"))).size === buttons.length, "접근성 이름이 서로 겹치지 않는다(어느 항목의 도움말인지 구분)");
+  ok(buttons.every((b) => { const t = b.parentElement.querySelector(".help-text"); return !!t.id && b.getAttribute("aria-controls") === t.id; }), "aria-controls로 말풍선과 연결된다");
+  ok(buttons.every((b) => !b.closest("label") && !b.closest("h1,h2,h3,h4")), "?는 라벨이나 제목 안에 없다(입력칸·제목의 접근성 이름이 오염되지 않고, 눌러도 입력칸이 반응하지 않는다)");
   ok(texts().every((t) => t.hidden && t.parentElement.classList.contains("help") && t.parentElement.contains(t.parentElement.querySelector(".help-btn"))), "설명은 처음엔 숨김이고 같은 .help 묶음 안에 버튼과 함께 있다");
 
   // ── Scenario 2: 눌러서 열고, 다시 눌러서 닫는다 (말풍선은 그 ? 옆에서 열린다)
@@ -47,6 +50,12 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
   key("Escape");
   ok(true, "열린 것이 없을 때 Esc를 눌러도 오류가 없다");
 
+  // Esc: 포커스가 다른 입력칸에 있으면 그 자리에 둔다(말풍선만 닫는다)
+  buttons[3].click();
+  const other = $("pacing-cap"); other.focus();
+  key("Escape");
+  ok(buttons[3].getAttribute("aria-expanded") === "false" && doc.activeElement === other, "포커스가 다른 입력칸에 있을 때 Esc는 말풍선만 닫고 포커스는 그대로");
+
   // ── Scenario 4: 한 번에 하나만 열려 있다
   buttons[1].click(); buttons[2].click();
   ok(buttons[1].getAttribute("aria-expanded") === "false" && buttons[2].getAttribute("aria-expanded") === "true", "다른 ?를 누르면 앞의 것은 닫힌다");
@@ -60,6 +69,21 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
   rentalHelp.click();
   ok(rental.checked === before, "? 버튼을 눌러도 체크박스는 그대로");
   doc.body.click();
+
+  // ? 버튼을 눌러도 입력칸으로 포커스가 가거나 값이 바뀌지 않는다
+  const cap = $("pacing-cap"), capHelp = cap.closest(".field-group").querySelector(".help-btn");
+  cap.value = "5"; cap.blur();
+  capHelp.click();
+  ok(doc.activeElement !== cap && cap.value === "5", "입력칸 옆 ?를 눌러도 입력칸이 포커스를 가져가지 않는다");
+  doc.body.click();
+
+  // 말풍선이 열린 채 탭(카드 탭, 페이지 탭)을 눌러 옮기면 닫힌다
+  buttons[0].click();
+  settings.querySelector('.card-tab[data-tab="pacing"]').click();
+  ok(settings.querySelectorAll(".help.open").length === 0, "열린 채로 카드 탭을 바꾸면 닫힌다");
+  buttons[0].click();
+  doc.querySelector("nav button, .tab-btn, [data-page]").click();
+  ok(doc.querySelectorAll(".help.open").length === 0, "열린 채로 페이지 탭을 바꾸면 닫힌다");
 
   // ── Scenario 6: 설명 내용이 하나도 사라지지 않았고, 알맞은 자리(카드 제목/항목 이름 옆)에 있다
   const CARD = true;
@@ -98,9 +122,10 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
     else if (kind === "card") container = $(target.slice(1)).closest(".settings-card");
     else container = settings.querySelector(target);
     ok(!!container && container.contains(t), `"${phrase}" 설명은 ${target} 구역 안에 있다`);
-    if (kind === CARD) ok(!!t.closest("h2"), `"${phrase}" 설명은 카드 제목(h2) 옆의 ?다`);
+    if (kind === CARD) ok(!!t.closest(".card-title") && !!t.closest(".card-title").querySelector("h2"), `"${phrase}" 설명은 카드 제목(h2) 옆의 ?다`);
   }
-  ok(helpOf("받을 회차는 이 폴더 안의 작품 폴더를 보고 정합니다").closest(".field-group").querySelector("label").contains(helpOf("받을 회차는 이 폴더 안의 작품 폴더를 보고 정합니다")), "항목 설명은 그 항목 이름(label) 옆에 붙는다");
+  const kakaoHelp = helpOf("받을 회차는 이 폴더 안의 작품 폴더를 보고 정합니다");
+  ok(kakaoHelp.closest(".help").previousElementSibling.tagName === "LABEL" && kakaoHelp.closest(".field-head") !== null, "항목 설명은 그 항목 이름(label) 바로 옆(같은 .field-head 줄)에 붙는다");
 
   // ── Scenario 7: ? 뒤로 옮기지 않는 것 — 화면에 남은 안내는 허용 목록(경고·상태·짧은 입력 범위)뿐이다
   const ALLOWED_IDS = new Set(["kakao-no-webhook-hint", "pacing-default-note", "waitfree-schedule-empty", "discord-bot-status", "report-quiet-empty", "list-alert-quiet-hint", "stalled-off-hint"]);
@@ -127,6 +152,10 @@ const bodyOf = (selector) => rules.filter((r) => r.selector.split(",").map((s) =
   ok(w2.document.getElementById("naver-download-root-picker").textContent.includes("D:\\W"), "경로는 각 폴더 줄에 그대로 보인다");
   w2.document.getElementById("btn-download-roots-save").click(); await idle();
   ok(status2.textContent === "저장했습니다.", "저장하면 '저장했습니다.'만 나온다: " + status2.textContent);
+  // 서버가 저장하면서 값을 바꿔 돌려주면(경로 정리 등) 화면의 폴더 줄도 서버가 돌려준 값으로 보인다
+  roots.naver = { path: "/webtoon_download/Naver", effective: "/webtoon_download/Naver", effective_host: "D:\\W\\Naver" };
+  w2.document.getElementById("btn-download-roots-save").click(); await idle();
+  ok(w2.document.getElementById("naver-download-root-picker").textContent.includes("D:\\W\\Naver"), "저장 뒤 폴더 줄이 서버가 돌려준 값을 보여 준다: " + w2.document.getElementById("naver-download-root-picker").textContent);
 
   // ── Scenario 9: 모양 규칙 — 다크 모드 색(변수)을 쓰고, 좁은 화면에서는 화면 가운데에서 열려 글이 넘치지 않는다
   const popCss = bodyOf(".help-text");

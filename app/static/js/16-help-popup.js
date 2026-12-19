@@ -30,5 +30,8 @@ document.addEventListener("click", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   const box = closeOpenHelp();
-  if (box) box.querySelector(".help-btn").focus();
+  if (!box) return;
+  // 포커스가 다른 입력칸에 있으면 그대로 두고, 말풍선 안이거나 어디에도 없을 때만 ? 버튼으로 돌려준다
+  const focused = document.activeElement;
+  if (!focused || focused === document.body || box.contains(focused)) box.querySelector(".help-btn").focus();
 });
