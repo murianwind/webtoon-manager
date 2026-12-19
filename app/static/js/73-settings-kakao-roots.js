@@ -476,7 +476,7 @@ async function refreshJobStatus() {
   // 작가/태그 동기화 — 로그 칸 없이 배지와 한 줄 진행 문구만(몇 분 걸릴 수 있어 최신 진행 상황을 덧붙인다)
   if (statuses.registry) {
     applyJobBadge(document.getElementById("registry-status-badge"), statuses.registry.status);
-    applyJobStatusToLabel(statuses.registry, "registry-resync-status", "재동기화 중...", true);
+    applyJobStatusToLabel(statuses.registry, "registry-resync-status", "동기화 중...", true);
   }
 }
 

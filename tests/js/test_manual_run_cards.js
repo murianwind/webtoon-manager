@@ -28,7 +28,7 @@ const { makeApp, idle, ok, done } = require("./harness");
 
   // Scenario 4: ? 설명 — 첫 카드에 빠른 상태 스캔/메타 동기화/작가·태그 동기화, 둘째 카드에 다운로드/리포트
   const h1 = first.querySelector(".help-text"), h2 = second.querySelector(".help-text");
-  ok(["빠른 상태 스캔", "메타 동기화", "작가/태그 동기화"].every((k) => [...h1.querySelectorAll(".help-line b")].some((b) => b.textContent.trim() === k)), "첫 카드 ? 설명 항목: " + [...h1.querySelectorAll(".help-line b")].map((b) => b.textContent));
+  ok(["신작 스캔 실행", "빠른 상태 스캔", "메타 동기화", "작가/태그 동기화"].every((k) => [...h1.querySelectorAll(".help-line b")].some((b) => b.textContent.trim() === k)), "첫 카드 ? 설명 항목: " + [...h1.querySelectorAll(".help-line b")].map((b) => b.textContent));
   ok(h1.textContent.includes("작가/태그를 다시 채웁니다") && !h1.textContent.includes("전체 재동기화"), "작가/태그 동기화 설명(이름 변경 반영)");
   ok(["다운로드 실행", "리포트 발송"].every((k) => [...h2.querySelectorAll(".help-line b")].some((b) => b.textContent.trim() === k)), "둘째 카드 ? 설명 항목");
   const b1 = first.querySelector(".help-btn"), b2 = second.querySelector(".help-btn");
@@ -44,7 +44,7 @@ const { makeApp, idle, ok, done } = require("./harness");
   ok(calls.some((c) => c.url === "/api/registry/resync" && c.method === "POST"), "동기화 요청을 보냄");
   registry = { status: "running", log: ["2026-11-03T01:00:00+00:00 — 작가/태그 재동기화 시작", "2026-11-03T01:00:30+00:00 — 카카오 상태 확인 40/105개 진행"] };
   run("refreshJobStatus();"); await idle();
-  ok($("registry-status-badge").textContent === "실행 중" && $("registry-resync-status").textContent === "재동기화 중... 카카오 상태 확인 40/105개 진행", "실행 중 표시: " + $("registry-status-badge").textContent + " / " + $("registry-resync-status").textContent);
+  ok($("registry-status-badge").textContent === "실행 중" && $("registry-resync-status").textContent === "동기화 중... 카카오 상태 확인 40/105개 진행", "실행 중 표시: " + $("registry-status-badge").textContent + " / " + $("registry-resync-status").textContent);
   registry = { status: "success", log: [] };
   run("refreshJobStatus();"); await idle();
   ok($("registry-status-badge").textContent === "성공" && $("registry-resync-status").textContent === "완료됨", "끝나면 성공/완료됨");
@@ -67,7 +67,7 @@ const { makeApp, idle, ok, done } = require("./harness");
   registry = { status: "running", log: ["2026-11-03T02:00:00+00:00 — 카카오 상태 확인 80/105개 진행"] };
   run("switchToTab('history');"); await idle();
   run("switchToTab('manual-run');"); await idle();
-  ok($("registry-status-badge").textContent === "실행 중" && $("registry-resync-status").textContent === "재동기화 중... 카카오 상태 확인 80/105개 진행", "탭에 돌아오면 최신 상태: " + $("registry-resync-status").textContent);
+  ok($("registry-status-badge").textContent === "실행 중" && $("registry-resync-status").textContent === "동기화 중... 카카오 상태 확인 80/105개 진행", "탭에 돌아오면 최신 상태: " + $("registry-resync-status").textContent);
   run("stopJobPolling();");
 
   // Scenario 10: 한 번도 실행하지 않아 서버가 registry 상태를 내려주지 않아도 예외 없이 "대기"와 빈 문구로 남는다
