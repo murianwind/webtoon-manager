@@ -68,14 +68,16 @@ def save_cookies(cookies: list[dict]) -> None:
     repository.set_setting(SETTING_KEY, crypto.encrypt(json.dumps(cookies)))
 
 
-def load_cookies() -> list[dict] | None:
+def load_cookies(*, quiet: bool = False) -> list[dict] | None:
+    """quiet: 읽지 못해도 경고를 남기지 않는다 — 로그 마스킹이 로그 한 줄마다 부르므로, 키가 바뀐 환경에서 모든 줄에 같은 경고가 붙지 않게."""
     raw = repository.get_setting(SETTING_KEY)
     if not raw:
         return None
     try:
         return json.loads(crypto.decrypt(raw))
     except Exception as e:  # 암호화 키가 바뀌었거나 손상된 경우 — 저장 안 된 것처럼 다룬다
-        log.warning("카카오페이지 쿠키를 읽지 못했습니다: %s", type(e).__name__)
+        if not quiet:
+            log.warning("카카오페이지 쿠키를 읽지 못했습니다: %s", type(e).__name__)
         return None
 
 

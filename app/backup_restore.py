@@ -8,12 +8,12 @@
 - 환경에 따라 달라지는 다운로드 폴더 설정이 이 환경에 없는 경로면 기본 폴더로 되돌린다(없는 경로에 받으려다 엉뚱한 곳에 쌓이는 걸 막는다).
 - 구독 중인 작품의 폴더가 없으면 알린다 — 특히 카카오페이지는 폴더가 없으면 받은 회차 기록이 없는 작품을 처음부터 전부 받으므로, 볼륨이 안 붙은 채로 스케줄이 돌면 위험하다.
 - rclone 원격이나 보관 폴더를 쓰는 아카이빙 대상이 있는데 그 설정/폴더가 없으면 알린다.
-- 다시 입력해야 하는 비밀값(디스코드 웹훅, 봇 토큰, 카카오페이지 로그인 쿠키, 네이버 성인 쿠키 파일)을 알려 준다.
+- 다시 입력해야 하는 비밀값(디스코드 웹훅, 봇 토큰, 카카오페이지 로그인 쿠키, 네이버 성인 쿠키 파일, 웹툰 뷰어 서버 연동 토큰)을 알려 준다.
 """
 
 from pathlib import Path
 
-from app import discord_config, download_roots, kakao_page_auth, kakao_page_download, repository
+from app import discord_config, download_roots, kakao_page_auth, kakao_page_download, repository, viewer_scan
 from app.cookie_loader import get_adult_cookies
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 
@@ -124,6 +124,8 @@ def _reenter_items(settings) -> list[str]:
         items.append("디스코드 봇 토큰과 채널 ID — 완결 알림의 버튼을 쓰려면 (설정 > 디스코드 설정, 선택)")
     if repository.get_setting("kakao_webtoons_enabled") == "1" and not kakao_page_auth.load_cookies():
         items.append("카카오페이지 로그인 쿠키 — 카카오페이지 다운로드를 쓰려면 (설정 > 카카오웹툰 관리)")
+    if viewer_scan.is_enabled() and not viewer_scan.get_token():
+        items.append("웹툰 뷰어 서버 연동 토큰 — 뷰어에 로그인(프로필) 기능을 켜 두었다면 (설정 > 연동 주소)")
     if any(wt.is_adult for wt in repository.list_by_status(repository.STATUS_ACTIVE)) and not get_adult_cookies(settings.cookie_file_path):
         items.append("네이버 성인 인증 쿠키 파일 — 구독 중인 성인 웹툰을 받으려면 (COOKIE_DIR_HOST_PATH 폴더)")
     return items

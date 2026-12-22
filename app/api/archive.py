@@ -36,6 +36,14 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _ensure_local_dest_under_root(archive_root: str, path: str) -> None:
+    """로컬 보관 폴더(ARCHIVE_ROOT 기준 상대경로)가 루트 밖(../, 절대경로, 바깥을 가리키는 링크)이면 저장하기 전에 400으로 거부한다."""
+    try:
+        resolve_under_root(archive_root, path)
+    except PathOutsideRootError:
+        raise HTTPException(status_code=400, detail="잘못된 경로입니다(보관 폴더 루트 밖입니다).") from None
+
+
 
 class ArchiveTargetOut(BaseModel):
     title_id: str
@@ -128,6 +136,7 @@ async def add_archive_target(payload: ArchiveTargetIn):
     else:
         if not settings.archive_root:
             raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
+        _ensure_local_dest_under_root(settings.archive_root, payload.dest_base_path)
     # 이미 파일이 있는 폴더도 허용한다 — "이미 파일이 있습니다" 경고는 프론트엔드의
     # 폴더 선택기 단계(/archive/folder-check)에서 이미 보여주고 확인받으므로,
     # 여기서는 그 경고를 다시 검사하지 않는다(등록 자체는 항상 그대로 진행).
@@ -163,6 +172,8 @@ async def add_folder_archive_target(payload: FolderArchiveTargetIn):
         raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
     if payload.dest_type == "local" and not settings.archive_root:
         raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
+    if payload.dest_type == "local":
+        _ensure_local_dest_under_root(settings.archive_root, payload.dest_base_path)
     if payload.filename_template_preset_id is not None:
         preset = await asyncio.to_thread(repository.get_filename_template_preset, payload.filename_template_preset_id)
         if preset is None:
@@ -184,6 +195,11 @@ async def update_folder_archive_target(target_id: str, payload: FolderArchiveTar
     existing = await asyncio.to_thread(repository.get_archive_target, target_id)
     if existing is None or existing.source_type != "folder":
         raise HTTPException(status_code=404, detail="등록된 폴더 대상이 아닙니다.")
+    if payload.dest_type == "local":
+        settings = get_settings()
+        if not settings.archive_root:
+            raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
+        _ensure_local_dest_under_root(settings.archive_root, payload.dest_base_path)
     await asyncio.to_thread(
         repository.update_folder_archive_target,
         target_id, payload.display_name, payload.source_dest_type, payload.source_path,
@@ -450,6 +466,12 @@ async def set_archive_settings(payload: ArchiveSettingsIn):
     settings = get_settings()
     if payload.default_dest_type == "local" and payload.default_base_path.strip() and not settings.archive_root:
         raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
+    stored_default = await asyncio.to_thread(archiver.get_default_base_path)
+    stored_dest_type = await asyncio.to_thread(archiver.get_default_dest_type)
+    unchanged = payload.default_base_path.strip() == (stored_default or "") and stored_dest_type == "local"
+    if payload.default_dest_type == "local" and payload.default_base_path.strip() and not unchanged:
+        # 저장돼 있던 값과 같으면 검사하지 않는다 — 화면은 다른 설정만 바꿔도 이 값을 같이 보내므로, 예전 값 때문에 다른 설정 저장이 막히지 않게(실행 때는 그대로 막힌다)
+        _ensure_local_dest_under_root(settings.archive_root, payload.default_base_path.strip())
     if payload.default_dest_type == "rclone" and payload.default_base_path.strip() and not (
         settings.rclone_config_path and Path(settings.rclone_config_path).is_file()
     ):
@@ -508,7 +530,10 @@ async def check_folder_selectable(dest_type: str, path: str, remote: str = ""):
     else:
         if not settings.archive_root:
             raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
-        selectable = await asyncio.to_thread(archiver.is_folder_selectable_as_dest, settings.archive_root, path)
+        try:
+            selectable = await asyncio.to_thread(archiver.is_folder_selectable_as_dest, settings.archive_root, path)
+        except PathOutsideRootError:
+            raise HTTPException(status_code=400, detail="잘못된 경로입니다(보관 폴더 루트 밖입니다).") from None
     return {"selectable": selectable}
 
 

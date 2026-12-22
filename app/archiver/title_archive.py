@@ -10,6 +10,7 @@ from app import kakao_cover, rclone_client, repository
 from app.archiver import cancel
 from app.archiver.history_record import record_failed_move
 from app import kakao_records
+from app.path_guard import PathOutsideRootError
 
 from app.archiver.folder_archive import (
     _archive_folder_target,
@@ -18,7 +19,7 @@ from app.archiver.naming import (
     _list_episode_files_sorted,
     render_archive_filename,
 )
-from app.archiver.params import READ_LOOKUP_FAILED_FILE, ProgressReport, TitleArchiveJob, TitleDestination
+from app.archiver.params import NO_FILE_NAME, READ_LOOKUP_FAILED_FILE, ProgressReport, TitleArchiveJob, TitleDestination
 from app.archiver.read_filter import filter_read_files
 from app.archiver.settings import (
     _get_effective_filename_template,
@@ -169,6 +170,9 @@ def _kakao_series_id(title_id: str) -> int | None:
         return None
 
 
+DEST_OUTSIDE_ROOT_REASON = "보관 폴더가 보관 루트(ARCHIVE_ROOT) 밖이라 옮기지 않았습니다(아카이빙 대상의 보관 폴더나 아카이빙 공통 설정의 기본 그릇 폴더를 다시 골라 주세요)"
+
+
 def _archive_title(job: TitleArchiveJob, report: ProgressReport | None = None) -> int:
     """실제로 파일들을 옮기고 이력을 남긴다. 반환값은 옮긴 개수.
     job.dest_type이 'rclone'이면 로컬 shutil 대신 rclone CLI로 처리한다(Windows 마운트를
@@ -205,7 +209,13 @@ def _archive_title(job: TitleArchiveJob, report: ProgressReport | None = None) -
         return 0
 
     template = _get_effective_filename_template(job.filename_template_preset_id)
-    remote, rclone_dest_path, local_dest_dir = _resolve_title_dest(job.dest_type, job.archive_root, job.rclone_config_path, job.title_name, job.base_path)
+    try:
+        remote, rclone_dest_path, local_dest_dir = _resolve_title_dest(job.dest_type, job.archive_root, job.rclone_config_path, job.title_name, job.base_path)
+    except PathOutsideRootError:
+        # 예전에 저장된 보관 폴더가 보관 루트 밖이다 — 이 작품만 건너뛰고(실패 목록에 남긴다) 다른 대상은 계속 처리한다
+        report.progress(f"[{job.title_name}] 보관 폴더가 보관 루트 밖이라 옮기지 않았습니다 — 아카이빙 대상의 보관 폴더나 아카이빙 공통 설정의 기본 그릇 폴더를 다시 골라 주세요")
+        report.failure(job.title_name, NO_FILE_NAME, DEST_OUTSIDE_ROOT_REASON)
+        return 0
     dest = TitleDestination(
         title_id=job.title_id, title_name=job.title_name, dest_type=job.dest_type, policy=job.policy, trigger_type=job.trigger_type,
         template=template, writer_names=job.writer_names or [], rclone_config_path=job.rclone_config_path,
@@ -399,5 +409,7 @@ def process_pending_finish_archives(
         if failure_log is not None:
             failure_log.extend(own_failures)
         _delete_target_after_full_move(title_id, source.title, not own_failures and not title_dir.exists(), report)
+        if any(file_name == NO_FILE_NAME for _title, file_name, _reason in own_failures):
+            continue  # 작품 단위로 시작조차 못 했다(보관 폴더가 루트 밖 등) — 대기열에 남겨 설정을 고친 뒤 다시 시도한다
         repository.remove_pending_finish_archive(title_id)
     return total
