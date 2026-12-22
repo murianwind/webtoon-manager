@@ -54,6 +54,10 @@ def remove_forbidden_str_kakao(name: str) -> str:
     return processed.strip().rstrip(".")
 
 
+# 받는 중인 회차 폴더에 두는 표식 파일 — 다운로드가 끝나면 지운다. 이 파일이 남은 폴더(받다가 멈춘 회차)는 압축하지 않는다(zipper).
+EPISODE_INCOMPLETE_MARKER = ".downloading"
+
+
 def episode_folder_name(episode_no: int, subtitle: str, folder_zero_fill: int) -> str:
     """다운로드 시 회차 폴더명: '[0001] 부제목' 형식 (기존 규칙과 동일)."""
     safe_subtitle = remove_forbidden_str(subtitle)

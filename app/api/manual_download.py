@@ -10,6 +10,7 @@ from pydantic import BaseModel, field_validator
 
 from app import (
     daily_plus,
+    job_status,
     manual_download,
     naver_api,
     repository,
@@ -101,10 +102,18 @@ async def manual_download_analyze(title_id: str):
     )
 
 
+_manual_task: asyncio.Task | None = None  # 백그라운드 태스크 참조 — 참조가 없으면 끝나기 전에 사라질 수 있다
+
+
 @router.post("/manual-download/run")
 async def manual_download_run(payload: ManualDownloadIn):
+    """고른 회차를 백그라운드로 받는다. 수동 다운로드(네이버/카카오가 같은 상태 칸을 쓴다)가 이미 돌고 있으면 409 — 두 작업이 같은 칸과 폴더를 동시에 쓰지 않게."""
+    global _manual_task
+    if job_status.snapshot().get(manual_download.JOB_NAME, {}).get("status") == "running":
+        raise HTTPException(status_code=409, detail="이미 수동 다운로드가 진행 중입니다.")
     settings = get_settings()
-    asyncio.create_task(manual_download.download_selected(payload.title_id, payload.episode_nos, settings))
+    job_status.start(manual_download.JOB_NAME)  # 태스크가 시작되기 전에 실행 중으로 표시해서, 바로 이어진 두 번째 요청도 막는다
+    _manual_task = asyncio.create_task(manual_download.download_selected(payload.title_id, payload.episode_nos, settings))
     return {"status": "started"}
 
 

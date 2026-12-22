@@ -23,7 +23,7 @@ FOLDER_LAST = {"value": 0}
 async def fake_info(session, title_id, timeout): return INFO
 async def fake_all(session, title_id, cookies, timeout): return list(EPISODES)
 naver_api.fetch_title_info, naver_api.fetch_all_episodes = fake_info, fake_all
-manual_download.find_last_downloaded_episode_no = lambda directory, episodes: FOLDER_LAST["value"]
+manual_download.find_last_downloaded_episode_no = lambda directory, episodes, **kw: FOLDER_LAST["value"]
 
 repository.upsert_new(TID, "네이버 작품")
 last = lambda: repository.get(TID).last_downloaded_no

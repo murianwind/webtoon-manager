@@ -16,7 +16,8 @@ from app import repository
 
 SETTING_KEY = "waitfree_sync_enabled"
 RETRY_MINUTES = 10  # 받았는데 충전 시각이 그대로(안 움직임)일 때 다시 확인할 때까지
-ERROR_MINUTES = 30  # 오류/로그인 문제일 때 다시 시도할 때까지
+ERROR_MINUTES = 30  # 오류/로그인 문제일 때 다시 시도할 때까지(연달아 실패하면 두 배씩 늘린다 — error_delay_minutes)
+MAX_ERROR_MINUTES = 12 * 60  # 연달아 실패할 때 늘어나는 간격의 상한
 _JITTER_MIN_SECONDS, _JITTER_MAX_SECONDS = 30, 120
 _KST = timezone(timedelta(hours=9))
 
@@ -53,6 +54,11 @@ def remember(series_id: int, value) -> None:
 def forget(series_id: int) -> None:
     """더 기다릴 필요가 없는 작품(기다무로 열 잠긴 회차가 없음)의 충전 시각을 지운다."""
     repository.set_kakao_waitfree_next_at(series_id, None)
+
+
+def error_delay_minutes(consecutive_failures: int) -> int:
+    """연달아 실패한 횟수(1부터)에 따라 다시 시도할 때까지의 분 — 30, 60, 120, ... 최대 12시간."""
+    return min(MAX_ERROR_MINUTES, ERROR_MINUTES * 2 ** max(0, consecutive_failures - 1))
 
 
 def delay(series_id: int, minutes: int, now: datetime) -> None:

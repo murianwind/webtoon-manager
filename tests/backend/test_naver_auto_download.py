@@ -21,7 +21,7 @@ sleeps = []
 async def fake_sleep(x): sleeps.append(x)
 naver_api.fetch_title_info = fake_info; naver_api.fetch_all_episodes = fake_all; naver_api.free_episodes_only = lambda eps: list(eps)
 scheduler.naver_download.download_single_episode = fake_single; scheduler.naver_download.zip_episode_folders = lambda d: state["zips"].append(str(d))
-scheduler.naver_download.find_last_downloaded_episode_no = lambda d, eps: state["folder_last"]
+scheduler.naver_download.find_last_downloaded_episode_no = lambda d, eps, **kw: state["folder_last"]
 scheduler.naver_download.get_adult_cookies = lambda path: state["adult_cookies"]
 scheduler.naver_download.get_login_cookies = lambda path: state["login_cookies"]
 comicinfo.write_comicinfo_file = lambda d, info: state["xml"].append(info.title_name)

@@ -1,21 +1,37 @@
 """여러 라우터가 함께 쓰는 모델/헬퍼."""
 
 
+import asyncio
 import html
 import json
 import logging
 
-from fastapi import Response
+from fastapi import HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, field_validator
 
 from app import metadata_zip
 from app import (
+    job_status,
     repository,
 )
 
 
 log = logging.getLogger(__name__)
+
+
+_background_tasks: set[asyncio.Task] = set()  # 백그라운드 태스크 참조 — 참조가 없으면 끝나기 전에 사라질 수 있다
+
+
+def start_background_once(job_name: str, busy_detail: str, coro_factory) -> dict:
+    """job_name 칸이 이미 실행 중이면 409, 아니면 실행 중으로 표시한 뒤(바로 이어진 두 번째 요청도 막는다) coro_factory()를 백그라운드로 시작한다."""
+    if job_status.snapshot().get(job_name, {}).get("status") == "running":
+        raise HTTPException(status_code=409, detail=busy_detail)
+    job_status.start(job_name)
+    task = asyncio.create_task(coro_factory())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+    return {"status": "started"}
 
 
 

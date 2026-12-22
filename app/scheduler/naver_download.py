@@ -13,7 +13,7 @@ from app.cookie_loader import get_adult_cookies, get_login_cookies
 from app.downloader import download_single_episode
 from app.file_utils import remove_forbidden_str
 from app.folder_scanner import find_last_downloaded_episode_no
-from app.zipper import zip_episode_folders
+from app.zipper import ZipEpisodeError, zip_episode_folders
 
 @dataclass
 class _NaverDownloadPlan:
@@ -64,7 +64,7 @@ async def _plan_naver_download(
     # 확인한다. 네이버 회차 번호(no)는 가끔 건너뛰기 때문에(예: 109 다음이 111), 로컬 zip 개수를 세서 위치로 추론하면 어긋난다 — 그래서
     # 반드시 부제목 텍스트로 실제 회차를 찾아야 한다.
     last_no = webtoon.last_downloaded_no
-    folder_last_no = find_last_downloaded_episode_no(webtoon_dir, free_episodes)
+    folder_last_no = find_last_downloaded_episode_no(webtoon_dir, free_episodes, near_no=last_no)
     if folder_last_no > last_no:
         job_status.log_download(f"[{info.title_name}] 폴더 확인 결과 {folder_last_no}화까지 완료 (DB 기록 {last_no}화에서 갱신)")
         last_no = folder_last_no
@@ -97,7 +97,7 @@ async def _download_pending_batches(
         pending = pending[len(batch):]
 
         for episode in batch:
-            success, _episode_dir = await download_single_episode(
+            success, episode_dir = await download_single_episode(
                 session=session,
                 title_id=title_id,
                 title_name=info.title_name,
@@ -120,7 +120,16 @@ async def _download_pending_batches(
                 failures.append({"title_name": info.title_name, "episode_no": episode.episode_no, "subtitle": episode.subtitle})
                 return  # 이 작품은 여기서 완전히 중단 — 배치 남았어도 더 안 받음
 
-            zip_episode_folders(plan.webtoon_dir)
+            zip_failure = _zip_failure_for(plan.webtoon_dir, episode_dir, info.title_name)
+            if zip_failure is not None:
+                # 압축하지 못한 회차는 받은 것으로 기록하지 않는다 — 폴더는 그대로 남고, 다음 실행에서 이 화부터 다시 받는다
+                job_status.log_download(f"[{info.title_name}] {episode.episode_no}화 압축 실패 — 다음 실행에서 재시도 ({zip_failure})")
+                repository.add_episode_history(
+                    title_id, info.title_name, episode.episode_no, episode.subtitle, "failed", f"압축 실패: {zip_failure}",
+                    trigger_type=trigger_type,
+                )
+                failures.append({"title_name": info.title_name, "episode_no": episode.episode_no, "subtitle": episode.subtitle})
+                return
             repository.update_last_downloaded_no(title_id, episode.episode_no)
             repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success", trigger_type=trigger_type)
             job_status.log_download(f"[{info.title_name}] {episode.episode_no}화 완료 (압축 후 폴더 삭제)")
@@ -129,6 +138,18 @@ async def _download_pending_batches(
         if pending:
             job_status.log_download(f"[{info.title_name}] {cap}화 받음, 남은 {len(pending)}화는 {rest_minutes:g}분 쉬었다가 이어받기")
             await asyncio.sleep(rest_minutes * 60)
+
+
+def _zip_failure_for(webtoon_dir: Path, episode_dir: Path | None, title_name: str) -> str | None:
+    """작품 폴더의 회차 폴더를 압축하고, 방금 받은 회차(episode_dir)를 압축하지 못했으면 그 사유를 돌려준다. 다른(예전) 회차 폴더만 실패했으면 로그만 남긴다."""
+    try:
+        zip_episode_folders(webtoon_dir)
+    except ZipEpisodeError as e:
+        reason = e.failed_for(episode_dir)
+        if reason is not None:
+            return reason
+        job_status.log_download(f"[{title_name}] 다른 회차 폴더 압축 실패(다음 압축 때 다시 시도): {e}")
+    return None
 
 
 async def _download_new_episodes_for_one(

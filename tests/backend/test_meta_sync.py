@@ -96,7 +96,7 @@ async def main():
     # ── 4. API: 카카오웹툰 관리를 켰을 때만 카카오도 함께 ──
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:
         async def run():
-            calls.clear(); job_status.start("metadata_sync")
+            calls.clear(); job_status.finish("metadata_sync", success=True)   # 앞에서 직접 연 칸을 닫는다 — API가 실행 중으로 다시 열고 로그를 비운다(열려 있으면 409)
             assert (await c.post("/api/metadata/sync")).status_code == 200
             for _ in range(200):
                 await _o(0.02); s = job_status.snapshot()["metadata_sync"]

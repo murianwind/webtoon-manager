@@ -23,6 +23,7 @@ from app.config import get_settings
 from app.api.common import (
     RetentionDaysIn,
     RetentionDaysOut,
+    start_background_once,
 )
 
 
@@ -34,10 +35,9 @@ router = APIRouter()
 
 @router.post("/metadata/sync")
 async def sync_metadata():
-    """추적 중인 웹툰 폴더를 스캔해서 info.xml/cover.jpg 누락분만 다시 만든다."""
+    """추적 중인 웹툰 폴더를 스캔해서 info.xml/cover.jpg 누락분만 다시 만든다. 이미 돌고 있으면 409(같은 파일을 동시에 고치지 않게)."""
     async def _run():
         settings = get_settings()
-        job_status.start("metadata_sync")
         job_status.log_line("metadata_sync", "메타 동기화 시작")
         try:
             count = await tracker.sync_metadata_for_all(settings)
@@ -54,8 +54,7 @@ async def sync_metadata():
             job_status.log_line("metadata_sync", f"오류: {e}")
             job_status.finish("metadata_sync", success=False)
 
-    asyncio.create_task(_run())
-    return {"status": "started"}
+    return start_background_once("metadata_sync", "이미 메타 동기화가 진행 중입니다.", _run)
 
 
 @router.post("/jobs/report/run")

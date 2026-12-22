@@ -29,10 +29,13 @@ def _kakao_remaining_free(result) -> int:
     return max(0, len(result.plan.to_download) - downloaded_free)
 
 
-def _last_record_is_refusal(series_id: str, number: int) -> bool:
-    """이 회차의 가장 최근 이력이 이미 "이용권 사용 거절" 실패인가."""
+_IMAGE_FAILED_NOTE = "이미지 받기 실패"
+
+
+def _last_record_is_same_failure(series_id: str, number: int, reason: str) -> bool:
+    """이 회차의 가장 최근 이력이 이미 같은 이유의 실패인가."""
     last = repository.latest_episode_history(series_id, number, platform="kakao")
-    return last is not None and last["status"] == "failed" and last["error_msg"] == kakao_page_download.TICKET_REFUSED_NOTE
+    return last is not None and last["status"] == "failed" and last["error_msg"] == reason
 
 
 def _record_kakao_batch(webtoon: dict, result, failures: list[dict], trigger_type: str = repository.JOB_TRIGGER_SCHEDULED) -> None:
@@ -41,13 +44,15 @@ def _record_kakao_batch(webtoon: dict, result, failures: list[dict], trigger_typ
     for number, subtitle in result.downloaded_items:
         repository.add_episode_history(series_id, result.title, number, subtitle, "success", platform="kakao", trigger_type=trigger_type)
     for number, subtitle in result.open_refused:  # 이용권 사용을 서버로 보냈는데 열리지 않은 회차 — 다운로드 이력에 실패로 남긴다(리포트의 실패 목록에는 다른 실패와 똑같이 나간다)
-        if trigger_type == repository.JOB_TRIGGER_SCHEDULED and _last_record_is_refusal(series_id, number):
+        if trigger_type == repository.JOB_TRIGGER_SCHEDULED and _last_record_is_same_failure(series_id, number, kakao_page_download.TICKET_REFUSED_NOTE):
             continue  # 서버가 같은 회차를 계속 거절하면 정기 실행마다 같은 줄이 쌓이지 않게 직전과 같으면 남기지 않는다(수동은 누를 때마다 남긴다)
         repository.add_episode_history(series_id, result.title, number, subtitle, "failed", kakao_page_download.TICKET_REFUSED_NOTE, platform="kakao", trigger_type=trigger_type)
     if result.error:
         job_status.log_download(f"[{title}] {result.error}")
     elif result.failed is not None:
-        repository.add_episode_history(series_id, result.title, result.failed, "", "failed", "이미지 받기 실패", platform="kakao", trigger_type=trigger_type)
+        # 정기 실행(기다무 충전 시각 작업 포함)에서 같은 회차가 같은 이유로 계속 실패하면 재시도마다 같은 줄이 쌓여 리포트에 반복되지 않게 직전과 같으면 남기지 않는다
+        if not (trigger_type == repository.JOB_TRIGGER_SCHEDULED and _last_record_is_same_failure(series_id, result.failed, _IMAGE_FAILED_NOTE)):
+            repository.add_episode_history(series_id, result.title, result.failed, "", "failed", _IMAGE_FAILED_NOTE, platform="kakao", trigger_type=trigger_type)
         failures.append({"title_name": result.title, "episode_no": result.failed, "subtitle": "이미지 받기 실패"})
     elif not result.downloaded and result.plan.marker is not None and result.plan.marker.warning:
         job_status.log_download(f"[{title}] ⚠ 폴더의 파일(표식)이 사이트 회차와 맞지 않아 번호대로 이어받았습니다")

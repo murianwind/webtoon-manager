@@ -4,6 +4,7 @@
 import asyncio
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 import logging
 
@@ -65,7 +66,27 @@ class KakaoWebtoonEntryIn(BaseModel):
 _kakao_thumbnail_semaphore = asyncio.Semaphore(2)
 
 
-_kakao_thumbnail_locks: dict[int, asyncio.Lock] = {}
+class _ThumbnailLock:
+    """작품별 잠금 + 이 잠금을 쓰는(기다리는 포함) 요청 수 — 아무도 쓰지 않을 때만 사전에서 지운다(기다리는 요청이 있는데 지우면 새 요청이 다른 잠금으로 동시에 받는다)."""
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.users = 0
+
+
+_kakao_thumbnail_locks: dict[int, _ThumbnailLock] = {}
+
+
+def _write_cache_atomically(cache_path, data: bytes) -> None:
+    """임시 파일에 다 쓴 뒤에만 최종 이름으로 바꾼다 — 쓰다가 멈춰도 잘린 이미지가 캐시로 남아 계속 나가지 않는다."""
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = cache_path.with_name(cache_path.name + ".part")
+    try:
+        temp_path.write_bytes(data)
+        os.replace(temp_path, cache_path)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
 
 
 _KAKAO_THUMBNAIL_BROWSER_CACHE = "public, max-age=86400"
@@ -78,9 +99,10 @@ async def get_kakao_thumbnail(series_id: int):
     표지와 다른 그림이라 이 방식을 쓴다. 받지 못하면 404 — 화면이 목록 카드 이미지로 대신 보여준다."""
     cache_path = kakao_cover.thumbnail_cache_dir(get_settings().database_path) / f"{series_id}.jpg"
     if not cache_path.is_file():
-        lock = _kakao_thumbnail_locks.setdefault(series_id, asyncio.Lock())
+        entry = _kakao_thumbnail_locks.setdefault(series_id, _ThumbnailLock())
+        entry.users += 1
         try:
-            async with lock:
+            async with entry.lock:
                 if not cache_path.is_file():  # 줄 서서 기다리는 사이 같은 작품 요청이 이미 채웠을 수 있다
                     async with _kakao_thumbnail_semaphore:
                         jpeg_bytes = await asyncio.to_thread(
@@ -88,10 +110,11 @@ async def get_kakao_thumbnail(series_id: int):
                         )
                     if jpeg_bytes is None:
                         raise HTTPException(status_code=404, detail="카카오페이지 표지를 받지 못했습니다.")
-                    cache_path.parent.mkdir(parents=True, exist_ok=True)
-                    cache_path.write_bytes(jpeg_bytes)
+                    await asyncio.to_thread(_write_cache_atomically, cache_path, jpeg_bytes)
         finally:
-            _kakao_thumbnail_locks.pop(series_id, None)
+            entry.users -= 1
+            if entry.users == 0 and _kakao_thumbnail_locks.get(series_id) is entry:
+                del _kakao_thumbnail_locks[series_id]
     return FileResponse(cache_path, media_type="image/jpeg", headers={"Cache-Control": _KAKAO_THUMBNAIL_BROWSER_CACHE})
 
 

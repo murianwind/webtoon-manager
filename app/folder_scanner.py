@@ -40,11 +40,23 @@ def _latest_zip_filename(webtoon_dir: Path) -> str | None:
     return zip_files[-1].stem
 
 
-def find_last_downloaded_episode_no(webtoon_dir: Path, episodes: list[EpisodeInfo]) -> int:
+def _subtitle_matches(normalized_filename: str, normalized_title: str, episode: EpisodeInfo) -> bool:
+    """파일 이름(일련번호를 뗀 것)이 "작품 폴더 이름 + 부제목" 또는 "부제목"과 정확히 같은가 — 일부만 겹치는 것은 같은 회차가 아니다
+    (예: 부제목 "1화"는 "11화" 파일과 맞지 않는다)."""
+    normalized_subtitle = _normalize_for_match(episode.subtitle)
+    if not normalized_subtitle:
+        return False
+    return normalized_filename == normalized_title + normalized_subtitle or normalized_filename == normalized_subtitle
+
+
+def find_last_downloaded_episode_no(webtoon_dir: Path, episodes: list[EpisodeInfo], near_no: int | None = None) -> int:
     """
     webtoon_dir에 있는 마지막 zip 파일명에서 부제목을 뽑아 episodes(오름차순, 실제 no 포함)와
     대조해서 실제 회차 번호를 찾는다. 매칭되는 게 없으면(=아직 하나도 안 받았거나 부제목이
     너무 달라졌거나) 0을 반환한다 — 이 경우 호출자는 기존에 DB에 저장된 값을 그대로 쓴다.
+
+    zip 이름은 "{일련번호} {작품 폴더 이름} {부제목}"이라(zipper), 일련번호와 작품 폴더 이름을 뗀 나머지가 부제목과 정확히 같은 회차만 맞는 것으로 본다.
+    같은 부제목인 회차가 여럿이면(시즌마다 같은 부제목 등) near_no(DB에 기록된 마지막 회차)에 가장 가까운 회차를 고르고, near_no가 없으면 고르지 않는다(0).
     """
     if not webtoon_dir.is_dir() or not episodes:
         return 0
@@ -58,10 +70,11 @@ def find_last_downloaded_episode_no(webtoon_dir: Path, episodes: list[EpisodeInf
     if not normalized_filename:
         return 0
 
-    # 최신(큰 no)부터 검사해서, 파일명에 부제목이 포함된 것 중 가장 회차가 큰 것을 찾는다.
-    for episode in reversed(episodes):
-        normalized_subtitle = _normalize_for_match(episode.subtitle)
-        if normalized_subtitle and normalized_subtitle in normalized_filename:
-            return episode.episode_no
-
-    return 0
+    normalized_title = _normalize_for_match(webtoon_dir.name)
+    candidates = [ep.episode_no for ep in episodes if _subtitle_matches(normalized_filename, normalized_title, ep)]
+    if len(candidates) == 1:
+        return candidates[0]
+    if not candidates or near_no is None:
+        return 0
+    # 같은 거리면 앞 회차를 고른다 — 뒤로 잘못 뛰면 중간 회차를 놓치지만, 앞으로 고르면 다시 받을 뿐이다
+    return min(candidates, key=lambda no: (abs(no - near_no), no))
