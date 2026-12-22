@@ -16,6 +16,7 @@ from app import (
     tracker,
 )
 from app import kakao_api
+from app.api.common import start_background_once
 from app.config import get_settings
 
 
@@ -291,7 +292,6 @@ async def resync_registry():
     완결·서비스 종료를 40개씩 쉬어 가며 끝까지 확인한다."""
     async def _run():
         settings = get_settings()
-        job_status.start("registry")
         job_status.log_line("registry", "작가/태그 동기화 시작")
         try:
             async with aiohttp.ClientSession() as session:
@@ -312,8 +312,7 @@ async def resync_registry():
             job_status.log_line("registry", f"오류: {e}")
             job_status.finish("registry", success=False)
 
-    asyncio.create_task(_run())
-    return {"status": "started"}
+    return start_background_once("registry", "이미 작가/태그 동기화가 진행 중입니다.", _run)  # 같은 레지스트리를 동시에 고치지 않게
 
 
 @router.get("/authors/candidates")

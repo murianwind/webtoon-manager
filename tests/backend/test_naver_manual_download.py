@@ -18,7 +18,7 @@ async def fake_single(**kw):
 async def fake_cover(session, d, info, t): state["cover"] += 1
 naver_api.fetch_title_info = fake_info; naver_api.fetch_all_episodes = fake_all; naver_api.free_episodes_only = lambda eps: [e for e in eps if not e.is_locked]
 md.download_single_episode = fake_single; md.zip_episode_folders = lambda d: state["zips"].append(str(d))
-md.find_last_downloaded_episode_no = lambda d, eps: state["folder_last"]
+md.find_last_downloaded_episode_no = lambda d, eps, **kw: state["folder_last"]
 md.get_adult_cookies = lambda path: state["adult_cookies"]
 md.get_login_cookies = lambda path: state["login_cookies"]
 md.write_comicinfo_file = lambda d, info: state["xml"].append(info.title_name)

@@ -23,7 +23,7 @@ from app.file_utils import remove_forbidden_str
 from app.folder_scanner import find_last_downloaded_episode_no
 from app.metadata_zip import COVER_MISSING, MetadataBundle
 from app.models import TitleInfo
-from app.zipper import zip_episode_folders
+from app.zipper import ZipEpisodeError, zip_episode_folders
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ async def analyze(title_id: str, settings: Settings, recorded_up_to: int = 0) ->
     free_episodes = naver_api.free_episodes_only(all_episodes)
     safe_title = remove_forbidden_str(info.title_name)
     webtoon_dir = Path(download_roots.naver_root(settings)) / safe_title
-    owned_up_to = find_last_downloaded_episode_no(webtoon_dir, free_episodes)
+    owned_up_to = find_last_downloaded_episode_no(webtoon_dir, free_episodes, near_no=recorded_up_to or None)  # 같은 부제목이 여럿이면 기록에 가까운 회차(기록이 없으면 고르지 않음)
 
     rows = [
         ManualEpisodeRow(
@@ -143,7 +143,7 @@ async def _download_episode(
     if episode.is_locked:
         job_status.log_line(JOB_NAME, f"{episode.episode_no}화: 유료/잠김 — 건너뜀")
         return True
-    success, _dir = await download_single_episode(
+    success, episode_dir = await download_single_episode(
         session=session,
         title_id=title_id,
         title_name=info.title_name,
@@ -164,7 +164,18 @@ async def _download_episode(
             trigger_type=repository.JOB_TRIGGER_MANUAL,
         )
         return False
-    zip_episode_folders(webtoon_dir)
+    try:
+        zip_episode_folders(webtoon_dir)
+    except ZipEpisodeError as e:
+        reason = e.failed_for(episode_dir)
+        if reason is not None:  # 압축하지 못한 회차는 받은 것으로 기록하지 않는다(폴더는 그대로 남는다)
+            job_status.log_line(JOB_NAME, f"❌ {episode.episode_no}화 \"{episode.subtitle}\" 압축 실패 ({reason})")
+            repository.add_episode_history(
+                title_id, info.title_name, episode.episode_no, episode.subtitle, "failed", f"압축 실패: {reason}",
+                trigger_type=repository.JOB_TRIGGER_MANUAL,
+            )
+            return False
+        job_status.log_line(JOB_NAME, f"다른 회차 폴더 압축 실패(다음 압축 때 다시 시도): {e}")
     repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success", trigger_type=repository.JOB_TRIGGER_MANUAL)
     job_status.log_line(JOB_NAME, f"✅ {episode.episode_no}화 \"{episode.subtitle}\" 완료 (압축 후 폴더 삭제)")
     return True
@@ -174,14 +185,28 @@ def _sync_last_downloaded_no(title_id: str, webtoon_dir: Path, all_episodes: lis
     """이 titleId가 구독 목록에 있으면 last_downloaded_no를 실제 폴더 상태 기준으로 갱신한다(앞설 때만 — 내리지 않는다)."""
     if not repository.exists(title_id):
         return
-    new_last_no = find_last_downloaded_episode_no(webtoon_dir, naver_api.free_episodes_only(all_episodes))
     existing = repository.get(title_id)
+    new_last_no = find_last_downloaded_episode_no(
+        webtoon_dir, naver_api.free_episodes_only(all_episodes), near_no=existing.last_downloaded_no if existing else None
+    )
     if existing and new_last_no > existing.last_downloaded_no:
         repository.update_last_downloaded_no(title_id, new_last_no)
 
 
 async def download_selected(title_id: str, episode_nos: list[int], settings: Settings) -> None:
+    """고른 회차를 받는다. 어떤 예외가 나도 수동 다운로드 칸을 '실행 중'으로 남기지 않는다 — 남으면 재시작 전까지 네이버/카카오 수동 다운로드가 모두 막힌다."""
     job_status.start(JOB_NAME)
+    try:
+        await _download_selected(title_id, episode_nos, settings)
+    except Exception as e:
+        log.exception("네이버 수동 다운로드 중 예외")
+        job_status.log_line(JOB_NAME, f"예기치 못한 오류: {e}")
+    finally:
+        if job_status.snapshot()[JOB_NAME]["status"] == "running":
+            job_status.finish(JOB_NAME, success=False)
+
+
+async def _download_selected(title_id: str, episode_nos: list[int], settings: Settings) -> None:
     job_status.log_line(JOB_NAME, f"titleId={title_id} 분석 중...")
 
     async with aiohttp.ClientSession() as session:

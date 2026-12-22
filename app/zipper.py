@@ -13,7 +13,27 @@ import shutil
 import zipfile
 from pathlib import Path
 
+from app.file_utils import EPISODE_INCOMPLETE_MARKER
+
 log = logging.getLogger(__name__)
+
+_TEMP_SUFFIX = ".part"  # 압축하는 동안 쓰는 임시 파일 — ".zip"으로 끝나지 않아서 받은 회차나 일련번호 계산에 섞이지 않는다
+
+
+class ZipEpisodeError(Exception):
+    """압축하지 못한 회차 폴더가 있다. failed: (회차 폴더, 사유) 목록 — 그 폴더는 그대로 남아 있다. created: 이번에 만든 zip 이름(성공분)."""
+
+    def __init__(self, failed: list[tuple[Path, str]], created: list[str]):
+        self.failed = failed
+        self.created = created
+        super().__init__("; ".join(f"{d.name}: {reason}" for d, reason in failed))
+
+    def failed_for(self, episode_dir: Path | None) -> str | None:
+        """episode_dir를 압축하지 못했으면 그 사유, 아니면 None. 어느 폴더인지 모르면(None) 실패한 것으로 본다(성공으로 잘못 기록하는 것보다 안전하다)."""
+        for folder, reason in self.failed:
+            if episode_dir is None or folder == episode_dir:
+                return reason
+        return None
 
 _BRACKET_NUMBER_RE = re.compile(r"\[(\d+)\]")
 _LEADING_DIGITS_RE = re.compile(r"^(\d+)")
@@ -41,10 +61,30 @@ def _next_zip_number(parent_dir: Path, folder_num: int) -> int:
     return folder_num
 
 
+def _write_zip_atomically(episode_dir: Path, zip_path: Path) -> None:
+    """임시 파일에 다 쓴 뒤에만 최종 이름으로 바꾼다 — 도중에 실패하거나 멈춰도 잘린 zip이 최종 이름으로 남지 않는다(실패하면 임시 파일을 지운다)."""
+    temp_path = zip_path.with_name(zip_path.name + _TEMP_SUFFIX)
+    try:
+        with zipfile.ZipFile(temp_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for root, _dirs, files in os.walk(episode_dir):
+                for file_name in files:
+                    file_path = Path(root) / file_name
+                    zf.write(file_path, file_path.relative_to(episode_dir))
+        os.replace(temp_path, zip_path)
+    except BaseException:
+        try:
+            temp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def zip_episode_folders(webtoon_dir: Path) -> list[str]:
     """
     webtoon_dir 아래의 '[번호] 부제목' 형식 회차 폴더들을 각각 zip으로 압축하고
     원본 폴더는 삭제한다. 생성된 zip 파일명 목록을 반환한다.
+    받는 중 표식(EPISODE_INCOMPLETE_MARKER)이 남은 폴더는 반쪽이라 압축하지 않고 건너뛴다.
+    압축하지 못한 폴더가 하나라도 있으면 나머지를 다 처리한 뒤 ZipEpisodeError(그 폴더는 그대로 둔다).
     """
     if not webtoon_dir.is_dir():
         return []
@@ -59,9 +99,13 @@ def zip_episode_folders(webtoon_dir: Path) -> list[str]:
         for dirname in dirnames:
             episode_dirs.append(Path(dirpath) / dirname)
 
+    failed: list[tuple[Path, str]] = []
     for episode_dir in episode_dirs:
         match = _BRACKET_NUMBER_RE.search(episode_dir.name)
         if not match:
+            continue
+        if (episode_dir / EPISODE_INCOMPLETE_MARKER).exists():
+            log.warning("받다가 멈춘 회차 폴더라 압축하지 않음(다음 다운로드에서 다시 받음): %s", episode_dir)
             continue
 
         parent_dir = episode_dir.parent
@@ -80,16 +124,22 @@ def zip_episode_folders(webtoon_dir: Path) -> list[str]:
         zip_path = parent_dir / zip_filename
 
         try:
-            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                for root, _dirs, files in os.walk(episode_dir):
-                    for file_name in files:
-                        file_path = Path(root) / file_name
-                        zf.write(file_path, file_path.relative_to(episode_dir))
-
-            shutil.rmtree(episode_dir)
-            created_zip_names.append(zip_filename)
-            log.info("압축 완료: %s", zip_filename)
+            _write_zip_atomically(episode_dir, zip_path)
         except Exception as e:
             log.error("압축 중 오류 발생 (%s): %s", episode_dir, e)
+            failed.append((episode_dir, str(e)))
+            continue
+        created_zip_names.append(zip_filename)
+        log.info("압축 완료: %s", zip_filename)
+        try:
+            shutil.rmtree(episode_dir)
+        except OSError as e:  # zip은 이미 온전하다 — 남은 원본 폴더에 표식을 둬서 다음 압축 때 같은 회차가 한 번 더 묶이지 않게 한다
+            log.warning("압축 후 원본 폴더 삭제 실패(직접 지워 주세요) %s: %s", episode_dir, e)
+            try:
+                (episode_dir / EPISODE_INCOMPLETE_MARKER).touch()
+            except OSError:
+                pass
 
+    if failed:
+        raise ZipEpisodeError(failed, created_zip_names)
     return created_zip_names

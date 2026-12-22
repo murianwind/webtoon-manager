@@ -29,6 +29,7 @@ from app.constants import (
     RETRY_BACKOFF_BASE_SECONDS,
 )
 from app.file_utils import (
+    EPISODE_INCOMPLETE_MARKER,
     episode_folder_name,
     guess_image_extension,
     image_file_name,
@@ -167,6 +168,8 @@ async def download_single_episode(
         / episode_folder_name(episode.episode_no, episode.subtitle, folder_zero_fill)
     )
     episode_dir.mkdir(parents=True, exist_ok=True)
+    marker = episode_dir / EPISODE_INCOMPLETE_MARKER
+    marker.touch()  # 받는 도중 멈추면(컨테이너 재시작 등) 이 표식이 남아서, 다음 일괄 압축이 이 반쪽 폴더를 완성본처럼 묶지 않는다
 
     semaphore = asyncio.Semaphore(max_concurrent_downloads)
 
@@ -188,4 +191,5 @@ async def download_single_episode(
         # 실패하면 통째로 지워서 다음 실행이 깨끗한 상태에서 다시 받게 한다.
         shutil.rmtree(episode_dir, ignore_errors=True)
         return False, None
+    marker.unlink(missing_ok=True)
     return True, episode_dir

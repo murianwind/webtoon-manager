@@ -60,14 +60,16 @@ created = zipper.zip_episode_folders(title_dir)
 assert len(created) == 3 and len({name.split(" ")[0] for name in created}) == 3
 assert sorted(p.name for p in title_dir.iterdir()) == sorted(created)
 
-# Scenario 7: 압축 중 오류가 나면 그 회차는 건너뛰고(폴더는 그대로 둠) 계속한다 — 반쪽 결과로 원본을 지우지 않는다
+# Scenario 7: 압축 중 오류가 나면 그 회차는 건너뛰고(폴더는 그대로 둠) 끝에 ZipEpisodeError로 알린다 — 반쪽 결과로 원본을 지우지 않는다
 root = Path(tempfile.mkdtemp()); title_dir = root / "작품"; title_dir.mkdir()
 make_episode(title_dir, "[0001] 실패할 화", {"0001.jpg": b"x"})
 real_zip = zipper.zipfile.ZipFile
 def broken(*args, **kwargs): raise OSError("디스크 가득 참")
 zipper.zipfile.ZipFile = broken
 try:
-    assert zipper.zip_episode_folders(title_dir) == []
+    zipper.zip_episode_folders(title_dir); raise AssertionError("ZipEpisodeError가 나야 한다")
+except zipper.ZipEpisodeError as e:
+    assert e.created == [] and e.failed_for(title_dir / "[0001] 실패할 화") == "디스크 가득 참" and e.failed_for(title_dir / "다른 폴더") is None
 finally:
     zipper.zipfile.ZipFile = real_zip
 assert (title_dir / "[0001] 실패할 화" / "0001.jpg").exists()

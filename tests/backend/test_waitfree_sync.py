@@ -132,7 +132,7 @@ assert calls == [] and opened == [], (calls, opened)
 assert len(repository.list_job_history()) == before
 print("6) 받을 것이 없으면 조용함 OK")
 
-# Scenario 7: 한 작품이 연속으로 두드려지지 않게 — 충전 시각이 그대로(안 바뀜)면 10분 뒤, 오류면 30분 뒤, 로그인이 풀렸으면 받으려던 작품 전부 30분 뒤
+# Scenario 7: 한 작품이 연속으로 두드려지지 않게 — 충전 시각이 그대로(안 바뀜)면 10분 뒤, 오류면 30분 뒤(연달아 실패하면 60분, 120분…), 로그인이 풀렸으면 받으려던 작품 전부 같은 규칙
 kp.client_from_saved_cookies = lambda session, timeout: LoginClient()
 def make_due(*ids): [waitfree_sync.remember(s, iso(NOW - timedelta(hours=1))) for s in ids]
 def due_ts(sid): return datetime.fromisoformat(nxt(sid))
@@ -150,9 +150,10 @@ make_due(503); asyncio.run(waitfree_job.run_waitfree_due_job(now=NOW)); assert d
 kakao_download._download_kakao_title = fake_title
 kp.client_from_saved_cookies = lambda session, timeout: LoginClient(logged_in=False)          # 로그인이 풀린 경우 — 아무 작품도 못 받으니 둘 다 30분 뒤
 make_due(501, 502); calls.clear(); asyncio.run(waitfree_job.run_waitfree_due_job(now=NOW))
-assert calls == [] and due_ts(501) == due_ts(502) == NOW + timedelta(minutes=waitfree_sync.ERROR_MINUTES)
-kp.client_from_saved_cookies = lambda session, timeout: None                                   # 쿠키가 없는 경우도 같다
-make_due(501); asyncio.run(waitfree_job.run_waitfree_due_job(now=NOW)); assert due_ts(501) == NOW + timedelta(minutes=waitfree_sync.ERROR_MINUTES)
+assert calls == [] and due_ts(501) == NOW + timedelta(minutes=waitfree_sync.ERROR_MINUTES)
+assert due_ts(502) == NOW + timedelta(minutes=2 * waitfree_sync.ERROR_MINUTES)                 # 502는 바로 앞에서도 실패했다 — 연달아 실패하면 간격이 두 배
+kp.client_from_saved_cookies = lambda session, timeout: None                                   # 쿠키가 없는 경우도 같다(501은 두 번째 연속 실패)
+make_due(501); asyncio.run(waitfree_job.run_waitfree_due_job(now=NOW)); assert due_ts(501) == NOW + timedelta(minutes=2 * waitfree_sync.ERROR_MINUTES)
 kp.client_from_saved_cookies = lambda session, timeout: LoginClient()
 print("7) 밴 방지 백오프 OK")
 

@@ -285,7 +285,11 @@ document.getElementById("btn-resync-registry").addEventListener("click", async (
 });
 
 document.getElementById("btn-run-metadata-sync").addEventListener("click", async () => {
-  await apiCall("/api/metadata/sync", { method: "POST" });
+  try {
+    await apiCall("/api/metadata/sync", { method: "POST" });
+  } catch (e) {
+    alert(e.message); // 이미 돌고 있으면 시작하지 않는다(409) — 사유를 알려 준다
+  }
   await refreshJobStatus();
 });
 
