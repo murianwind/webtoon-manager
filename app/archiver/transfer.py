@@ -81,8 +81,9 @@ def is_folder_selectable_as_dest(archive_root: str, base_path: str) -> bool:
     (예전엔 여기서 등록 자체를 막았지만, 사용자 요청으로 경고 후 진행 가능하게 완화됨).
     rclone 마운트처럼 일반적이지 않은 폴더는 목록 조회 자체가 예외를 던질 수 있어서
     (실제로 겪은 사례) 안전하게 "선택 불가(파일 있음)"로 처리한다 — 뭔가 있는지 확신
-    못 하면 비어있다고 잘못 판단해서 파일이 섞이는 것보다는, 경고를 띄우는 쪽이 안전하다."""
-    dest = Path(archive_root) / base_path
+    못 하면 비어있다고 잘못 판단해서 파일이 섞이는 것보다는, 경고를 띄우는 쪽이 안전하다.
+    루트 밖 경로는 PathOutsideRootError(바깥 폴더가 비었는지 알려 주지 않는다)."""
+    dest = _local_archive_path(archive_root, base_path)
     if not dest.exists():
         return True
     try:
@@ -104,13 +105,14 @@ def _should_use_subfolder(base_path: str, dest_type: str, *, force_subfolder: bo
 
 
 def resolve_archive_dest(archive_root: str, title_name: str, base_path: str, *, force_subfolder: bool) -> Path:
-    """실제 저장 위치를 계산하고 폴더를 만들어서 반환한다."""
+    """실제 저장 위치를 계산하고 폴더를 만들어서 반환한다. base_path(저장돼 있던 옛 값 포함)가 루트 밖이면 폴더를 만들기 전에 PathOutsideRootError."""
+    base_dir = _local_archive_path(archive_root, base_path)
     use_subfolder = _should_use_subfolder(base_path, "local", force_subfolder=force_subfolder)
 
     if use_subfolder:
-        dest = Path(archive_root) / base_path / remove_forbidden_str(title_name)
+        dest = _local_archive_path(str(base_dir), remove_forbidden_str(title_name))
     else:
-        dest = Path(archive_root) / base_path
+        dest = base_dir
     dest.mkdir(parents=True, exist_ok=True)
     return dest
 

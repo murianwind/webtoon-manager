@@ -2,7 +2,7 @@
 앱 진입점. `uvicorn app.main:app`으로 실행한다.
 
 보안: 디스코드 봇 토큰/웹훅 URL/쿠키 값이 로그에 원문으로 찍히지 않도록
-RedactingFilter를 전역 로깅에 건다 (요구사항: 민감 정보 마스킹).
+RedactingFilter를 로그 출력 핸들러마다 건다 (요구사항: 민감 정보 마스킹).
 토큰이 이제 DB에서도 바뀔 수 있어서(설정 페이지), 시작 시점 값을 고정해두지 않고
 매 로그 라인마다 discord_config에서 현재 값을 다시 조회해서 마스킹한다.
 """
@@ -30,7 +30,12 @@ def _configure_logging() -> None:
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
-    logging.getLogger().addFilter(RedactingFilter())
+    # 로거 필터는 그 로거에 직접 남긴 기록에만 걸리고 하위 로거(logging.getLogger(__name__))에서 올라온 기록에는 걸리지 않는다 — 그래서 출력 핸들러마다 건다
+    # uvicorn은 자기 로거에 핸들러를 따로 두고 루트로 올리지 않아서 그 핸들러에도 건다
+    handlers = [h for name in ("", "uvicorn", "uvicorn.access") for h in logging.getLogger(name).handlers]
+    for handler in handlers:
+        if not any(isinstance(f, RedactingFilter) for f in handler.filters):
+            handler.addFilter(RedactingFilter())
 
 
 @asynccontextmanager
