@@ -466,7 +466,11 @@ async def set_archive_settings(payload: ArchiveSettingsIn):
     settings = get_settings()
     if payload.default_dest_type == "local" and payload.default_base_path.strip() and not settings.archive_root:
         raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
-    if payload.default_dest_type == "local" and payload.default_base_path.strip():
+    stored_default = await asyncio.to_thread(archiver.get_default_base_path)
+    stored_dest_type = await asyncio.to_thread(archiver.get_default_dest_type)
+    unchanged = payload.default_base_path.strip() == (stored_default or "") and stored_dest_type == "local"
+    if payload.default_dest_type == "local" and payload.default_base_path.strip() and not unchanged:
+        # 저장돼 있던 값과 같으면 검사하지 않는다 — 화면은 다른 설정만 바꿔도 이 값을 같이 보내므로, 예전 값 때문에 다른 설정 저장이 막히지 않게(실행 때는 그대로 막힌다)
         _ensure_local_dest_under_root(settings.archive_root, payload.default_base_path.strip())
     if payload.default_dest_type == "rclone" and payload.default_base_path.strip() and not (
         settings.rclone_config_path and Path(settings.rclone_config_path).is_file()

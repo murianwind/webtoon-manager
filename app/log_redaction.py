@@ -10,6 +10,7 @@
 
 import logging
 import re
+import threading
 
 from app import discord_config, kakao_page_auth
 
@@ -28,22 +29,56 @@ def _secret_values() -> list[str]:
     return [s for s in secrets if s and len(s) >= _MIN_SECRET_LENGTH]
 
 
+_reading_secrets = threading.local()  # 비밀 목록을 읽는 도중 남긴 로그(쿠키 복호화 실패 경고 등)가 다시 비밀 목록을 읽어 재귀하지 않게
+
+
 def redact(message: str) -> str:
     message = _QUERY_SECRET_RE.sub(lambda m: f"{m.group(1)}=***", message)
+    if getattr(_reading_secrets, "active", False):
+        return message  # 비밀 목록을 읽는 중에 남긴 로그 — 주소 마스킹만 한다
+    _reading_secrets.active = True
     try:
         secrets = _secret_values()
     except Exception:
         return message  # 비밀 목록을 못 읽어도 로그는 계속 나간다
+    finally:
+        _reading_secrets.active = False
     for secret in secrets:
         if secret in message:
             message = message.replace(secret, _MASK)
     return message
 
 
+def _redact_arg(value):
+    return redact(value) if isinstance(value, str) else value
+
+
 class RedactingFilter(logging.Filter):
-    """로그 레코드의 최종 메시지(인자 반영 후)를 마스킹한다."""
+    """로그 레코드의 최종 메시지(인자 반영 후)와 예외 traceback을 마스킹한다. 가릴 것이 없으면 레코드를 건드리지 않는다.
+    가릴 것이 인자에만 있으면 인자 구조를 그대로 두고 문자열 인자만 가린다 — uvicorn 접속 로그처럼 포맷터가 record.args에서 값을 꺼내 쓰는 경우가 있어서, 인자를 비우면 포맷이 깨진다."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg = redact(record.getMessage())
-        record.args = ()
+        message = record.getMessage()
+        redacted = redact(message)
+        if redacted != message:
+            record.msg, record.args = self._redacted_parts(record, redacted)
+        if record.exc_info and not record.exc_text:
+            # 포맷터는 exc_text가 있으면 그것을 쓴다 — 미리 만들어서 가려 둔다
+            record.exc_text = logging.Formatter().formatException(record.exc_info)
+        if record.exc_text:
+            record.exc_text = redact(record.exc_text)
+        if record.stack_info:
+            record.stack_info = redact(record.stack_info)
         return True
+
+    @staticmethod
+    def _redacted_parts(record: logging.LogRecord, redacted: str):
+        """(msg, args) — 문자열 인자만 가려서 같은 결과가 나오면 인자 구조를 그대로 두고, 아니면(비밀이 msg 쪽에 있거나 인자에 걸쳐 있으면) 가린 최종 문장 하나로 바꾼다."""
+        if isinstance(record.args, (tuple, dict)) and record.args:
+            args = tuple(_redact_arg(a) for a in record.args) if isinstance(record.args, tuple) else {k: _redact_arg(v) for k, v in record.args.items()}
+            try:
+                if str(record.msg) % args == redacted:
+                    return record.msg, args
+            except (TypeError, ValueError, KeyError):
+                pass
+        return redacted, ()

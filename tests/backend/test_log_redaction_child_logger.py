@@ -31,4 +31,43 @@ m._configure_logging()
 for h in logging.getLogger().handlers:
     assert sum(isinstance(f, m.RedactingFilter) for f in h.filters) == 1, h.filters
 print("2) 중복 없음 OK")
+
+# Scenario 3: uvicorn 접속 로그 — 포맷터가 record.args에서 값을 꺼내 쓰므로 필터가 args 구조를 지우면 안 된다(문자열 값만 가린다)
+from uvicorn.logging import AccessFormatter
+access_out = io.StringIO()
+access_handler = logging.StreamHandler(access_out)
+access_handler.setFormatter(AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s', use_colors=False))
+access_logger = logging.getLogger("uvicorn.access")
+access_logger.handlers = [access_handler]; access_logger.propagate = False
+m._configure_logging()
+access_logger.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "GET", "/api/x?token=ACCESSSECRET", "1.1", 200)
+line = access_out.getvalue()
+assert "ACCESSSECRET" not in line and "token=***" in line and "1.2.3.4:5" in line and "200" in line and "GET /api/x" in line, line
+print("3) uvicorn 접속 로그 OK")
+
+# Scenario 4: 예외 traceback 속 비밀값도 가린다
+out.truncate(0); out.seek(0)
+try:
+    raise RuntimeError("요청 실패 https://x/y?signature=TRACESECRET")
+except RuntimeError:
+    logging.getLogger("app.worker").exception("작업 실패")
+text = out.getvalue()
+assert "TRACESECRET" not in text and "signature=***" in text and "Traceback" in text, text
+print("4) traceback 마스킹 OK")
+
+# Scenario 5: 비밀 목록을 읽다가 그 안에서 경고 로그를 남겨도(쿠키 복호화 실패 등) 필터가 자기 자신을 다시 부르지 않는다
+from app import log_redaction as lr
+calls = []
+orig = lr._secret_values
+def noisy_secrets():
+    calls.append(1)
+    logging.getLogger("app.kakao_page_auth").warning("저장된 쿠키를 읽지 못함 token=INNERSECRET")
+    return []
+lr._secret_values = noisy_secrets
+out.truncate(0); out.seek(0)
+logging.getLogger("app.x").warning("한 줄")
+lr._secret_values = orig
+text = out.getvalue()
+assert len(calls) == 1 and text.count("저장된 쿠키를 읽지 못함") == 1 and "INNERSECRET" not in text and "한 줄" in text, (calls, text)
+print("5) 재귀 없음 OK")
 print("ALL OK")
