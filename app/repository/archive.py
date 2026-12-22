@@ -45,21 +45,28 @@ def get_archive_target(title_id: str) -> ArchiveTarget | None:
     return _row_to_archive_target(row)
 
 
-def upsert_archive_target(title_id: str, dest_base_path: str, enabled: bool = True, dest_type: str = "local") -> None:
-    """웹툰 대상 등록/수정 — source_type은 항상 'webtoon'."""
+def upsert_archive_target(title_id: str, dest_base_path: str, enabled: bool | None = None, dest_type: str = "local") -> None:
+    """웹툰 대상 등록/수정 — source_type은 항상 'webtoon'. enabled=None이면 새로 등록할 때는 켜고, 이미 있는 대상을 수정할 때는 켜짐/꺼짐을 그대로 둔다
+    (위치만 바꿨는데 꺼 둔 대상이 다시 정기 아카이빙에 들어가지 않게)."""
     now = _now()
     with write_transaction() as conn:
         existing = conn.execute("SELECT 1 FROM archive_targets WHERE title_id = ?", (title_id,)).fetchone()
         if existing:
-            conn.execute(
-                "UPDATE archive_targets SET dest_base_path = ?, dest_type = ?, enabled = ?, updated_at = ? WHERE title_id = ?",
-                (dest_base_path, dest_type, int(enabled), now, title_id),
-            )
+            if enabled is None:
+                conn.execute(
+                    "UPDATE archive_targets SET dest_base_path = ?, dest_type = ?, updated_at = ? WHERE title_id = ?",
+                    (dest_base_path, dest_type, now, title_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE archive_targets SET dest_base_path = ?, dest_type = ?, enabled = ?, updated_at = ? WHERE title_id = ?",
+                    (dest_base_path, dest_type, int(enabled), now, title_id),
+                )
         else:
             conn.execute(
                 "INSERT INTO archive_targets (title_id, dest_base_path, dest_type, enabled, source_type, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?, 'webtoon', ?, ?)",
-                (title_id, dest_base_path, dest_type, int(enabled), now, now),
+                (title_id, dest_base_path, dest_type, int(True if enabled is None else enabled), now, now),
             )
 
 

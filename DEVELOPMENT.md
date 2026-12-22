@@ -87,6 +87,7 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 - 금지문자 치환 규칙이 다릅니다. 네이버는 전각 문자(`：`), 카카오는 밑줄(`_`)입니다. 웹툰 뷰어 서버 조회와 아카이빙은 플랫폼별 규칙으로 폴더를 찾습니다.
 
 **아카이빙과 표지/info.xml**
+- **대상 하나의 오류 격리**: `run_periodic_archive`/`manual_archive_now`/`process_pending_finish_archives`는 대상마다 예외를 잡아 실패 목록에 `(이름, "-", 사유)`로 남기고 다음 대상을 처리합니다(완결 대기열은 그 작품을 남김). 완결 대기열을 옮기다 중단하면 정리·대상 삭제·대기열 제거를 하지 않고 멈춥니다. 폴더 대상 완결 이동은 실패가 없고 중단하지 않았고 원본에 옮길 파일이 남지 않았을 때(`folder_source_has_files`가 False)만 대상을 지웁니다. 폴더 대상 이력의 구분은 호출부가 `trigger_type`으로 넘깁니다(정기 `periodic`). rclone `file_exists`는 "폴더 없음"(종료코드 3/4, `RcloneNotFoundError`)만 False이고 그 밖의 오류는 올립니다(모름을 없음으로 보면 기존 파일을 덮어씀) — 긴 대기(120초)와 시간 초과 재시도는 크기 확인과 같은 `_retry_on_timeout`. 폴더 일괄 이동도 `archive_job.archive_lock`을 잡습니다(실행 중이면 409). 테스트: `test_archive_run_isolation.py`, `test_rclone_exists_failure.py`.
 - 주기/수동 실행은 마지막 회차 파일을 남기고 옮기며, info.xml은 복사해 매번 덮어쓰고 커버는 목적지에 없을 때만 복사합니다. 완결 처리는 전부 옮기고 info.xml/커버도 덮어씁니다.
 - **뷰어에서 읽지 않은 회차 건너뛰기**(정기 + 수동 "지금 이동" — 아래 "아카이빙 읽음 필터 확대와 중단" 절에서 바뀐 규칙을 따른다): 뷰어 서버 주소(`webtoon_server_url`)가 설정돼 있으면 `scheduler/archive_job.read_numbers_provider_for`가 만든 조회 함수를 `run_periodic_archive`/`manual_archive_now(read_numbers_provider=...)`에 넘기고, 웹툰 대상마다 `TitleArchiveJob.read_numbers`가 채워진다. `_archive_title`은 마지막 회차 보존을 적용한 뒤 `read_filter.filter_read_files`로 읽은 회차만 남긴다. 완결 처리(full_move)와 폴더 대상은 읽음 상태를 보지 않는다.
 - 카카오페이지 공식 표지로 교체하는 것은 완결 처리일 때만, 폴더의 info.xml `<Web>`이 카카오페이지 주소일 때만 합니다(옛 카카오웹툰 주소면 안 함 — 메타 동기화로 info.xml을 새로 써야 합니다).

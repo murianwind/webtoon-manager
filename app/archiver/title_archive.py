@@ -14,6 +14,7 @@ from app.path_guard import PathOutsideRootError
 
 from app.archiver.folder_archive import (
     _archive_folder_target,
+    folder_source_has_files,
 )
 from app.archiver.naming import (
     _list_episode_files_sorted,
@@ -32,6 +33,7 @@ from app.archiver.transfer import (
     _archive_metadata_files_local,
     _archive_metadata_files_rclone,
     _cleanup_empty_dirs,
+    _derive_folder_display_name,
     _find_metadata_files,
     _move_episode_file,
     _parse_rclone_target,
@@ -248,6 +250,24 @@ def _lookup_read_numbers(provider: ReadNumbersProvider | None, source, report: P
     return False, read_numbers
 
 
+def _target_label(target) -> str:
+    """실패 목록에 보일 대상 이름 — 폴더 대상은 표시 이름, 웹툰 대상은 작품 제목(모르면 대상 id)."""
+    if target.source_type == "folder":
+        return target.display_name or _derive_folder_display_name(target.source_dest_type, target.source_path)
+    try:
+        source = resolve_webtoon_source(target.title_id)
+    except Exception:
+        source = None
+    return source.title if source else target.title_id
+
+
+def _target_crashed(name: str, error: Exception, report: ProgressReport) -> None:
+    """대상 하나를 처리하다 예상하지 못한 오류(원격 폴더 생성 실패, 폴더 만들기 오류, 경로 검증 오류 등)가 났다 — 실패로 남기고 다음 대상을 계속 처리한다."""
+    log.exception("아카이빙 대상 처리 중 오류 — 다음 대상으로 진행 (%s)", name)
+    report.progress(f"[{name}] 처리 중 오류로 건너뜀: {error}")
+    report.failure(name, NO_FILE_NAME, f"처리 중 오류: {error}")
+
+
 def run_periodic_archive(
     archive_root: str, download_root: str, rclone_config_path: str = "",
     progress_callback=None, conflict_log: list | None = None, failure_log: list | None = None,
@@ -263,29 +283,36 @@ def run_periodic_archive(
             break  # 중단 요청 — 남은 대상은 시작하지 않는다
         if not target.enabled:
             continue
-        if target.source_type == "folder":
-            total += _archive_folder_target(
-                target, policy, rclone_config_path, archive_root, keep_last=True,
-                progress_callback=progress_callback, conflict_log=conflict_log, failure_log=failure_log,
-            )
-            continue
-        source = resolve_webtoon_source(target.title_id)
-        if source is None:
-            continue
         report = ProgressReport(progress_callback, conflict_log, failure_log)
-        skip, read_numbers = _lookup_read_numbers(read_numbers_provider, source, report)
-        if skip:
-            continue
-        total += _archive_title(
-            TitleArchiveJob(
-                archive_root=archive_root, download_root=(kakao_download_root or download_root) if source.kakao else download_root,
-                title_id=target.title_id, title_name=source.title, base_path=target.dest_base_path, policy=policy, trigger_type="periodic", keep_last=True,
-                dest_type=target.dest_type, rclone_config_path=rclone_config_path, writer_names=source.writer_names,
-                filename_template_preset_id=target.filename_template_preset_id, kakao=source.kakao, read_numbers=read_numbers,
-            ),
-            report,
-        )
+        try:
+            total += _periodic_archive_one(target, policy, archive_root, download_root, rclone_config_path, kakao_download_root, read_numbers_provider, report)
+        except Exception as e:  # 대상 하나의 오류가 뒤의 대상과 완결 대기열을 막지 않게
+            _target_crashed(_target_label(target), e, report)
     return total
+
+
+def _periodic_archive_one(target, policy, archive_root, download_root, rclone_config_path, kakao_download_root, read_numbers_provider, report: ProgressReport) -> int:
+    """정기 아카이빙에서 대상 하나를 처리하고 옮긴 개수를 돌려준다."""
+    if target.source_type == "folder":
+        return _archive_folder_target(
+            target, policy, rclone_config_path, archive_root, keep_last=True,
+            progress_callback=report.progress_callback, conflict_log=report.conflict_log, failure_log=report.failure_log, trigger_type="periodic",
+        )
+    source = resolve_webtoon_source(target.title_id)
+    if source is None:
+        return 0
+    skip, read_numbers = _lookup_read_numbers(read_numbers_provider, source, report)
+    if skip:
+        return 0
+    return _archive_title(
+        TitleArchiveJob(
+            archive_root=archive_root, download_root=(kakao_download_root or download_root) if source.kakao else download_root,
+            title_id=target.title_id, title_name=source.title, base_path=target.dest_base_path, policy=policy, trigger_type="periodic", keep_last=True,
+            dest_type=target.dest_type, rclone_config_path=rclone_config_path, writer_names=source.writer_names,
+            filename_template_preset_id=target.filename_template_preset_id, kakao=source.kakao, read_numbers=read_numbers,
+        ),
+        report,
+    )
 
 
 def manual_archive_now(
@@ -310,44 +337,56 @@ def manual_archive_now(
         target = repository.get_archive_target(title_id)
         if target is None:
             continue
-        if target.source_type == "folder":
-            folder_failures: list = []
-            total += _archive_folder_target(
-                target, policy, rclone_config_path, archive_root, keep_last=not full_move,
-                progress_callback=progress_callback, failure_log=folder_failures,
-            )
-            if failure_log is not None:
-                failure_log.extend(folder_failures)
-            if full_move:
-                _delete_target_after_full_move(title_id, target.display_name or title_id, not folder_failures, ProgressReport(progress_callback))
-            continue
-        source = resolve_webtoon_source(title_id)
-        if source is None:
-            continue
-        root = (kakao_download_root or download_root) if source.kakao else download_root
         own_failures: list = []
         report = ProgressReport(progress_callback, None, own_failures)
-        skip, read_numbers = _lookup_read_numbers(None if full_move else read_numbers_provider, source, report)
-        if skip:
-            if failure_log is not None:
-                failure_log.extend(own_failures)
-            continue
-        total += _archive_title(
-            TitleArchiveJob(
-                archive_root=archive_root, download_root=root, title_id=title_id, title_name=source.title, base_path=target.dest_base_path,
-                policy=policy, trigger_type=trigger_type, keep_last=not full_move, dest_type=target.dest_type, rclone_config_path=rclone_config_path,
-                writer_names=source.writer_names, filename_template_preset_id=target.filename_template_preset_id, kakao=source.kakao, read_numbers=read_numbers,
-            ),
-            report,
-        )
+        try:
+            total += _manual_archive_one(
+                target, policy, trigger_type, full_move, archive_root, download_root, rclone_config_path, kakao_download_root, read_numbers_provider, report,
+            )
+        except Exception as e:  # 대상 하나의 오류가 뒤의 대상을 막지 않게(이 대상은 삭제하지 않고 남긴다)
+            _target_crashed(_target_label(target), e, report)
         if failure_log is not None:
             failure_log.extend(own_failures)
-        if full_move:
-            title_dir = _title_folder(root, source.title, source.kakao)
-            _cleanup_empty_dirs(title_dir)
-            report.progress(f"[{source.title}] 완결 처리 — 다운로드 폴더 정리 확인")
-            _delete_target_after_full_move(title_id, source.title, not own_failures and not title_dir.exists(), report)
     return total
+
+
+def _manual_archive_one(
+    target, policy: str, trigger_type: str, full_move: bool, archive_root: str, download_root: str, rclone_config_path: str,
+    kakao_download_root: str | None, read_numbers_provider: ReadNumbersProvider | None, report: ProgressReport,
+) -> int:
+    """수동 실행에서 대상 하나를 처리하고 옮긴 개수를 돌려준다. 완결 처리(full_move)가 문제없이 끝났으면 대상을 삭제한다 — 중단했거나 실패했거나 원본에 파일이 남았으면 남긴다."""
+    title_id = target.title_id
+    if target.source_type == "folder":
+        display_name = target.display_name or title_id
+        moved = _archive_folder_target(
+            target, policy, rclone_config_path, archive_root, keep_last=not full_move,
+            progress_callback=report.progress_callback, failure_log=report.failure_log, trigger_type=trigger_type,
+        )
+        if full_move:
+            completed = not report.failure_log and not cancel.is_requested() and folder_source_has_files(target, rclone_config_path, archive_root) is False
+            _delete_target_after_full_move(title_id, display_name, completed, report)
+        return moved
+    source = resolve_webtoon_source(title_id)
+    if source is None:
+        return 0
+    root = (kakao_download_root or download_root) if source.kakao else download_root
+    skip, read_numbers = _lookup_read_numbers(None if full_move else read_numbers_provider, source, report)
+    if skip:
+        return 0
+    moved = _archive_title(
+        TitleArchiveJob(
+            archive_root=archive_root, download_root=root, title_id=title_id, title_name=source.title, base_path=target.dest_base_path,
+            policy=policy, trigger_type=trigger_type, keep_last=not full_move, dest_type=target.dest_type, rclone_config_path=rclone_config_path,
+            writer_names=source.writer_names, filename_template_preset_id=target.filename_template_preset_id, kakao=source.kakao, read_numbers=read_numbers,
+        ),
+        report,
+    )
+    if full_move and not cancel.is_requested():
+        title_dir = _title_folder(root, source.title, source.kakao)
+        _cleanup_empty_dirs(title_dir)
+        report.progress(f"[{source.title}] 완결 처리 — 다운로드 폴더 정리 확인")
+        _delete_target_after_full_move(title_id, source.title, not report.failure_log and not title_dir.exists(), report)
+    return moved
 
 
 def _delete_target_after_full_move(title_id: str, title_name: str, completed: bool, report: ProgressReport) -> None:
@@ -393,14 +432,25 @@ def process_pending_finish_archives(
         policy = get_conflict_policy()
         own_failures: list = []  # 이번 작품의 이동 실패만 따로 모아서, 문제없이 끝났는지 판단하고 호출부 목록에도 그대로 전달한다
         report = ProgressReport(progress_callback, conflict_log, own_failures)
-        total += _archive_title(
-            TitleArchiveJob(
-                archive_root=archive_root, download_root=root, title_id=title_id, title_name=source.title, base_path=base_path, policy=policy,
-                trigger_type="finish_unsubscribe", keep_last=False, dest_type=dest_type, rclone_config_path=rclone_config_path,
-                writer_names=source.writer_names, filename_template_preset_id=target.filename_template_preset_id if target else None, kakao=source.kakao,
-            ),
-            report,
-        )
+        try:
+            total += _archive_title(
+                TitleArchiveJob(
+                    archive_root=archive_root, download_root=root, title_id=title_id, title_name=source.title, base_path=base_path, policy=policy,
+                    trigger_type="finish_unsubscribe", keep_last=False, dest_type=dest_type, rclone_config_path=rclone_config_path,
+                    writer_names=source.writer_names, filename_template_preset_id=target.filename_template_preset_id if target else None, kakao=source.kakao,
+                ),
+                report,
+            )
+        except Exception as e:  # 이 작품의 오류가 뒤의 대기열을 막지 않게 — 대기열에 남겨 다음 실행에서 다시 시도한다
+            _target_crashed(source.title, e, report)
+            if failure_log is not None:
+                failure_log.extend(own_failures)
+            continue
+        if cancel.is_requested():
+            # 옮기는 도중 중단했다 — 남은 파일이 다음 실행에서 이어서 옮겨지도록 정리·대상 삭제·대기열 제거를 하지 않는다
+            if failure_log is not None:
+                failure_log.extend(own_failures)
+            break
         # 완결 전체이동은 마지막 파일도 예외 없이 옮기므로, 다 옮기고 나면 다운로드
         # 쪽 웹툰 폴더엔 아무 것도 안 남는 게 정상이다 — 파일이 하나라도 남아있으면
         # (예: 이동 중 일부 실패) 안전하게 그대로 두고, 완전히 비었을 때만 지운다.

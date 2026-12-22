@@ -35,6 +35,8 @@ log = logging.getLogger(__name__)
 
 router = APIRouter()
 
+_background_tasks: set[asyncio.Task] = set()  # 백그라운드 태스크 참조 — 참조가 없으면 끝나기 전에 사라질 수 있다
+
 
 def _ensure_local_dest_under_root(archive_root: str, path: str) -> None:
     """로컬 보관 폴더(ARCHIVE_ROOT 기준 상대경로)가 루트 밖(../, 절대경로, 바깥을 가리키는 링크)이면 저장하기 전에 400으로 거부한다."""
@@ -150,7 +152,7 @@ async def add_archive_target(payload: ArchiveTargetIn):
             raise HTTPException(status_code=404, detail="존재하지 않는 프리셋입니다.")
 
     await asyncio.to_thread(
-        repository.upsert_archive_target, payload.title_id, payload.dest_base_path, True, payload.dest_type
+        repository.upsert_archive_target, payload.title_id, payload.dest_base_path, None, payload.dest_type  # None: 새로 등록하면 켜고, 수정이면 켜짐/꺼짐 유지
     )
     if payload.filename_template_preset_id is not None:
         await asyncio.to_thread(repository.set_archive_target_filename_preset, payload.title_id, payload.filename_template_preset_id)
@@ -200,11 +202,17 @@ async def update_folder_archive_target(target_id: str, payload: FolderArchiveTar
         if not settings.archive_root:
             raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
         _ensure_local_dest_under_root(settings.archive_root, payload.dest_base_path)
+    if payload.filename_template_preset_id is not None:
+        preset = await asyncio.to_thread(repository.get_filename_template_preset, payload.filename_template_preset_id)
+        if preset is None:
+            raise HTTPException(status_code=404, detail="존재하지 않는 프리셋입니다.")
     await asyncio.to_thread(
         repository.update_folder_archive_target,
         target_id, payload.display_name, payload.source_dest_type, payload.source_path,
         payload.dest_base_path, payload.dest_type,
     )
+    # 수정 화면은 지금 고른 프리셋(기본이면 None)을 보낸다 — 그 값으로 바꾼다(예전에는 무시해서 "수정했습니다" 뒤에도 이전 파일명 규칙이 쓰였다)
+    await asyncio.to_thread(repository.set_archive_target_filename_preset, target_id, payload.filename_template_preset_id)
     target = await asyncio.to_thread(repository.get_archive_target, target_id)
     return _archive_target_to_out(target)
 
@@ -251,6 +259,7 @@ class FilenamePresetOut(BaseModel):
 
 
 class FilenamePresetIn(BaseModel):
+    """만들기와 수정이 같은 검사를 쓴다 — 템플릿 토큰은 여기서, 이름은 _preset_name에서."""
     name: str
     template: str = ""
 
@@ -338,12 +347,19 @@ async def list_filename_presets():
     return [FilenamePresetOut(id=p.id, name=p.name, template=p.template) for p in presets]
 
 
+def _preset_name(payload: FilenamePresetIn) -> str:
+    """프리셋 이름(앞뒤 공백 정리) — 비었으면 400. 만들기와 수정이 같이 쓴다."""
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="프리셋 이름을 입력하세요.")
+    return name
+
+
 @router.post("/archive/presets", response_model=FilenamePresetOut)
 async def create_filename_preset(payload: FilenamePresetIn):
-    if not payload.name.strip():
-        raise HTTPException(status_code=400, detail="프리셋 이름을 입력하세요.")
-    preset_id = await asyncio.to_thread(repository.create_filename_template_preset, payload.name.strip(), payload.template)
-    return FilenamePresetOut(id=preset_id, name=payload.name.strip(), template=payload.template)
+    name = _preset_name(payload)
+    preset_id = await asyncio.to_thread(repository.create_filename_template_preset, name, payload.template)
+    return FilenamePresetOut(id=preset_id, name=name, template=payload.template)
 
 
 @router.post("/archive/presets/{preset_id}", response_model=FilenamePresetOut)
@@ -351,8 +367,9 @@ async def update_filename_preset(preset_id: int, payload: FilenamePresetIn):
     existing = await asyncio.to_thread(repository.get_filename_template_preset, preset_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="존재하지 않는 프리셋입니다.")
-    await asyncio.to_thread(repository.update_filename_template_preset, preset_id, payload.name.strip(), payload.template)
-    return FilenamePresetOut(id=preset_id, name=payload.name.strip(), template=payload.template)
+    name = _preset_name(payload)
+    await asyncio.to_thread(repository.update_filename_template_preset, preset_id, name, payload.template)
+    return FilenamePresetOut(id=preset_id, name=name, template=payload.template)
 
 
 @router.delete("/archive/presets/{preset_id}")
@@ -805,6 +822,14 @@ async def bulk_move(payload: BulkMoveIn):
             raise HTTPException(status_code=404, detail="존재하지 않는 프리셋입니다.")
         filename_template = preset.template
 
+    # 정기/수동 아카이빙과 같은 잠금을 쓴다 — 같은 파일을 동시에 옮기거나, 돌고 있는 일괄 이동의 로그를 지우지 않게
+    if archive_job.archive_lock.locked():
+        bulk_running = job_status.snapshot()["bulk_move"]["status"] == "running"
+        raise HTTPException(
+            status_code=409,
+            detail="이미 폴더 일괄 이동이 실행 중입니다." if bulk_running else "아카이빙이 실행 중이라 시작하지 않았습니다. 끝난 뒤 다시 눌러 주세요.",
+        )
+    await archive_job.archive_lock.acquire()  # 위에서 비어 있음을 확인했고 그 사이에 양보하지 않으므로 바로 잡힌다
     job_status.start("bulk_move")
 
     async def _run():
@@ -834,6 +859,10 @@ async def bulk_move(payload: BulkMoveIn):
         except Exception as e:
             job_status.log_line("bulk_move", f"예상치 못한 오류: {e}")
             job_status.finish("bulk_move", success=False)
+        finally:
+            archive_job.archive_lock.release()  # 어떻게 끝나든 풀어야 다음 실행이 막히지 않는다
 
-    asyncio.create_task(_run())
+    task = asyncio.create_task(_run())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
     return {"status": "started"}

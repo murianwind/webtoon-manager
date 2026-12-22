@@ -328,9 +328,28 @@ def _cleanup_source_folder(src_kind: str, src_ctx, rclone_config_path: str) -> N
         rclone_client.rmdirs_if_empty(rclone_config_path, remote, path)
 
 
+def folder_source_has_files(target, rclone_config_path: str, archive_root: str) -> bool | None:
+    """폴더 대상의 원본에 옮길 파일(회차 zip, 정보 파일)이 남았는가. 원본 폴더가 없으면(다 옮기고 정리됨) False, 목록을 읽지 못하면 None(모름)."""
+    if target.source_dest_type == "local":
+        src = _local_archive_path(archive_root, target.source_path)
+        if not src.is_dir():
+            return False
+        return bool(_list_episode_files_sorted(src) or _find_metadata_files(src))
+    remote, path = _parse_rclone_target(target.source_path)
+    if not remote:
+        return None
+    try:
+        names = rclone_client.list_top_level_files(rclone_config_path, remote, path)
+    except rclone_client.RcloneNotFoundError:
+        return False
+    except rclone_client.RcloneError:
+        return None
+    return any(n.endswith(".zip") or n == "info.xml" or n.startswith("cover.") for n in names)
+
+
 def _archive_folder_target(
     target, policy: str, rclone_config_path: str, archive_root: str, keep_last: bool,
-    progress_callback=None, conflict_log: list | None = None, failure_log: list | None = None,
+    progress_callback=None, conflict_log: list | None = None, failure_log: list | None = None, trigger_type: str | None = None,
 ) -> int:
     """폴더-폴더 대상(웹툰 레코드가 없는 카카오웹툰 등) 아카이빙. _archive_title과
     같은 규칙(마지막 파일 보존/완결 전체이동, 파일명 템플릿, 카카오 표지 갱신,
@@ -341,7 +360,7 @@ def _archive_folder_target(
     템플릿은 적용하지 않고(파일마다 안전하게 원본 이름 유지) 나머지 이동/이름변경은
     그대로 서버측으로 처리한다 — info.xml만 가볍게 읽어서 카카오 표지 갱신은 그대로 지원한다."""
     display_name = target.display_name or _derive_folder_display_name(target.source_dest_type, target.source_path)
-    trigger_type = "manual_finish" if not keep_last else "manual"
+    trigger_type = trigger_type or ("manual_finish" if not keep_last else "manual")  # 정기 아카이빙은 호출부가 "periodic"을 넘긴다
     template = _get_effective_filename_template(target.filename_template_preset_id)
 
     scanned = _scan_folder_source(target, rclone_config_path, archive_root, display_name, failure_log)
