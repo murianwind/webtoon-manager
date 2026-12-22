@@ -5,12 +5,17 @@ from pathlib import Path
 
 import httpx
 
-from app import archiver, db, repository
+from app import archiver, db, rclone_updater, repository
 from app.archiver import cancel, title_archive
 from app.config import get_settings
 from app.scheduler import archive_job
 db.get_connection()
 import app.main as m
+
+
+async def no_update():
+    return "rclone 업데이트 확인 생략(테스트)"
+rclone_updater.check_and_update = no_update  # 아카이빙 작업은 시작할 때 실제 GitHub에 접속한다 — 테스트에서는 가짜로
 
 st = get_settings()
 A = Path(st.archive_root); D = Path(st.download_root)
@@ -101,6 +106,45 @@ archiver.manual_archive_now(st.archive_root, st.download_root, [tid], full_move=
 assert repository.get_archive_target(tid) is None and not (A / "원본F").exists() and len(list((A / "보관F").glob("*.zip"))) == 3
 print("3) 폴더 대상 완결 이동 중단 시 대상 유지 OK")
 
+# Scenario 3-2 (#69 리뷰): 원본에 남은 파일 판정은 실제로 옮기는 파일(번호로 시작하는 zip, 정보 파일)만 센다 — 원격도 로컬과 같다.
+# 목록을 읽지 못하면 None(모름)이라 대상을 지우지 않는다. 대상을 남길 때는 이유를 로그에 남긴다.
+from app import rclone_client
+from app.archiver.folder_archive import folder_source_has_files
+real_list = rclone_client.list_top_level_files
+remote_target = type("T", (), {"source_dest_type": "rclone", "source_path": "remote:원본"})()
+for names, expected in ((["bonus.zip", "readme.txt"], False), (["0001_1화.zip"], True), (["info.xml"], True)):
+    rclone_client.list_top_level_files = lambda *a, n=names: n
+    assert folder_source_has_files(remote_target, "", st.archive_root) is expected, (names, expected)
+def raise_(exc):
+    def f(*a):
+        raise exc
+    return f
+rclone_client.list_top_level_files = raise_(rclone_client.RcloneNotFoundError("code 3"))
+assert folder_source_has_files(remote_target, "", st.archive_root) is False
+rclone_client.list_top_level_files = raise_(rclone_client.RcloneError("인증 실패"))
+assert folder_source_has_files(remote_target, "", st.archive_root) is None
+rclone_client.list_top_level_files = real_list
+local_dir = make_folder("원본L", nums=())
+local_target = type("T", (), {"source_dest_type": "local", "source_path": "원본L"})()
+(local_dir / "bonus.zip").write_bytes(b"z")
+assert folder_source_has_files(local_target, "", st.archive_root) is False
+real_iterdir = Path.iterdir
+def broken_iterdir(self):
+    if self.name == "원본L":
+        raise PermissionError("읽기 실패")
+    return real_iterdir(self)
+Path.iterdir = broken_iterdir
+assert folder_source_has_files(local_target, "", st.archive_root) is None, "목록을 읽지 못하면 모름(None)"
+Path.iterdir = real_iterdir
+make_folder("원본K", nums=(1, 2))
+kid = repository.create_folder_archive_target("폴더K", "local", "원본K", "보관K", "local")
+title_archive.folder_source_has_files = lambda *a: None
+lines = []
+archiver.manual_archive_now(st.archive_root, st.download_root, [kid], progress_callback=lines.append, full_move=True)
+title_archive.folder_source_has_files = folder_source_has_files
+assert repository.get_archive_target(kid) is not None and any("남겨" in line for line in lines), lines
+print("3-2) 원본 남은 파일 판정·대상 유지 안내 OK")
+
 # Scenario 4 (#57): 폴더 대상을 정기 아카이빙이 옮기면 이력에 "정기"(periodic)로, 수동이면 "수동"(manual)으로 남는다
 for t in repository.list_archive_targets():
     repository.set_archive_target_enabled(t.title_id, False)
@@ -130,6 +174,19 @@ async def api_scenarios():
                 break
         assert not archive_job.archive_lock.locked(), "끝나면 잠금이 풀려야 한다"
         print("5) 일괄 이동 잠금 OK")
+
+        # Scenario 5-2 (#69 리뷰): 일괄 이동이 잠금을 잡고 있으면 "지금 이동"의 409와 정기 실행 건너뜀 이력이 일괄 이동 때문이라고 알린다
+        from app import job_status
+        await archive_job.archive_lock.acquire()
+        job_status.start("bulk_move")
+        r = await c.post("/api/archive/run", json={})
+        await archive_job.run_archive_job()
+        job_status.finish("bulk_move", success=True)
+        archive_job.archive_lock.release()
+        assert r.status_code == 409 and "일괄 이동" in r.json()["detail"], r.text
+        skipped = [h for h in repository.list_job_history(50) if h["job_name"] == "archive" and any("건너뜁니다" in line for line in h["log"])]
+        assert skipped and "일괄 이동" in " ".join(skipped[0]["log"]), skipped
+        print("5-2) 일괄 이동 중 안내 OK")
 
         # Scenario 6 (#64): 꺼 둔 웹툰 대상의 보관 위치만 바꿔도 꺼진 채로 남는다. 새로 등록하면 켜진다
         r = await c.post("/api/archive/targets", json={"title_id": "21", "dest_base_path": "보관/a", "dest_type": "local"}); assert r.json()["enabled"] is True

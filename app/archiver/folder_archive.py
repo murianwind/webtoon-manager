@@ -328,13 +328,24 @@ def _cleanup_source_folder(src_kind: str, src_ctx, rclone_config_path: str) -> N
         rclone_client.rmdirs_if_empty(rclone_config_path, remote, path)
 
 
+def _is_movable_name(name: str) -> bool:
+    """폴더 대상 아카이빙이 실제로 옮기는 파일인가 — 번호로 시작하는 회차 zip과 정보 파일(info.xml, cover.*)."""
+    return (name.endswith(".zip") and _LEADING_DIGITS_RE.match(name) is not None) or name == "info.xml" or name.startswith("cover.")
+
+
 def folder_source_has_files(target, rclone_config_path: str, archive_root: str) -> bool | None:
-    """폴더 대상의 원본에 옮길 파일(회차 zip, 정보 파일)이 남았는가. 원본 폴더가 없으면(다 옮기고 정리됨) False, 목록을 읽지 못하면 None(모름)."""
+    """폴더 대상의 원본에 옮길 파일(번호로 시작하는 회차 zip, 정보 파일)이 남았는가 — 실제로 옮기는 파일만 센다(로컬/원격 같은 기준).
+    원본 폴더가 없으면(다 옮기고 정리됨) False, 목록을 읽지 못하면 None(모름)."""
     if target.source_dest_type == "local":
         src = _local_archive_path(archive_root, target.source_path)
         if not src.is_dir():
             return False
-        return bool(_list_episode_files_sorted(src) or _find_metadata_files(src))
+        try:
+            names = [entry.name for entry in src.iterdir() if entry.is_file()]
+        except OSError as e:
+            log.warning("폴더 대상 원본 목록을 읽지 못함 (%s): %s", src, e)
+            return None
+        return any(_is_movable_name(n) for n in names)
     remote, path = _parse_rclone_target(target.source_path)
     if not remote:
         return None
@@ -344,7 +355,7 @@ def folder_source_has_files(target, rclone_config_path: str, archive_root: str) 
         return False
     except rclone_client.RcloneError:
         return None
-    return any(n.endswith(".zip") or n == "info.xml" or n.startswith("cover.") for n in names)
+    return any(_is_movable_name(n) for n in names)
 
 
 def _archive_folder_target(

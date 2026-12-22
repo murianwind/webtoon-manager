@@ -653,16 +653,22 @@ class ArchiveRunIn(BaseModel):
 _MANUAL_JOB = "archive_manual"  # 수동 실행 화면이 보는 상태 칸 — 정기 아카이빙("archive")과 따로다
 
 
+def _archive_busy_detail() -> str:
+    """아카이빙 잠금을 누가 잡고 있는지에 맞춘 "지금 이동" 거절 문구 — 수동 실행, 폴더 일괄 이동, 그 밖에는 정기 실행."""
+    snapshot = job_status.snapshot()
+    if snapshot[_MANUAL_JOB]["status"] == "running":
+        return "이미 아카이빙이 실행 중입니다."
+    if snapshot["bulk_move"]["status"] == "running":
+        return "폴더 일괄 이동이 실행 중이라 시작하지 않았습니다. 끝난 뒤 다시 눌러 주세요."
+    return "정기 아카이빙이 실행 중이라 시작하지 않았습니다. 끝난 뒤 다시 눌러 주세요."
+
+
 @router.post("/archive/run")
 async def run_archive_now(payload: ArchiveRunIn):
     """수동 "지금 이동" — 정기 아카이빙과 같은 잠금을 쓴다(둘이 같은 파일을 동시에 옮기지 않게). 정기 실행 중이면 시작하지 않는다."""
     settings = get_settings()
     if archive_job.archive_lock.locked():
-        manual_running = job_status.snapshot()[_MANUAL_JOB]["status"] == "running"
-        raise HTTPException(
-            status_code=409,
-            detail="이미 아카이빙이 실행 중입니다." if manual_running else "정기 아카이빙이 실행 중이라 시작하지 않았습니다. 끝난 뒤 다시 눌러 주세요.",
-        )
+        raise HTTPException(status_code=409, detail=_archive_busy_detail())
     await archive_job.archive_lock.acquire()  # 위에서 비어 있음을 확인했고 그 사이에 양보하지 않으므로 바로 잡힌다
     cancel.reset()  # 지난 중단 요청을 이어받지 않는다
     job_status.start(_MANUAL_JOB)

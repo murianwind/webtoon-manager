@@ -363,8 +363,7 @@ def _manual_archive_one(
             progress_callback=report.progress_callback, failure_log=report.failure_log, trigger_type=trigger_type,
         )
         if full_move:
-            completed = not report.failure_log and not cancel.is_requested() and folder_source_has_files(target, rclone_config_path, archive_root) is False
-            _delete_target_after_full_move(title_id, display_name, completed, report)
+            _finish_folder_full_move(target, title_id, display_name, rclone_config_path, archive_root, report)
         return moved
     source = resolve_webtoon_source(title_id)
     if source is None:
@@ -387,6 +386,19 @@ def _manual_archive_one(
         report.progress(f"[{source.title}] 완결 처리 — 다운로드 폴더 정리 확인")
         _delete_target_after_full_move(title_id, source.title, not report.failure_log and not title_dir.exists(), report)
     return moved
+
+
+def _finish_folder_full_move(target, title_id: str, display_name: str, rclone_config_path: str, archive_root: str, report: ProgressReport) -> None:
+    """폴더 대상 완결 이동 뒤 — 실패·중단이 없고 원본이 비었을 때만 대상을 지운다. 남길 때는 이유를 로그에 남긴다."""
+    if report.failure_log or cancel.is_requested():
+        _delete_target_after_full_move(title_id, display_name, False, report)
+        return
+    remaining = folder_source_has_files(target, rclone_config_path, archive_root)
+    if remaining is True:
+        report.progress(f"[{display_name}] 원본에 옮길 파일이 남아 있어 아카이빙 대상을 남겨 둡니다(다음 실행에서 다시 옮깁니다)")
+    elif remaining is None:
+        report.progress(f"[{display_name}] 원본 폴더 목록을 확인하지 못해 아카이빙 대상을 남겨 둡니다")
+    _delete_target_after_full_move(title_id, display_name, remaining is False, report)
 
 
 def _delete_target_after_full_move(title_id: str, title_name: str, completed: bool, report: ProgressReport) -> None:

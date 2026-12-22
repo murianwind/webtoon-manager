@@ -146,7 +146,7 @@ async def _notify_archive_issues(
 async def run_archive_job() -> None:
     if archive_lock.locked():
         # 돈 적이 없는 실행이라 상태 칸(이전 실행의 로그)에는 쓰지 않고, 건너뛴 사실만 정기 이력에 한 건 남긴다
-        job_status.record_event("archive", ["이미 실행 중인 아카이빙(수동 \"지금 이동\" 또는 이전 정기 실행)이 있어 이번 정기 실행은 건너뜁니다"])
+        job_status.record_event("archive", ["이미 실행 중인 아카이빙(수동 \"지금 이동\", 폴더 일괄 이동 또는 이전 정기 실행)이 있어 이번 정기 실행은 건너뜁니다"])
         return
     async with archive_lock:
         settings = get_settings()
