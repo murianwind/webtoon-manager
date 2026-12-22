@@ -47,6 +47,8 @@ def _record_kakao_batch(webtoon: dict, result, failures: list[dict], trigger_typ
         if trigger_type == repository.JOB_TRIGGER_SCHEDULED and _last_record_is_same_failure(series_id, number, kakao_page_download.TICKET_REFUSED_NOTE):
             continue  # 서버가 같은 회차를 계속 거절하면 정기 실행마다 같은 줄이 쌓이지 않게 직전과 같으면 남기지 않는다(수동은 누를 때마다 남긴다)
         repository.add_episode_history(series_id, result.title, number, subtitle, "failed", kakao_page_download.TICKET_REFUSED_NOTE, platform="kakao", trigger_type=trigger_type)
+    if result.error is None and result.failed is None:
+        waitfree_sync.clear_failures(int(webtoon["title_id"]))  # 정기/기다무 어느 쪽으로든 받기에 성공하면 기다무 작업의 연속 실패 횟수를 지운다
     if result.error:
         job_status.log_download(f"[{title}] {result.error}")
     elif result.failed is not None:

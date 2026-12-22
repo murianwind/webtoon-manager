@@ -13,6 +13,7 @@ from app import (
     job_status,
     manual_download,
     repository,
+    waitfree_sync,
 )
 from app import kakao_api, kakao_records
 from app import kakao_page_auth
@@ -280,6 +281,8 @@ async def _run_kakao_manual_download(series_id: int, numbers: list[int], use_ren
             left = f", 남은 대여권 {result.rental_remaining}장" if result.rental_remaining is not None else ""
             log_line(f"[{result.title}] 대여권 {len(result.rental_used)}장 사용 ({', '.join(f'{n}번' for n in result.rental_used)}){left}")
         success = not result.failed and not result.not_found
+        if not result.failed:
+            waitfree_sync.clear_failures(series_id)  # 수동으로 받기에 성공하면 기다무 작업의 연속 실패 횟수를 지운다
     except Exception as e:
         log.exception("카카오페이지 수동 다운로드 중 예외")
         log_line(f"예기치 못한 오류: {e}")

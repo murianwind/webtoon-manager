@@ -61,6 +61,21 @@ def error_delay_minutes(consecutive_failures: int) -> int:
     return min(MAX_ERROR_MINUTES, ERROR_MINUTES * 2 ** max(0, consecutive_failures - 1))
 
 
+_consecutive_failures: dict[int, int] = {}  # 작품별로 연달아 실패한 횟수(메모리에만 — 재시작하면 30분부터 다시 센다)
+
+
+def record_failure(series_id: int) -> int:
+    """기다무 충전 시각 작업에서 이 작품이 또 실패했다 — 지금까지 연달아 실패한 횟수(1부터)를 돌려준다."""
+    streak = _consecutive_failures.get(int(series_id), 0) + 1
+    _consecutive_failures[int(series_id)] = streak
+    return streak
+
+
+def clear_failures(series_id: int) -> None:
+    """받기에 성공했다(기다무 작업, 정기 다운로드, 수동 다운로드 어느 쪽이든) — 연속 실패 횟수를 지운다."""
+    _consecutive_failures.pop(int(series_id), None)
+
+
 def delay(series_id: int, minutes: int, now: datetime) -> None:
     """같은 작품을 연속으로 두드리지 않도록 다음 시도를 minutes분 뒤로 미룬다."""
     repository.set_kakao_waitfree_next_at(series_id, (now + timedelta(minutes=minutes)).astimezone(timezone.utc).isoformat())

@@ -68,4 +68,69 @@ kakao_download._record_kakao_batch(webtoon, result(failed=7), [], repository.JOB
 rows = [r for r in repository.list_episode_history_since("2000-01-01") if r["title_id"] == "601"]
 assert sorted(r["episode_no"] for r in rows) == [7, 7, 8], rows
 print("4) 같은 실패 이력 중복 없음 OK")
+# Scenario 5: Given 받기는 실패했지만 그 실행이 충전 시각을 지운 작품(기다무로 열 잠긴 회차가 없음) When 실패 처리를 하면 Then 다시 채우지 않는다(예정 목록·정기 다운로드에 다시 나타나지 않게) — #68 리뷰
+repository.upsert_new_kakao_webtoon(603, "기다무 끝난 작품", status=repository.STATUS_ACTIVE)
+waitfree_sync.remember(603, (NOW - timedelta(hours=1)).isoformat())
+
+
+async def forget_and_fail(settings, failures, *, only=None, now=None, **k):
+    for w in only:
+        waitfree_sync.forget(w["title_id"])
+    return [(w, result(failed=3)) for w in only]
+waitfree_job._download_kakao_subscriptions = forget_and_fail
+asyncio.run(waitfree_job.run_waitfree_due_job(now=NOW))
+assert repository.get_kakao_webtoon(603)["waitfree_next_at"] is None, repository.get_kakao_webtoon(603)["waitfree_next_at"]
+waitfree_job._download_kakao_subscriptions = fake_subscriptions
+print("5) 지운 충전 시각은 실패해도 다시 채우지 않음 OK")
+
+# Scenario 6: Given 연달아 3번 실패한 작품 When 정기(또는 기다무 외) 실행으로 받기에 성공한 뒤 다시 실패하면 Then 30분 뒤로 미룬다(횟수가 초기화됨) — #68 리뷰
+outcome[601] = result()
+tick(NOW)
+outcome[601] = result(failed=7)
+for _ in range(3):
+    tick(NOW)
+assert due_ts(601) - NOW == timedelta(minutes=120)
+kakao_download._record_kakao_batch(repository.get_kakao_webtoon(601), result(), [])  # 정기 다운로드의 성공 배치
+tick(NOW)
+assert due_ts(601) - NOW == timedelta(minutes=30), due_ts(601) - NOW
+print("6) 정기 실행 성공으로 연속 실패 횟수 초기화 OK")
+
+# Scenario 7: 수동 다운로드로 받기에 성공해도 횟수가 초기화된다
+from contextlib import asynccontextmanager
+from app import download_roots, kakao_page_auth
+from app.api import kakao_download as kakao_download_api
+for _ in range(2):
+    tick(NOW)
+assert due_ts(601) - NOW == timedelta(minutes=120)
+
+
+@asynccontextmanager
+async def fake_session():
+    yield object()
+
+
+class FakeClient:
+    async def check_login(self):
+        return True
+
+
+async def fake_selected(client, *, series_id, numbers, **k):
+    from app.kakao_page_download.models import SelectedResult
+    return SelectedResult(downloaded=list(numbers), downloaded_items=[(n, "") for n in numbers], title="실패작")
+
+
+async def no_notify(*a, **k):
+    return None
+kp.new_session = fake_session
+kp.client_from_saved_cookies = lambda session, timeout: FakeClient()
+kp.download_selected = fake_selected
+kp.persist_refreshed_cookies = lambda client: None
+kakao_page_auth.load_cookies = lambda **k: {"a": "b"}
+kakao_page_auth.cookie_status = lambda cookies: {"days_left": 30}
+kakao_page_auth.notify_if_needed = no_notify
+download_roots.kakao_root = lambda settings: "/tmp"
+asyncio.run(kakao_download_api._run_kakao_manual_download(601, [9]))
+tick(NOW)
+assert due_ts(601) - NOW == timedelta(minutes=30), due_ts(601) - NOW
+print("7) 수동 다운로드 성공으로 연속 실패 횟수 초기화 OK")
 print("ALL OK")
