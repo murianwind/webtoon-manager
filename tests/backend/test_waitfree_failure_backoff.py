@@ -133,4 +133,18 @@ asyncio.run(kakao_download_api._run_kakao_manual_download(601, [9]))
 tick(NOW)
 assert due_ts(601) - NOW == timedelta(minutes=30), due_ts(601) - NOW
 print("7) 수동 다운로드 성공으로 연속 실패 횟수 초기화 OK")
+# Scenario 8: Given 연달아 실패한 작품 When 수동 실행에서 고른 회차가 모두 잠겨 하나도 받지 않으면 Then 횟수는 그대로다(받기에 성공한 것이 아니다) — #68 리뷰
+for _ in range(2):  # 시나리오 7 뒤 첫 실패(30분)에 이어 2번 더 → 120분
+    tick(NOW)
+assert due_ts(601) - NOW == timedelta(minutes=120)
+
+
+async def all_locked(client, *, series_id, numbers, **k):
+    from app.kakao_page_download.models import SelectedResult
+    return SelectedResult(skipped_locked=list(numbers), title="실패작")
+kp.download_selected = all_locked
+asyncio.run(kakao_download_api._run_kakao_manual_download(601, [9]))
+tick(NOW)
+assert due_ts(601) - NOW == timedelta(minutes=240), due_ts(601) - NOW
+print("8) 하나도 받지 않은 수동 실행은 횟수를 지우지 않음 OK")
 print("ALL OK")
