@@ -395,7 +395,7 @@ def _finish_folder_full_move(target, title_id: str, display_name: str, rclone_co
         return
     remaining = folder_source_has_files(target, rclone_config_path, archive_root)
     if remaining is True:
-        report.progress(f"[{display_name}] 원본에 옮길 파일이 남아 있어 아카이빙 대상을 남겨 둡니다(다음 실행에서 다시 옮깁니다)")
+        report.progress(f"[{display_name}] 원본에 파일이 남아 있어 아카이빙 대상을 남겨 둡니다 — 보관 폴더에 같은 이름이 있어 건너뛴 파일이면 직접 확인해 주세요")
     elif remaining is None:
         report.progress(f"[{display_name}] 원본 폴더 목록을 확인하지 못해 아카이빙 대상을 남겨 둡니다")
     _delete_target_after_full_move(title_id, display_name, remaining is False, report)

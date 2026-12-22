@@ -145,6 +145,17 @@ title_archive.folder_source_has_files = folder_source_has_files
 assert repository.get_archive_target(kid) is not None and any("남겨" in line for line in lines), lines
 print("3-2) 원본 남은 파일 판정·대상 유지 안내 OK")
 
+# Scenario 3-3 (#69 리뷰): 충돌 정책이 건너뛰기이고 보관 폴더에 같은 이름이 있어 원본에 파일이 남으면, 대상을 남기고 직접 확인하라고 안내한다(다시 실행해도 또 건너뛰므로 "다음 실행에서 옮긴다"고 하지 않는다)
+make_folder("원본S", nums=(1, 2))
+make_folder("보관S", nums=(1,))
+sid = repository.create_folder_archive_target("폴더S", "local", "원본S", "보관S", "local")
+lines = []
+archiver.manual_archive_now(st.archive_root, st.download_root, [sid], progress_callback=lines.append, full_move=True)
+kept = [line for line in lines if "남겨" in line]
+assert repository.get_archive_target(sid) is not None and (A / "원본S" / "0001_1화.zip").exists(), lines
+assert kept and "건너뛴" in kept[0] and "다음 실행" not in kept[0], kept
+print("3-3) 건너뛴 파일 안내 OK")
+
 # Scenario 4 (#57): 폴더 대상을 정기 아카이빙이 옮기면 이력에 "정기"(periodic)로, 수동이면 "수동"(manual)으로 남는다
 for t in repository.list_archive_targets():
     repository.set_archive_target_enabled(t.title_id, False)
