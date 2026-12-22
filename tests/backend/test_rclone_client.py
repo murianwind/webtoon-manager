@@ -71,9 +71,12 @@ respond(); rc.delete_file(CONFIG, "od", "a", "cover.jpg"); assert last()[0][3:] 
 respond(); rc.delete_file(CONFIG, "od", "", "cover.jpg"); assert last()[0][-1] == "od:cover.jpg"
 print("5) 만들기/올리기/지우기 OK")
 
-# Scenario 6: 파일 존재/목록 — 있으면 True, 없거나 확인 실패면 False. 재귀 목록은 파일만 상대경로로(--recursive --files-only), 실패는 대상을 밝힌 RcloneError. 최상위 파일 목록은 이름만
+# Scenario 6: 파일 존재/목록 — 있으면 True, 없거나 폴더가 없으면(종료코드 3) False, 그 밖의 확인 실패는 RcloneError(모름을 없음으로 보지 않는다 — #50).
+#             존재 확인은 확인 단계처럼 긴 대기(120초)로 읽는다. 재귀 목록은 파일만 상대경로로(--recursive --files-only), 실패는 대상을 밝힌 RcloneError. 최상위 파일 목록은 이름만
 respond(json.dumps([{"Name": "a.zip"}, {"Name": "b.zip"}])); assert rc.file_exists(CONFIG, "od", "x", "b.zip") is True and rc.file_exists(CONFIG, "od", "x", "c.zip") is False
-respond(code=1); assert rc.file_exists(CONFIG, "od", "x", "a.zip") is False
+assert last()[1]["timeout"] == 120
+respond(code=3, stderr="directory not found"); assert rc.file_exists(CONFIG, "od", "x", "a.zip") is False
+respond(code=1, stderr="401 unauthorized"); assert "401" in raises(rc.file_exists, CONFIG, "od", "x", "a.zip")
 respond(json.dumps([{"Path": "sub/1.zip"}, {"Path": "2.zip"}])); assert rc.list_files_recursive(CONFIG, "od", "w") == ["sub/1.zip", "2.zip"] and last()[0][3:] == ["lsjson", "od:w", "--recursive", "--files-only"]
 respond(code=1, stderr="denied"); message = raises(rc.list_files_recursive, CONFIG, "od", "w"); assert "'od:w' 목록을 읽을 수 없습니다" in message and "denied" in message
 respond(json.dumps([{"Name": "1.zip"}, {"Name": "2.zip"}])); assert rc.list_top_level_files(CONFIG, "od", "") == ["1.zip", "2.zip"] and last()[0][3:] == ["lsjson", "od:", "--files-only"]

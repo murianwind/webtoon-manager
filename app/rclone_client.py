@@ -37,6 +37,13 @@ class RcloneTimeoutError(RcloneError):
     """rclone 응답이 시간 안에 오지 않았다 — 다른 오류(인증 등)와 달리 다시 해 볼 만하다."""
 
 
+class RcloneNotFoundError(RcloneError):
+    """대상 폴더/파일이 없다(rclone 종료코드 3: 폴더 없음, 4: 파일 없음) — 연결/인증 실패와 구분한다."""
+
+
+_NOT_FOUND_EXIT_CODES = (3, 4)  # rclone 문서의 종료코드: 3 = Directory not found, 4 = File not found
+
+
 def _run(config_path: str, args: list[str], timeout: int = _TIMEOUT_SECONDS) -> str:
     try:
         result = subprocess.run(
@@ -48,7 +55,8 @@ def _run(config_path: str, args: list[str], timeout: int = _TIMEOUT_SECONDS) -> 
     except subprocess.TimeoutExpired as e:
         raise RcloneTimeoutError(f"rclone 응답이 {timeout}초 내에 오지 않았습니다 (원격 저장소 연결 상태를 확인하세요).") from e
     if result.returncode != 0:
-        raise RcloneError(result.stderr.strip() or f"rclone 명령 실패 (종료코드 {result.returncode})")
+        error_cls = RcloneNotFoundError if result.returncode in _NOT_FOUND_EXIT_CODES else RcloneError
+        raise error_cls(result.stderr.strip() or f"rclone 명령 실패 (종료코드 {result.returncode})")
     return result.stdout
 
 
@@ -129,19 +137,26 @@ def move_file_to_remote(config_path: str, local_file_path: str, remote: str, des
     local.unlink()  # 올라간 것이 확인된 뒤에만 원본을 지운다
 
 
-def _uploaded_size(config_path: str, remote: str, path: str, file_name: str) -> int | None:
-    """올라간 파일의 크기 확인 — 긴 대기(_VERIFY_TIMEOUT_SECONDS)로 읽고, 시간 초과일 때만 최대 _VERIFY_ATTEMPTS번까지 다시 확인한다.
-    다른 오류(인증 등)는 다시 해도 소용없으니 바로 올린다. 끝내 시간 초과면 RcloneTimeoutError(원본은 호출부가 그대로 둔다)."""
+def _retry_on_timeout(call, label: str, gave_up_note: str):
+    """call()을 긴 대기로 부르고, 시간 초과일 때만 최대 _VERIFY_ATTEMPTS번까지 다시 부른다. 다른 오류(인증 등)는 다시 해도 소용없으니 바로 올린다.
+    끝내 시간 초과면 RcloneTimeoutError(label, gave_up_note가 문구에 들어간다)."""
     last_error: RcloneTimeoutError | None = None
     for attempt in range(1, _VERIFY_ATTEMPTS + 1):
         try:
-            return file_size(config_path, remote, path, file_name, timeout=_VERIFY_TIMEOUT_SECONDS)
+            return call()
         except RcloneTimeoutError as e:
             last_error = e
             if attempt < _VERIFY_ATTEMPTS:
-                log.warning("올라간 파일 확인이 시간 초과입니다(%d/%d번째) — 잠시 뒤 다시 확인합니다: %s", attempt, _VERIFY_ATTEMPTS, e)
+                log.warning("%s이 시간 초과입니다(%d/%d번째) — 잠시 뒤 다시 확인합니다: %s", label, attempt, _VERIFY_ATTEMPTS, e)
                 time.sleep(_VERIFY_RETRY_WAIT_SECONDS)
-    raise RcloneTimeoutError(f"확인 시간 초과 ({_VERIFY_TIMEOUT_SECONDS}초씩 {_VERIFY_ATTEMPTS}번 시도했지만 응답이 없었습니다. 파일은 올라갔을 수 있습니다)") from last_error
+    raise RcloneTimeoutError(f"{label} 시간 초과 ({_VERIFY_TIMEOUT_SECONDS}초씩 {_VERIFY_ATTEMPTS}번 시도했지만 응답이 없었습니다. {gave_up_note})") from last_error
+
+
+def _uploaded_size(config_path: str, remote: str, path: str, file_name: str) -> int | None:
+    """올라간 파일의 크기 확인 — 긴 대기(_VERIFY_TIMEOUT_SECONDS)로 읽고, 시간 초과일 때만 다시 확인한다. 끝내 시간 초과면 RcloneTimeoutError(원본은 호출부가 그대로 둔다)."""
+    return _retry_on_timeout(
+        lambda: file_size(config_path, remote, path, file_name, timeout=_VERIFY_TIMEOUT_SECONDS), "올라간 파일 확인", "파일은 올라갔을 수 있습니다",
+    )
 
 
 def file_size(config_path: str, remote: str, path: str, file_name: str, timeout: int = _TIMEOUT_SECONDS) -> int | None:
@@ -191,12 +206,16 @@ def purge_empty_zip_files(config_path: str, remote: str, path: str) -> list[str]
 
 
 def file_exists(config_path: str, remote: str, path: str, file_name: str, *, ignore_empty: bool = False) -> bool:
-    """원격에 그 이름의 파일이 있는가. 목록을 못 읽으면 False. ignore_empty=True면 크기가 0인 파일은 없는 것으로 본다(이전 업로드 실패의 찌꺼기 — 충돌로 치지 않는다, 크기를 모르면 있는 것으로 본다)."""
+    """원격에 그 이름의 파일이 있는가. 폴더가 아직 없으면(rclone "없음") False. 그 밖에 목록을 못 읽으면(시간 초과, 인증 오류 등) RcloneError를 올린다 —
+    "모름"을 "없음"으로 보면 충돌 정책(건너뛰기/이름 바꾸기)을 무시하고 기존 파일을 덮어쓰기 때문이다. 큰 폴더는 목록이 느려서 확인 단계처럼 길게 기다리고 시간 초과면 다시 본다.
+    ignore_empty=True면 크기가 0인 파일은 없는 것으로 본다(이전 업로드 실패의 찌꺼기 — 충돌로 치지 않는다, 크기를 모르면 있는 것으로 본다)."""
     target = f"{remote}:{path}" if path else f"{remote}:"
     try:
-        output = _run(config_path, ["lsjson", target])
-    except RcloneError:
-        return False
+        output = _retry_on_timeout(
+            lambda: _run(config_path, ["lsjson", target], timeout=_VERIFY_TIMEOUT_SECONDS), "존재 확인", "옮기지 않고 원본을 그대로 둡니다",
+        )
+    except RcloneNotFoundError:
+        return False  # 폴더가 아직 없다 — 파일도 없다
     entries = json.loads(output)
     return any(e["Name"] == file_name and not (ignore_empty and e.get("Size") == 0) for e in entries)
 
@@ -247,7 +266,7 @@ def list_top_level_files(config_path: str, remote: str, path: str) -> list[str]:
     try:
         output = _run(config_path, ["lsjson", target, "--files-only"])
     except RcloneError as e:
-        raise RcloneError(f"'{target}' 목록을 읽을 수 없습니다: {e}") from e
+        raise type(e)(f"'{target}' 목록을 읽을 수 없습니다: {e}") from e  # 종류(없음/시간 초과)는 그대로 — 호출부가 "폴더 없음"을 구분한다
     entries = json.loads(output)
     return [e["Name"] for e in entries]
 

@@ -628,6 +628,9 @@ function enterArchiveTargetEditMode(target) {
     archiveSelectedFolderTargetSourceType = target.source_dest_type;
     archiveSelectedFolderTargetDestPath = target.dest_base_path;
     archiveSelectedFolderTargetDestType = target.dest_type;
+    // 지금 쓰는 파일명 프리셋을 골라 둔다(그대로 저장하면 바뀌지 않게 — 기본이면 빈 값)
+    document.getElementById("archive-folder-target-preset-select").value =
+      target.filename_template_preset_id == null ? "" : String(target.filename_template_preset_id);
     renderFolderPicker(
       "archive-folder-target-source-picker",
       (path, destType) => {
@@ -680,6 +683,7 @@ function exitArchiveTargetEditMode() {
 function exitFolderArchiveTargetEditMode() {
   archiveEditingFolderTargetId = null;
   document.getElementById("archive-folder-target-display-name").value = "";
+  document.getElementById("archive-folder-target-preset-select").value = "";
   document.getElementById("btn-add-folder-archive-target").textContent = "등록";
 }
 
