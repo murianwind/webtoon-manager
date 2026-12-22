@@ -129,6 +129,7 @@ repository.add_pending_finish_archive("801")
 failures = []
 assert archiver.process_pending_finish_archives(str(ROOT), str(DL), failure_log=failures) == 0
 assert "801" in repository.list_pending_finish_archive() and failures and failures[0][1] == "-", failures
+assert "공통 설정의 기본 그릇 폴더" in failures[0][2], failures                    # 대상이 없어 기본 폴더를 쓴 경우에도 고칠 곳을 알려 준다
 assert outside_names() == before
 print("8) 완결 대기열 유지 OK")
 print("ALL OK")

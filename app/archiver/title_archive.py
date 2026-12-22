@@ -170,7 +170,7 @@ def _kakao_series_id(title_id: str) -> int | None:
         return None
 
 
-DEST_OUTSIDE_ROOT_REASON = "보관 폴더가 보관 루트(ARCHIVE_ROOT) 밖이라 옮기지 않았습니다(보관 폴더를 다시 골라 주세요)"
+DEST_OUTSIDE_ROOT_REASON = "보관 폴더가 보관 루트(ARCHIVE_ROOT) 밖이라 옮기지 않았습니다(아카이빙 대상의 보관 폴더나 아카이빙 공통 설정의 기본 그릇 폴더를 다시 골라 주세요)"
 
 
 def _archive_title(job: TitleArchiveJob, report: ProgressReport | None = None) -> int:
@@ -213,7 +213,7 @@ def _archive_title(job: TitleArchiveJob, report: ProgressReport | None = None) -
         remote, rclone_dest_path, local_dest_dir = _resolve_title_dest(job.dest_type, job.archive_root, job.rclone_config_path, job.title_name, job.base_path)
     except PathOutsideRootError:
         # 예전에 저장된 보관 폴더가 보관 루트 밖이다 — 이 작품만 건너뛰고(실패 목록에 남긴다) 다른 대상은 계속 처리한다
-        report.progress(f"[{job.title_name}] 보관 폴더가 보관 루트 밖이라 옮기지 않았습니다 — 아카이빙 대상에서 보관 폴더를 다시 골라 주세요")
+        report.progress(f"[{job.title_name}] 보관 폴더가 보관 루트 밖이라 옮기지 않았습니다 — 아카이빙 대상의 보관 폴더나 아카이빙 공통 설정의 기본 그릇 폴더를 다시 골라 주세요")
         report.failure(job.title_name, NO_FILE_NAME, DEST_OUTSIDE_ROOT_REASON)
         return 0
     dest = TitleDestination(

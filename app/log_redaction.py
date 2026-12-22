@@ -23,7 +23,7 @@ _QUERY_SECRET_RE = re.compile(r"(?i)\b(token|signature|credential)=([^&\s\"'<>;)
 def _secret_values() -> list[str]:
     """지금 저장돼 있는 비밀 값들(디스코드 웹훅/봇 토큰, 카카오 로그인 쿠키 값). 매번 현재 값을 조회한다."""
     secrets = [discord_config.get_bot_token(), discord_config.get_webhook_url()]
-    cookies = kakao_page_auth.load_cookies()
+    cookies = kakao_page_auth.load_cookies(quiet=True)
     if cookies:
         secrets.extend(kakao_page_auth.cookie_map(cookies).values())
     return [s for s in secrets if s and len(s) >= _MIN_SECRET_LENGTH]
@@ -58,7 +58,10 @@ class RedactingFilter(logging.Filter):
     가릴 것이 인자에만 있으면 인자 구조를 그대로 두고 문자열 인자만 가린다 — uvicorn 접속 로그처럼 포맷터가 record.args에서 값을 꺼내 쓰는 경우가 있어서, 인자를 비우면 포맷이 깨진다."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        message = record.getMessage()
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True  # 형식이 잘못된 로그 호출 — 호출한 코드로 예외를 올리지 않고 logging이 늘 하듯 핸들러가 "Logging error"로 처리하게 둔다
         redacted = redact(message)
         if redacted != message:
             record.msg, record.args = self._redacted_parts(record, redacted)

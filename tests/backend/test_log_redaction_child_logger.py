@@ -70,4 +70,21 @@ lr._secret_values = orig
 text = out.getvalue()
 assert len(calls) == 1 and text.count("저장된 쿠키를 읽지 못함") == 1 and "INNERSECRET" not in text and "한 줄" in text, (calls, text)
 print("5) 재귀 없음 OK")
+
+# Scenario 6: Given 복호화할 수 없는 카카오 쿠키가 저장돼 있다(암호화 키가 바뀐 환경) When 로그를 여러 줄 남기면 Then 쿠키 경고가 줄마다 따라붙지 않는다
+from app import repository
+repository.set_setting("kakao_page_cookies", "복호화할 수 없는 값")
+out.truncate(0); out.seek(0)
+for i in range(3):
+    logging.getLogger("app.y").warning("줄 %d", i)
+text = out.getvalue()
+assert text.count("줄 ") == 3 and "쿠키를 읽지 못했습니다" not in text, text
+repository.set_setting("kakao_page_cookies", None)
+print("6) 쿠키 경고 반복 없음 OK")
+
+# Scenario 7: When 형식 인자가 맞지 않는 로그를 남기면 Then 호출한 코드로 예외가 올라오지 않는다(logging의 기본 처리에 맡긴다)
+logging.raiseExceptions = False
+logging.getLogger("app.z").info("%d건", "숫자아님")
+logging.raiseExceptions = True
+print("7) 잘못된 형식 호출에 예외 없음 OK")
 print("ALL OK")

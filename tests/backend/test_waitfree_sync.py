@@ -65,7 +65,7 @@ aiohttp.ClientSession = FakeSession
 kp.client_from_saved_cookies = lambda session, timeout: LoginClient()
 kp.persist_refreshed_cookies = lambda client: None
 kakao_download.kakao_page_auth.cookie_status = lambda c: {"days_left": 30}
-kakao_download.kakao_page_auth.load_cookies = lambda: {}
+kakao_download.kakao_page_auth.load_cookies = lambda **k: {}
 async def noop(*a, **k): return None
 kakao_download.kakao_page_auth.notify_if_needed = noop
 kakao_download._notify_kakao_ticket_needed = noop; kakao_download._notify_kakao_caught_up = noop; kakao_download._notify_kakao_newly_finished = noop
