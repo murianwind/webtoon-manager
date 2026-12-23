@@ -6,7 +6,7 @@ from typing import Literal, NamedTuple
 
 
 class ReadStop(NamedTuple):
-    """고르기를 멈춘 회차와 이유 — unread: 아직 안 읽음, next_missing: 바로 다음 회차(number + 1)가 다운로드 폴더에 없음."""
+    """고르기를 멈춘 회차와 이유 — unread: 아직 안 읽음, next_missing: 바로 다음 회차(number + 1)를 아직 받지 않음(폴더에도 없고 옮긴 적도 없음)."""
     number: int
     reason: Literal["unread", "next_missing"]
 

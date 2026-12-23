@@ -107,6 +107,15 @@ moved = archiver._archive_title(job("연속C", "보관연속C", frozenset({20, 2
 assert moved == 2 and left(src) == ["0023 23화.zip"], left(src)
 print("9) 이미 옮긴 카카오 회차는 받은 회차로 봄 OK")
 
+# Scenario 9-2: Given 받은 회차 기록이 아직 없는 카카오 작품, 아카이빙 이력에 21화가 있고 폴더 20·22·23화 / 20·22화 읽음 When 아카이빙 Then 기록을 이력으로 만들어 20·22화를 옮긴다
+repository.upsert_new_kakao_webtoon(7704, "연속E", status=repository.STATUS_ACTIVE)
+assert repository.get_kakao_downloaded_numbers(7704) is None
+repository.add_archive_history("kakao_7704", "연속E", "0021_21화.zip", "periodic")
+src = make("연속E", [20, 22, 23])
+moved = archiver._archive_title(job("연속E", "보관연속E", frozenset({20, 22}), title_id="kakao_7704", kakao=True), ProgressReport())
+assert moved == 2 and left(src) == ["0023 23화.zip"], left(src)
+print("9-2) 기록 없는 카카오 작품은 아카이빙 이력으로 기록을 만들어 판정 OK")
+
 # Scenario 10: Given 네이버 작품, 1~8화를 모두 읽었고 지난 실행에서 5화만 옮기지 못해 폴더에 5·8화가 남음(6·7화는 옮김) When 다시 아카이빙 Then 5화를 다시 옮긴다
 src = make("연속D", [5, 8])
 moved = archiver._archive_title(job("연속D", "보관연속D", frozenset(range(1, 9))), ProgressReport())
