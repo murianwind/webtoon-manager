@@ -12,17 +12,19 @@ class ReadStop(NamedTuple):
 
 
 def select_contiguous_read(
-    files: list[tuple[int, Path]], read_numbers: frozenset[int],
+    files: list[tuple[int, Path]], read_numbers: frozenset[int], moved_numbers: frozenset[int] = frozenset(),
 ) -> tuple[list[tuple[int, Path]], ReadStop | None]:
-    """앞 회차부터 차례로 보며 옮길 회차를 고른다 — 읽은 N화는 N+1화가 폴더에 있을 때만 고르고, 처음 안 읽은 회차나 다음 회차가 빠진 곳에서 멈춘다.
-    빠진 회차 앞에서 멈추므로 빠진 회차가 나중에 받아져도 폴더에서 이어 읽을 수 있고, 뒤 회차가 앞 회차보다 먼저 옮겨지지 않는다.
-    마지막 회차는 다음 회차가 없어서 언제나 남는다. files는 다운로드 폴더의 (회차 번호, 파일) 전체 목록이다(남길 파일 포함)."""
-    present = {num for num, _path in files}
+    """앞 회차부터 차례로 보며 옮길 회차를 고른다 — 읽은 N화는 N+1화를 받았을 때만 고르고, 처음 안 읽은 회차나 다음 회차를 아직 못 받은 곳에서 멈춘다.
+    "받았다"는 다운로드 폴더에 있거나 이미 보관 폴더로 옮긴 회차(moved_numbers)다 — 옮긴 회차까지 빈 곳으로 보면 이동에 실패했거나 건너뛴 회차,
+    예전 규칙이 남긴 폴더에서 영영 멈춘다. 못 받은 회차 앞에서 멈추므로 그 회차가 나중에 받아져도 폴더에서 이어 읽을 수 있고, 뒤 회차가 앞 회차보다
+    먼저 옮겨지지 않는다. 마지막 회차는 다음 회차가 없어서 언제나 남는다. files는 다운로드 폴더의 (회차 번호, 파일) 전체 목록이다(남길 파일 포함)."""
+    in_folder = {num for num, _path in files}
+    received = in_folder | moved_numbers
     selected: list[tuple[int, Path]] = []
-    for num in sorted(present):
+    for num in sorted(in_folder):
         if num not in read_numbers:
             return selected, ReadStop(num, "unread")
-        if num + 1 not in present:
+        if num + 1 not in received:
             return selected, ReadStop(num, "next_missing")
         selected.extend(pair for pair in files if pair[0] == num)
     return selected, None
