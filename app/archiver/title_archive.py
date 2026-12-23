@@ -21,7 +21,7 @@ from app.archiver.naming import (
     render_archive_filename,
 )
 from app.archiver.params import NO_FILE_NAME, READ_LOOKUP_FAILED_FILE, ProgressReport, TitleArchiveJob, TitleDestination
-from app.archiver.read_filter import filter_read_files
+from app.archiver.read_filter import ReadStop, select_contiguous_read
 from app.archiver.settings import (
     _get_effective_filename_template,
     get_conflict_policy,
@@ -195,13 +195,13 @@ def _archive_title(job: TitleArchiveJob, report: ProgressReport | None = None) -
         series_id = _kakao_series_id(job.title_id)
         if series_id is not None:
             kakao_records.remember_folder_episodes(series_id, [num for num, _path in files])
-    if job.keep_last and len(files) > 0:
-        files = files[:-1]  # 마지막(가장 큰 번호)은 보존
     if job.read_numbers is not None:
-        candidates = len(files)
-        files = filter_read_files(files, job.read_numbers)
-        if candidates > len(files):
-            report.progress(f"[{job.title_name}] 뷰어에서 읽지 않은 {candidates - len(files)}개 회차는 건너뜀")
+        last_number = files[-1][0] if files else None
+        files, stop = select_contiguous_read(files, job.read_numbers)  # 다음 회차가 있어야 옮기므로 마지막 회차는 언제나 남는다
+        if stop is not None and stop.number != last_number:  # 마지막 회차에서 멈춘 것은 늘 그렇듯 보존이라 알리지 않는다
+            report.progress(_read_stop_message(job.title_name, stop))
+    elif job.keep_last and len(files) > 0:
+        files = files[:-1]  # 마지막(가장 큰 번호)은 보존
 
     if not job.keep_last:
         _refresh_kakao_cover_for_finish(title_dir, job.title_name, report.progress_callback)
@@ -234,6 +234,13 @@ def _archive_title(job: TitleArchiveJob, report: ProgressReport | None = None) -
         else:
             _archive_metadata_files_local(metadata_files, local_dest_dir, keep_last=job.keep_last)
     return moved
+
+
+def _read_stop_message(title_name: str, stop: ReadStop) -> str:
+    """읽음 규칙으로 멈춘 곳을 알리는 로그 한 줄 — 그 회차부터 다운로드 폴더에 남는다."""
+    if stop.reason == "unread":
+        return f"[{title_name}] {stop.number}화를 아직 안 읽어서 {stop.number}화부터 남겨 둠"
+    return f"[{title_name}] {stop.number + 1}화가 없어서 {stop.number}화부터 남겨 둠"
 
 
 def _lookup_read_numbers(provider: ReadNumbersProvider | None, source, report: ProgressReport) -> tuple[bool, frozenset[int] | None]:
