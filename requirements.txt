@@ -6,7 +6,7 @@ aiofiles==25.1.0
 beautifulsoup4==4.15.0
 lxml==6.2.1
 requests==2.34.2
-Pillow==12.3.0
+Pillow==13.0.0
 APScheduler==3.11.4
 tzdata==2026.6
 pydantic==2.14.4
