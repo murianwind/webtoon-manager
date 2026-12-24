@@ -1,0 +1,28 @@
+# 의존성 갱신 알림. 매주 새 버전을 확인해 PR로 올리고, 올라온 PR은 CI가 통과해야 머지한다.
+# 옵션 설명: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+# 이미지(Docker)는 PR에서 빌드되지 않으니 베이스 이미지 PR은 머지 뒤 이미지 빌드 결과를 확인한다.
+version: 2
+updates:
+  # requirements.txt(운영)와 requirements-dev.txt(테스트)의 고정 버전을 올린다.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Dockerfile의 베이스 이미지를 올린다.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # 화면 테스트 도구(tests/js/package.json)의 npm 패키지를 올린다(package-lock.json도 함께 갱신된다).
+  - package-ecosystem: "npm"
+    directory: "/tests/js"
+    schedule:
+      interval: "weekly"
+
+  # 워크플로(.github/workflows)에서 쓰는 액션의 새 버전을 올린다.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
