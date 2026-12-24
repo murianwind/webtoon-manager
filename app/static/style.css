@@ -246,6 +246,7 @@ select {
 .folder-favorite-star:hover { background: var(--star-hover-bg); }
 /* 기다무 충전 시각 다운로드 예정 목록 */
 #waitfree-schedule-box h4 { margin: 12px 0 6px; font-size: 13px; }
+.initial-filter-bar.waitfree-sort-bar { margin: 0 0 8px; }
 .waitfree-schedule-list { list-style: none; margin: 0; padding: 0; }
 .waitfree-schedule-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 7px 12px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); font-size: 13px; }
 .waitfree-time { font-weight: 600; min-width: 112px; }
