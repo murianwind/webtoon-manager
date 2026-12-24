@@ -358,7 +358,8 @@ def _archive_unsubscribed_all_read(job: TitleArchiveJob, report: ProgressReport)
         if report.failure_log is not None:
             report.failure_log.extend(own_failures)
     if not cancel.is_requested():  # 중단했으면 남은 파일이 다음 실행에서 이어서 옮겨지도록 정리·설정 삭제를 하지 않는다
-        _settle_full_move(_title_folder(job.download_root, job.title_name, job.kakao), job.title_id, job.title_name, own_failures, report)
+        if _settle_full_move(_title_folder(job.download_root, job.title_name, job.kakao), job.title_id, job.title_name, own_failures, report):
+            repository.remove_pending_finish_archive(job.title_id)  # 완결 대기열에도 있던 작품이면 뒤이은 대기열 처리가 다시 옮기려 하지 않게(설정이 없어져 기본 보관 위치를 찾다 영영 남지 않게) 뺀다
     return moved
 
 
@@ -457,10 +458,13 @@ def _delete_target_after_full_move(title_id: str, title_name: str, completed: bo
     report.progress(f"[{title_name}] 완결 처리 완료 — 아카이빙 대상에서 삭제했습니다")
 
 
-def _settle_full_move(title_dir: Path, title_id: str, title_name: str, own_failures: list, report: ProgressReport) -> None:
-    """완결 전체 이동 뒤 정리 — 다운로드 쪽 빈 폴더를 지우고, 실패가 없고 폴더가 완전히 비었을 때만 아카이빙 대상 설정을 삭제한다(완결 대기열과 구독해제 완독 이동이 같이 쓴다)."""
+def _settle_full_move(title_dir: Path, title_id: str, title_name: str, own_failures: list, report: ProgressReport) -> bool:
+    """완결 전체 이동 뒤 정리 — 다운로드 쪽 빈 폴더를 지우고, 실패가 없고 폴더가 완전히 비었을 때만 아카이빙 대상 설정을 삭제한다(완결 대기열과 구독해제 완독 이동이 같이 쓴다).
+    문제없이 끝났으면(설정 삭제 대상이 됐으면) True."""
     _cleanup_empty_dirs(title_dir)
-    _delete_target_after_full_move(title_id, title_name, not own_failures and not title_dir.exists(), report)
+    completed = not own_failures and not title_dir.exists()
+    _delete_target_after_full_move(title_id, title_name, completed, report)
+    return completed
 
 
 def process_pending_finish_archives(

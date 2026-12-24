@@ -138,4 +138,21 @@ archiver.manual_archive_now(st.archive_root, st.download_root, ["812"], read_num
 assert names(src) == ["0003 3화.zip"] and repository.get_archive_target("812") is not None, names(src)
 print("10) 수동 실행은 그대로 OK")
 
+# Scenario 11: Given 완결 자동이동 켜짐 + 완결작이 대기열에 있고 모두 읽음, 기본 보관 위치는 없음 / When 정기 아카이빙 뒤 대기열 처리 / Then 새 규칙이 전부 옮기고 대상 설정과 대기열 항목이 모두 사라진다(대기열이 영영 남지 않는다)
+repository.set_setting(archiver.settings._ON_FINISH_UNSUBSCRIBE_SETTING_KEY, "1")
+src = make(D, "대기열11"); naver("813", "대기열11"); repository.add_pending_finish_archive("813")
+run({"대기열11": ALL})
+fail = []; archiver.process_pending_finish_archives(st.archive_root, st.download_root, "", None, None, fail)
+assert not src.exists() and repository.get_archive_target("813") is None, "새 규칙이 전부 옮겨야 함"
+assert "813" not in repository.list_pending_finish_archive(), "새 규칙이 끝낸 작품이 완결 대기열에 남음"
+print("11) 완결 대기열과 겹쳐도 대기열 항목이 남지 않음 OK")
+
+# Scenario 12: Given 대기열에 있는데 이동이 일부 실패 / Then 설정과 대기열 항목을 둘 다 남겨 다시 시도한다
+src = make(D, "대기열12"); naver("814", "대기열12"); repository.add_pending_finish_archive("814")
+archiver.title_archive._move_episode_file = flaky
+try: run({"대기열12": ALL})
+finally: archiver.title_archive._move_episode_file = real
+assert (src / "0002 2화.zip").exists() and repository.get_archive_target("814") is not None and "814" in repository.list_pending_finish_archive()
+print("12) 실패하면 설정·대기열 모두 유지 OK")
+
 print("ALL OK")
