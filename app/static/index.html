@@ -614,7 +614,9 @@
 
     <div class="settings-card">
       <div class="card-title"><h2>아카이빙 수동 실행</h2><span class="help"><button type="button" class="help-btn" aria-label="아카이빙 수동 실행 도움말" aria-expanded="false" aria-controls="help-archive-manual">?</button><span class="help-text" id="help-archive-manual" role="note" hidden>웹툰 뷰어 서버 주소가 설정돼 있으면 <strong>뷰어에서 읽은 회차만</strong> 옮깁니다(읽지 않았거나 읽는 중인 회차와 마지막 회차는 다운로드 폴더에 남습니다). 뷰어의 읽음 상태를 <strong>확인하지 못하면 그 작품은 옮기지 않습니다</strong>(다음 실행에서 다시 확인). "완결 처리로 이동"과 폴더 대상은 읽음 상태를 보지 않습니다.</span></span></div>
+      <div id="archive-manual-initial-bar" class="hidden initial-filter-bar" role="group" aria-label="초성으로 찾기"></div>
       <div id="archive-manual-select-list" class="chip-container"></div>
+      <p id="archive-manual-selected-count" class="hint-inline" aria-live="polite"></p>
       <label class="checkbox-label" style="margin-top: 10px;">
         <input type="checkbox" id="archive-manual-full-move-toggle" /> 완결 처리로 이동 (마지막 파일까지 전부 이동하고, 다운로드 폴더가 비면 삭제)
       </label>

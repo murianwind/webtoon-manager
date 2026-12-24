@@ -884,6 +884,7 @@ input[type="checkbox"]:focus-visible {
   border: none;
   line-height: 1.4;
 }
+.chip[hidden] { display: none; } /* 초성 버튼으로 거른 칩 — display를 정해 둔 .chip이 hidden 속성을 덮지 않게 */
 .chip:hover { filter: brightness(0.95); }
 .chip.chip-selected {
   background: var(--info-bg);
