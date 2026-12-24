@@ -186,4 +186,20 @@ finally: archiver.title_archive._list_episode_files_sorted = real_list
 assert (src / "0003 3화.zip").exists() and repository.get_archive_target("817") is not None, names(src)
 print("15) 폴더 목록 조회가 일시 실패해도 안 읽은 회차는 옮기지 않음 OK")
 
+# Scenario 16: Given 구독해제 + 모두 읽음, 첫 회차를 옮긴 직후 사용자가 중단 / Then 남은 회차·폴더·대상 설정은 그대로 / When 다음 정기 실행 / Then 남은 회차를 옮기고 설정을 삭제한다
+src = make(D, "중단16"); naver("818", "중단16")
+real_move = archiver.title_archive._move_episode_file
+def move_then_cancel(*a):
+    saved = real_move(*a)
+    archiver.cancel.request()                                                                    # 한 파일이 끝난 뒤 중단 요청
+    return saved
+archiver.title_archive._move_episode_file = move_then_cancel
+try: run({"중단16": ALL})
+finally: archiver.title_archive._move_episode_file = real_move; archiver.cancel.reset()
+assert names(src) == ["0002 2화.zip", "0003 3화.zip"] and repository.get_archive_target("818") is not None, names(src)
+assert names(A / "보관818") == ["0001 1화.zip"], names(A / "보관818")
+moved, _ = run({"중단16": ALL})                                                                  # 다음 실행은 읽음 조회 결과가 같고(남은 회차 모두 읽음) 이어서 옮긴다
+assert not src.exists() and names(A / "보관818") == ["0001 1화.zip", "0002 2화.zip", "0003 3화.zip"] and repository.get_archive_target("818") is None
+print("16) 중단 후 다음 실행에서 이어서 마무리 OK")
+
 print("ALL OK")
