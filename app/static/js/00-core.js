@@ -56,9 +56,9 @@ async function apiCall(path, options = {}) {
   return res.json();
 }
 
-// 이름(가나다) 순 비교 — 한국어 기준으로 비교한다(브라우저 기본 언어에 따라 순서가 달라지지 않게). 목록을 이름순으로 보여 줄 때 sort에 넘긴다.
+// 이름(가나다) 순 비교 — 한국어 기준으로, 숫자는 크기순으로(2층이 10층보다 앞) 비교한다(브라우저 기본 언어에 따라 순서가 달라지지 않게). 목록을 이름순으로 보여 줄 때 sort에 넘긴다.
 function compareNames(a, b) {
-  return String(a ?? "").localeCompare(String(b ?? ""), "ko");
+  return String(a ?? "").localeCompare(String(b ?? ""), "ko", { numeric: true });
 }
 
 function escapeHtml(str) {

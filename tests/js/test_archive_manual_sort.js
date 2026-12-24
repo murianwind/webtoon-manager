@@ -2,7 +2,7 @@
 const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const t = (id, name, enabled = true) => ({ title_id: id, title_name: name, enabled, platform: "naver", source_type: "webtoon", dest_base_path: "보관", dest_type: "local", filename_template_preset_id: null, display_name: null });
-  const targets = [t("1", "다람쥐"), t("2", "가오리"), t("3", "마법사", false), t("4", "나비"), t("5", "하늘"), t("6", "가나다")];
+  let targets = [t("1", "다람쥐"), t("2", "가오리"), t("3", "마법사", false), t("4", "나비"), t("5", "하늘"), t("6", "가나다")];
   const routes = {
     "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" },
     "/api/archive/targets": () => targets, "/api/archive/presets": [], "/api/archive/settings": { local_available: true, rclone_available: false, conflict_policy: "skip" },
@@ -21,5 +21,10 @@ const { makeApp, idle, ok, done } = require("./harness");
   await load(true);
   ok(JSON.stringify(names()) === JSON.stringify(["가나다", "가오리", "나비", "다람쥐", "하늘"]), "다시 그려도 이름순");
   ok([...w.document.querySelectorAll("#archive-manual-select-list input:checked")].map((i) => i.value).join() === "4", "체크 유지");
+
+  // Scenario 3: 숫자·영문·한글이 섞인 이름 — 숫자는 크기순(2층이 10층보다 앞), 한글이 영문보다 앞
+  targets = [t("1", "나비"), t("2", "ABC"), t("3", "10층"), t("4", "2층"), t("5", "가나")];
+  await load();
+  ok(JSON.stringify(names()) === JSON.stringify(["2층", "10층", "가나", "나비", "ABC"]), "섞인 이름: " + JSON.stringify(names()));
   done();
 })();
