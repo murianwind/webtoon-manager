@@ -175,6 +175,48 @@ select {
   color: var(--muted);
   margin: -8px 0 16px;
 }
+/* 체크박스: 브라우저 기본 모양 대신 라운드 사각 박스 + 안쪽 사각 표시 — 둥근 칩/버튼과 어울리게 사이트 전체에 같은 모양을 쓴다(색은 모두 변수) */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 5px;
+  background: var(--card);
+  cursor: pointer;
+}
+input[type="checkbox"]::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scale(0);
+  transition: transform 0.1s ease-in-out;
+}
+input[type="checkbox"]:checked {
+  border-color: var(--accent);
+}
+input[type="checkbox"]:checked::after {
+  transform: scale(1);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  /* Windows 고대비 같은 강제 색상 모드는 작성자 배경색을 바꿔 버리므로, 켜짐/꺼짐이 구분되도록 시스템 색을 쓴다 */
+  input[type="checkbox"]::after { background: CanvasText; }
+}
 .checkbox-label {
   display: flex;
   align-items: center;
@@ -608,7 +650,8 @@ select {
 .schedule-day-chips { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; flex-wrap: wrap; }
 .day-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: 12px; cursor: pointer; user-select: none; }
 .day-chip:has(input:checked) { border-color: var(--accent); background: var(--day-chip-bg); color: var(--fav-fg); font-weight: 600; }
-.day-chip input { margin: 0; }
+.day-chip input { width: 14px; height: 14px; border-radius: 4px; }
+.day-chip input::after { width: 8px; height: 8px; border-radius: 2px; }
 .schedule-day-hint { font-size: 11px; color: var(--muted); margin: 6px 0 0; }
 
 .manual-run-buttons {
