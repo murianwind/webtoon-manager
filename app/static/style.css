@@ -648,7 +648,7 @@ input[type="checkbox"]:focus-visible {
 .schedule-time-row { flex-wrap: wrap; }
 .viewer-scan-box { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
 .schedule-day-chips { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; flex-wrap: wrap; }
-.day-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: 12px; cursor: pointer; user-select: none; }
+.day-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); font-size: 12px; cursor: pointer; user-select: none; }
 .day-chip:has(input:checked) { border-color: var(--accent); background: var(--day-chip-bg); color: var(--fav-fg); font-weight: 600; }
 .day-chip input { width: 14px; height: 14px; border-radius: 4px; }
 .day-chip input::after { width: 8px; height: 8px; border-radius: 2px; }
