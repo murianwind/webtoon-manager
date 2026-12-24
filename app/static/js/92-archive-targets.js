@@ -363,6 +363,7 @@ function updateArchiveManualSelectedCount() {
   const hiddenCount = checked.filter((input) => input.closest("label").hidden).length;
   document.getElementById("archive-manual-selected-count").textContent =
     checked.length > 0 ? `선택 ${checked.length}개${hiddenCount ? ` (보이는 목록 밖 ${hiddenCount}개 포함)` : ""}`
+      : document.getElementById("archive-manual-full-move-toggle").checked ? "완결 처리로 이동할 웹툰을 먼저 선택하세요" // 완결 처리는 선택 없이는 실행되지 않는다
       : archiveManualInitialFilter ? "선택 없음 — 지금 이동은 전체 대상에 적용됩니다" // 체크가 없으면 전체 실행(기존 동작) — 초성으로 걸러 보는 중에 보이는 것만 옮겨진다고 오해하지 않게
       : "";
 }
@@ -398,6 +399,7 @@ async function loadArchiveManualSelectList(preserveChecked = false) {
 }
 
 document.getElementById("archive-manual-full-move-toggle").addEventListener("change", (e) => {
+  updateArchiveManualSelectedCount(); // 안내 문구가 완결 처리 여부에 따라 달라진다
   document.getElementById("archive-manual-full-move-warning").classList.toggle("hidden", !e.target.checked);
 });
 

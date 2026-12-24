@@ -64,6 +64,14 @@ const { makeApp, idle, ok, done } = require("./harness");
   w.document.querySelector('#archive-manual-select-list input[value="2"]').click();
   ok(count() === "선택 없음 — 지금 이동은 전체 대상에 적용됩니다", "체크를 풀면 다시 안내");
 
+  // Scenario 4-2b: "완결 처리로 이동"을 켜면 선택 없이는 아무것도 실행되지 않으므로, 전체 적용 안내 대신 먼저 선택하라고 알려 준다(되돌릴 수 없는 작업이 전체에 적용된다고 읽히지 않게). 끄면 다시 전체 적용 안내
+  await press("ㄱ");
+  const full = $("archive-manual-full-move-toggle");
+  full.checked = true; full.dispatchEvent(new w.Event("change"));
+  ok(count() === "완결 처리로 이동할 웹툰을 먼저 선택하세요", "완결 처리 + 선택 없음: " + count());
+  full.checked = false; full.dispatchEvent(new w.Event("change"));
+  ok(count() === "선택 없음 — 지금 이동은 전체 대상에 적용됩니다", "끄면 다시 전체 적용 안내: " + count());
+
   // Scenario 4-3: 목록을 불러오지 못하면 초성 버튼 줄과 선택 개수도 지워진다(체크박스는 사라졌는데 "선택 N개"가 남으면 안 된다)
   await press("전체");
   w.document.querySelector('#archive-manual-select-list input[value="2"]').click();
