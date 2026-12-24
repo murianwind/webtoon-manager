@@ -63,3 +63,8 @@ tests_yml = yaml.safe_load((ROOT / ".github" / "workflows" / "tests.yml").read_t
 versions = {str(step["with"]["python-version"]) for job in tests_yml["jobs"].values() for step in job.get("steps", []) if str(step.get("uses", "")).startswith("actions/setup-python")}
 assert versions == {docker_py.group(1)}, f"Dockerfile 파이썬 {docker_py.group(1)} / tests.yml 파이썬 {sorted(versions)} 가 다르다"
 print("전부 통과")
+
+# 8) 개발 문서에 파이썬 버전은 직접 올린다는 예외가 적혀 있다(Dependabot이 새 파이썬을 알려 준다고 오해하지 않게)
+dev_doc = (ROOT / "DEVELOPMENT.md").read_text(encoding="utf-8")
+assert "파이썬 버전은 직접 올리며" in dev_doc and "tests.yml" in dev_doc, "DEVELOPMENT.md에 파이썬 버전 예외 설명이 없다"
+print("문서 확인 통과")
