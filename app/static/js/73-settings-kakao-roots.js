@@ -89,19 +89,63 @@ function waitfreeExtraText(item) {
   return parts.join(" · ");
 }
 
+// 정렬 상태 — key: "" (서버 순서 = 남은 시간이 짧은 순) | "due" | "last", direction: 1 오름차순 | -1 내림차순
+const WAITFREE_SORT_LABELS = { due: "남은 시간 순", last: "마지막 회차 다운로드 순" };
+let waitfreeSortKey = "";
+let waitfreeSortDirection = 1;
+let waitfreeItems = [];
+
+function waitfreeTime(iso) {
+  return iso ? new Date(iso).getTime() : null;
+}
+
+// 고른 기준으로 정렬한 새 배열. 마지막 회차 시각을 모르는 작품은 방향과 관계없이 맨 아래(그들끼리는 남은 시간 순).
+function sortedWaitfreeItems(items, key, direction) {
+  const byDue = (a, b) => waitfreeTime(a.due_at) - waitfreeTime(b.due_at);
+  if (!key) return [...items];
+  if (key === "due") return [...items].sort((a, b) => direction * byDue(a, b));
+  const known = items.filter((x) => x.last_at).sort((a, b) => direction * (waitfreeTime(a.last_at) - waitfreeTime(b.last_at)) || byDue(a, b));
+  const unknown = items.filter((x) => !x.last_at).sort(byDue);
+  return [...known, ...unknown];
+}
+
+function renderWaitfreeSortBar() {
+  for (const btn of document.querySelectorAll("#waitfree-sort-bar button")) {
+    const active = btn.dataset.sort === waitfreeSortKey;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+    btn.textContent = WAITFREE_SORT_LABELS[btn.dataset.sort] + (active ? (waitfreeSortDirection === 1 ? " ▲" : " ▼") : "");
+  }
+}
+
+function renderWaitfreeSchedule() {
+  const list = document.getElementById("waitfree-schedule-list");
+  list.innerHTML = "";
+  for (const item of sortedWaitfreeItems(waitfreeItems, waitfreeSortKey, waitfreeSortDirection)) {
+    const li = document.createElement("li");
+    const seconds = Math.round((new Date(item.due_at).getTime() - Date.now()) / 1000);
+    li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title"><a href="${escapeHtml(kakaoContentUrl(item.title_id))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a></span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
+    list.appendChild(li);
+  }
+  document.getElementById("waitfree-schedule-empty").classList.toggle("hidden", waitfreeItems.length > 0);
+  renderWaitfreeSortBar();
+}
+
+// 같은 버튼을 다시 누르면 방향이 바뀌고, 다른 버튼을 누르면 그 기준의 오름차순으로 시작한다
+for (const btn of document.querySelectorAll("#waitfree-sort-bar button")) {
+  btn.addEventListener("click", () => {
+    waitfreeSortDirection = btn.dataset.sort === waitfreeSortKey ? -waitfreeSortDirection : 1;
+    waitfreeSortKey = btn.dataset.sort;
+    renderWaitfreeSchedule();
+  });
+}
+
 async function refreshWaitfreeSchedule() {
   if (!document.getElementById("waitfree-sync-toggle").checked) return; // 꺼져 있으면 서버에 요청하지 않는다
   try {
     const data = await apiCall("/api/waitfree/schedule");
-    const list = document.getElementById("waitfree-schedule-list");
-    list.innerHTML = "";
-    for (const item of data.items) {
-      const li = document.createElement("li");
-      const seconds = Math.round((new Date(item.due_at).getTime() - Date.now()) / 1000);
-      li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title"><a href="${escapeHtml(kakaoContentUrl(item.title_id))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a></span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
-      list.appendChild(li);
-    }
-    document.getElementById("waitfree-schedule-empty").classList.toggle("hidden", data.items.length > 0);
+    waitfreeItems = data.items;
+    renderWaitfreeSchedule();
   } catch (e) {
     // 조용히 무시 — 다음 갱신 때 다시 읽는다
   }
