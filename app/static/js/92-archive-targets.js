@@ -644,7 +644,7 @@ async function loadArchiveHistory(page) {
       listContainer.innerHTML = "<p>기록이 없습니다.</p>";
     }
     for (const item of data.items) {
-      const triggerLabel = { periodic: "주기적", manual: "수동", manual_finish: "수동완결", finish_unsubscribe: "완결자동", bulk_move: "일괄이동" }[item.trigger_type] || item.trigger_type;
+      const triggerLabel = { periodic: "주기적", manual: "수동", manual_finish: "수동완결", finish_unsubscribe: "완결자동", unsubscribed_all_read: "구독해제 완독", bulk_move: "일괄이동" }[item.trigger_type] || item.trigger_type;
       const wrap = document.createElement("div");
       wrap.className = "job-history-entry";
 

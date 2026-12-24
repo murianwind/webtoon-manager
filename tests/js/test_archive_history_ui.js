@@ -30,5 +30,11 @@ const { makeApp, idle, ok, done } = require("./harness");
   data = { ...data, total: 45 };
   calls.length = 0; await load(2); ok(historyCalls()[0].get("status") === "failed" && historyCalls()[0].get("page") === "2", "쪽을 넘겨도 필터 유지");
   $("archive-history-status").value = ""; calls.length = 0; await load(1); ok(!historyCalls()[0].has("status"), "전체면 status 없음");
+
+  // Scenario 3: 구독해제한 웹툰을 모두 읽어서 옮긴 줄은 "구독해제 완독"으로 보이고(완결자동과 구분), 모르는 구분은 값 그대로 보인다
+  data = { items: [item(4, "0004.zip", { trigger_type: "unsubscribed_all_read" }), item(5, "0005.zip", { trigger_type: "finish_unsubscribe" }), item(6, "0006.zip", { trigger_type: "새구분" })], total: 3, page: 1, page_size: 30 };
+  await load(1);
+  const triggers = list().map((e) => e.querySelectorAll(".badge")[1].textContent);
+  ok(JSON.stringify(triggers) === JSON.stringify(["구독해제 완독", "완결자동", "새구분"]), "구분 배지: " + JSON.stringify(triggers));
   done();
 })();
