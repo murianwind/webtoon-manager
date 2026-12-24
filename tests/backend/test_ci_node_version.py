@@ -15,7 +15,10 @@ engines = lock["packages"]["node_modules/jsdom"].get("engines", {}).get("node", 
 assert engines, "package-lock.json에서 jsdom의 engines.node를 찾지 못했다"
 
 tests_yml = yaml.safe_load((ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8"))
-node_versions = {str(step["with"]["node-version"]) for job in tests_yml["jobs"].values() for step in job.get("steps", []) if str(step.get("uses", "")).startswith("actions/setup-node")}
+setup_node_steps = [step for job in tests_yml["jobs"].values() for step in job.get("steps", []) if str(step.get("uses", "")).startswith("actions/setup-node")]
+node_versions = {str(step["with"]["node-version"]) for step in setup_node_steps}
+# 아래 검사는 메이저만 본다. 마이너는 setup-node가 최신을 받아야 맞으므로(check-latest 기본값은 false: 러너에 캐시된 낮은 22.x를 쓸 수 있다) 반드시 켠다
+assert setup_node_steps and all(step["with"].get("check-latest") is True for step in setup_node_steps), "setup-node에 check-latest: true가 필요하다 — 메이저만 검사하므로 마이너는 최신을 받아야 한다"
 assert len(node_versions) == 1, f"setup-node의 node-version이 하나여야 한다: {node_versions}"
 ci_major = int(re.match(r"\d+", next(iter(node_versions))).group())
 
