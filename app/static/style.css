@@ -213,6 +213,10 @@ input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--select);
   outline-offset: 2px;
 }
+@media (forced-colors: active) {
+  /* Windows 고대비 같은 강제 색상 모드는 작성자 배경색을 바꿔 버리므로, 켜짐/꺼짐이 구분되도록 시스템 색을 쓴다 */
+  input[type="checkbox"]::after { background: CanvasText; }
+}
 .checkbox-label {
   display: flex;
   align-items: center;

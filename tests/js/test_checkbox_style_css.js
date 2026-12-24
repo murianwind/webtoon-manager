@@ -36,6 +36,13 @@ ok(chipMark !== null && /width:\s*8px/.test(chipMark) && /height:\s*8px/.test(ch
 // 카드 썸네일 위 선택 체크박스는 기존 위치 규칙을 유지하되 크기는 18px(전역과 같음)
 ok(/\.webtoon-card-select\s*\{[^}]*position:\s*absolute/.test(css), "카드 선택 체크박스 위치 규칙 유지");
 
-// 개별 체크박스가 기본 모양으로 되돌리지 않는다
-ok(!/accent-color/.test(css) && !/input\[type="checkbox"\][^{]*\{[^}]*appearance:\s*(auto|checkbox)/.test(css), "기본 모양으로 되돌리는 규칙이 없다");
+// 체크박스에 적용되는 모든 규칙(전역 규칙, 요일 칩, 카드 선택 등)이 기본 모양으로 되돌리거나 색을 직접 적지 않는다 — 색은 변수만
+const checkboxRules = [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] })).filter((r) => /checkbox|\.day-chip input|\.webtoon-card-select/.test(r.selector));
+ok(checkboxRules.length >= 8, "체크박스용 규칙을 찾았다: " + checkboxRules.length);
+const bad = checkboxRules.filter((r) => /accent-color|appearance:\s*(auto|checkbox)|#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(r.body));
+ok(bad.length === 0, "기본 모양으로 되돌리거나 색을 직접 적은 규칙이 없다: " + bad.map((r) => r.selector).join(" | "));
+
+// 강제 색상 모드(Windows 고대비 등): 작성자 배경색이 바뀌어도 켜짐/꺼짐이 구분되도록 체크 표시를 시스템 색으로
+const forced = css.match(/@media\s*\(forced-colors:\s*active\)\s*\{\s*input\[type="checkbox"\]::after\s*\{([^}]*)\}\s*\}/);
+ok(!!forced && /background:\s*CanvasText/.test(forced[1]), "강제 색상 모드에서 체크 표시를 시스템 색(CanvasText)으로");
 done();
