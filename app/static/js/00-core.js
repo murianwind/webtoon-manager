@@ -67,7 +67,7 @@ const NAME_INITIAL_OTHER = "기타";
 const _CHOSEONG_BASE = ["ㄱ", "ㄱ", "ㄴ", "ㄷ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅂ", "ㅅ", "ㅅ", "ㅇ", "ㅈ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]; // 초성 19자(ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ)를 짝 자음으로
 const _JAMO_TO_BASE = { "ㄲ": "ㄱ", "ㄸ": "ㄷ", "ㅃ": "ㅂ", "ㅆ": "ㅅ", "ㅉ": "ㅈ" };
 function nameInitialGroup(name) {
-  const first = String(name ?? "").trim().charAt(0);
+  const first = String(name ?? "").normalize("NFC").trim().charAt(0); // 맥에서 온 분해형(NFD) 이름도 완성형으로 맞춘다
   if (!first) return NAME_INITIAL_OTHER;
   const code = first.charCodeAt(0);
   if (code >= 0xac00 && code <= 0xd7a3) return _CHOSEONG_BASE[Math.floor((code - 0xac00) / 588)];
