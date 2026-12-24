@@ -1,0 +1,61 @@
+# Dependabot — 의존성 버전을 주 1회 확인해 새 버전이 있으면 PR을 올린다.
+# 같은 종류의 마이너·패치 업데이트는 한 PR로 묶고, 메이저 업데이트(호환이 깨질 수 있음)는 따로 올라온다.
+# 보안 업데이트는 저장소 설정(Settings > Code security)의 "Dependabot security updates"를 켜서 따로 받는다(이 파일의 묶음 대상 아님).
+# 이 PR들은 리뷰 봇이 리뷰하지 않으므로 자동 머지하지 않는다 — CI 결과와 변경 내용을 보고 직접 정한다.
+version: 2
+updates:
+  - package-ecosystem: pip          # requirements.txt, requirements-dev.txt
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      python-deps:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: docker       # Dockerfile 베이스 이미지
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      docker-deps:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions   # .github/workflows
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      actions-deps:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: npm          # tests/js (화면 테스트용 jsdom)
+    directory: "/tests/js"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-deps:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
