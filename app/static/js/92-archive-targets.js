@@ -25,16 +25,43 @@ document.getElementById("btn-apply-preset-to-selected").addEventListener("click"
   }
 });
 
+// 초성 버튼 — 고른 초성("" = 전체). 대상이 있는 초성의 버튼만 보여 주고, 고른 초성의 대상이 모두 사라지면 전체로 돌아간다.
+let archiveTargetInitialFilter = "";
+
+function renderArchiveTargetInitialBar(targets) {
+  const bar = document.getElementById("archive-target-initial-bar");
+  bar.innerHTML = "";
+  const present = new Set(targets.map((t) => nameInitialGroup(t.title_name)));
+  if (archiveTargetInitialFilter && !present.has(archiveTargetInitialFilter)) archiveTargetInitialFilter = "";
+  bar.classList.toggle("hidden", targets.length === 0);
+  if (targets.length === 0) return;
+  const groups = [...NAME_INITIAL_GROUPS, NAME_INITIAL_OTHER].filter((g) => present.has(g));
+  for (const group of [""].concat(groups)) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "initial-filter-btn" + (group === archiveTargetInitialFilter ? " active" : "");
+    btn.textContent = group || "전체";
+    btn.setAttribute("aria-pressed", group === archiveTargetInitialFilter ? "true" : "false");
+    btn.addEventListener("click", () => { archiveTargetInitialFilter = group; loadArchiveTargetList(); });
+    bar.appendChild(btn);
+  }
+}
+
 async function loadArchiveTargetList() {
   const container = document.getElementById("archive-target-list");
   try {
-    const targets = await apiCall("/api/archive/targets");
+    const allTargets = await apiCall("/api/archive/targets");
     container.innerHTML = "";
-    if (targets.length === 0) {
+    renderArchiveTargetInitialBar(allTargets);
+    if (allTargets.length === 0) {
       container.innerHTML = '<p class="chip-empty-message">지정된 아카이빙 대상이 없습니다.</p>';
       updateArchiveTargetBulkBar();
       return;
     }
+    // 전체는 서버 순서(최근 등록순) 그대로, 초성을 고르면 그 초성의 대상만 이름순으로
+    const targets = archiveTargetInitialFilter
+      ? allTargets.filter((t) => nameInitialGroup(t.title_name) === archiveTargetInitialFilter).sort((a, b) => compareNames(a.title_name, b.title_name))
+      : allTargets;
     for (const t of targets) {
       const entry = document.createElement("div");
       entry.className = "job-history-entry";

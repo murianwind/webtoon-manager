@@ -61,6 +61,20 @@ function compareNames(a, b) {
   return String(a ?? "").localeCompare(String(b ?? ""), "ko", { numeric: true });
 }
 
+// 이름의 첫 글자로 초성 분류 — "ㄱ"~"ㅎ"(쌍자음은 짝 자음에: ㄲ→ㄱ), 한글이 아니거나 비어 있으면 "기타". 낱자 자음으로 시작하는 이름("ㅋㅋ만화")도 그 자음이다.
+const NAME_INITIAL_GROUPS = ["ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"];
+const NAME_INITIAL_OTHER = "기타";
+const _CHOSEONG_BASE = ["ㄱ", "ㄱ", "ㄴ", "ㄷ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅂ", "ㅅ", "ㅅ", "ㅇ", "ㅈ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]; // 초성 19자(ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ)를 짝 자음으로
+const _JAMO_TO_BASE = { "ㄲ": "ㄱ", "ㄸ": "ㄷ", "ㅃ": "ㅂ", "ㅆ": "ㅅ", "ㅉ": "ㅈ" };
+function nameInitialGroup(name) {
+  const first = String(name ?? "").normalize("NFC").trim().charAt(0); // 맥에서 온 분해형(NFD) 이름도 완성형으로 맞춘다
+  if (!first) return NAME_INITIAL_OTHER;
+  const code = first.charCodeAt(0);
+  if (code >= 0xac00 && code <= 0xd7a3) return _CHOSEONG_BASE[Math.floor((code - 0xac00) / 588)];
+  const base = _JAMO_TO_BASE[first] || first;
+  return NAME_INITIAL_GROUPS.includes(base) ? base : NAME_INITIAL_OTHER;
+}
+
 function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str ?? "";
