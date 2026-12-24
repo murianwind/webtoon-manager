@@ -3,11 +3,12 @@
 const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const t = (id, name, enabled = true) => ({ title_id: id, title_name: name, enabled, platform: "naver", source_type: "webtoon", dest_base_path: "보관", dest_type: "local", filename_template_preset_id: null, display_name: null });
+  let fail = false;
   let targets = [t("1", "다람쥐"), t("2", "가오리"), t("3", "까치"), t("4", "나비"), t("5", "Zoo"), t("6", "마법사", false)];
   const runs = [];
   const routes = {
     "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" },
-    "/api/archive/targets": () => targets, "/api/archive/presets": [], "/api/archive/settings": { local_available: true, rclone_available: false, conflict_policy: "skip" },
+    "/api/archive/targets": () => { if (fail) throw new Error("목록 실패"); return targets; }, "/api/archive/presets": [], "/api/archive/settings": { local_available: true, rclone_available: false, conflict_policy: "skip" },
     "/api/archive/run": (opts) => { runs.push(JSON.parse(opts.body)); return {}; },
     "/api/webtoons": [], "/api/kakao-webtoons": [], "/api/jobs/status": () => ({}),
   };
@@ -33,7 +34,7 @@ const { makeApp, idle, ok, done } = require("./harness");
 
   // Scenario 3: 체크는 필터를 바꿔도 유지되고, 선택 개수는 숨겨진 것까지 센다 — 지금 이동에도 모두 들어간다
   const count = () => $("archive-manual-selected-count").textContent;
-  ok(count() === "", "선택이 없으면 개수 표시 없음: " + count());
+  ok(count() === "선택 없음 — 지금 이동은 전체 대상에 적용됩니다", "초성(기타)을 고른 채 선택이 없으면 전체 적용 안내: " + count());
   await press("ㄱ");
   w.document.querySelector('#archive-manual-select-list input[value="2"]').click();
   await press("ㄴ");
@@ -51,6 +52,26 @@ const { makeApp, idle, ok, done } = require("./harness");
   targets = targets.filter((x) => x.title_id !== "1");
   await load(true);
   ok(JSON.stringify(active()) === JSON.stringify(["전체"]) && !labels().includes("ㄷ") && visible().length === 4, "ㄷ가 비면 전체로: " + JSON.stringify(labels()));
+
+  // Scenario 4-2: 초성을 고르고 아무것도 체크하지 않으면, 지금 이동이 전체 대상에 적용된다고 알려 준다(보이는 것만 옮겨진다고 오해하지 않게)
+  targets = [t("1", "다람쥐"), t("2", "가오리"), t("3", "까치"), t("4", "나비")];
+  await load();
+  ok(count() === "", "전체 + 선택 없음: 문구 없음(기존 동작)");
+  await press("ㄱ");
+  ok(count() === "선택 없음 — 지금 이동은 전체 대상에 적용됩니다", "초성 + 선택 없음: " + count());
+  w.document.querySelector('#archive-manual-select-list input[value="2"]').click();
+  ok(count() === "선택 1개", "체크하면 개수로 바뀐다: " + count());
+  w.document.querySelector('#archive-manual-select-list input[value="2"]').click();
+  ok(count() === "선택 없음 — 지금 이동은 전체 대상에 적용됩니다", "체크를 풀면 다시 안내");
+
+  // Scenario 4-3: 목록을 불러오지 못하면 초성 버튼 줄과 선택 개수도 지워진다(체크박스는 사라졌는데 "선택 N개"가 남으면 안 된다)
+  await press("전체");
+  w.document.querySelector('#archive-manual-select-list input[value="2"]').click();
+  ok(count() === "선택 1개", "체크 1개");
+  fail = true;
+  await load(true);
+  ok(count() === "" && buttons().length === 0 && $("archive-manual-initial-bar").classList.contains("hidden") && /목록 실패/.test($("archive-manual-select-list").textContent), "실패하면 버튼 줄·개수가 지워진다: " + count() + "/" + buttons().length);
+  fail = false;
 
   // Scenario 5: 대상이 하나도 없으면 버튼 줄은 숨는다
   targets = [];

@@ -362,7 +362,9 @@ function updateArchiveManualSelectedCount() {
   const checked = [...document.querySelectorAll("#archive-manual-select-list input:checked")];
   const hiddenCount = checked.filter((input) => input.closest("label").hidden).length;
   document.getElementById("archive-manual-selected-count").textContent =
-    checked.length === 0 ? "" : `선택 ${checked.length}개${hiddenCount ? ` (보이는 목록 밖 ${hiddenCount}개 포함)` : ""}`;
+    checked.length > 0 ? `선택 ${checked.length}개${hiddenCount ? ` (보이는 목록 밖 ${hiddenCount}개 포함)` : ""}`
+      : archiveManualInitialFilter ? "선택 없음 — 지금 이동은 전체 대상에 적용됩니다" // 체크가 없으면 전체 실행(기존 동작) — 초성으로 걸러 보는 중에 보이는 것만 옮겨진다고 오해하지 않게
+      : "";
 }
 
 async function loadArchiveManualSelectList(preserveChecked = false) {
@@ -391,6 +393,7 @@ async function loadArchiveManualSelectList(preserveChecked = false) {
     applyArchiveManualFilter();
   } catch (e) {
     container.innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
+    applyArchiveManualFilter(); // 체크박스가 사라졌으니 초성 버튼 줄과 선택 개수도 함께 지운다
   }
 }
 
