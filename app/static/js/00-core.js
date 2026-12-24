@@ -75,6 +75,25 @@ function nameInitialGroup(name) {
   return NAME_INITIAL_GROUPS.includes(base) ? base : NAME_INITIAL_OTHER;
 }
 
+// 초성 버튼 줄(전체·ㄱ~ㅎ·기타)을 그린다 — names에 해당하는 초성만 버튼으로 두고, 고른 초성(current)이 목록에서 사라졌으면 전체("")로 돌아간다. 실제로 쓸 초성을 돌려준다.
+function renderInitialFilterBar(bar, names, current, onSelect) {
+  bar.innerHTML = "";
+  const present = new Set(names.map(nameInitialGroup));
+  const effective = present.has(current) ? current : "";
+  bar.classList.toggle("hidden", names.length === 0);
+  if (names.length === 0) return effective;
+  for (const group of [""].concat([...NAME_INITIAL_GROUPS, NAME_INITIAL_OTHER].filter((g) => present.has(g)))) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "initial-filter-btn" + (group === effective ? " active" : "");
+    btn.textContent = group || "전체";
+    btn.setAttribute("aria-pressed", group === effective ? "true" : "false");
+    btn.addEventListener("click", () => onSelect(group));
+    bar.appendChild(btn);
+  }
+  return effective;
+}
+
 function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str ?? "";

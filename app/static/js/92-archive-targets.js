@@ -29,22 +29,10 @@ document.getElementById("btn-apply-preset-to-selected").addEventListener("click"
 let archiveTargetInitialFilter = "";
 
 function renderArchiveTargetInitialBar(targets) {
-  const bar = document.getElementById("archive-target-initial-bar");
-  bar.innerHTML = "";
-  const present = new Set(targets.map((t) => nameInitialGroup(t.title_name)));
-  if (archiveTargetInitialFilter && !present.has(archiveTargetInitialFilter)) archiveTargetInitialFilter = "";
-  bar.classList.toggle("hidden", targets.length === 0);
-  if (targets.length === 0) return;
-  const groups = [...NAME_INITIAL_GROUPS, NAME_INITIAL_OTHER].filter((g) => present.has(g));
-  for (const group of [""].concat(groups)) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "initial-filter-btn" + (group === archiveTargetInitialFilter ? " active" : "");
-    btn.textContent = group || "전체";
-    btn.setAttribute("aria-pressed", group === archiveTargetInitialFilter ? "true" : "false");
-    btn.addEventListener("click", () => { archiveTargetInitialFilter = group; loadArchiveTargetList(); });
-    bar.appendChild(btn);
-  }
+  archiveTargetInitialFilter = renderInitialFilterBar(
+    document.getElementById("archive-target-initial-bar"), targets.map((t) => t.title_name), archiveTargetInitialFilter,
+    (group) => { archiveTargetInitialFilter = group; loadArchiveTargetList(); },
+  );
 }
 
 async function loadArchiveTargetList() {
@@ -356,6 +344,30 @@ document.getElementById("btn-save-archive-finish").addEventListener("click", asy
   }
 });
 
+// 수동 실행 목록의 초성 버튼 — 고른 초성("" = 전체). 거른 것은 숨기기만 하므로 체크는 그대로이고 "지금 이동"에는 숨겨진 체크도 들어간다(그래서 선택 개수를 보여 준다).
+let archiveManualInitialFilter = "";
+
+function applyArchiveManualFilter() {
+  const container = document.getElementById("archive-manual-select-list");
+  const labels = [...container.querySelectorAll("label")];
+  archiveManualInitialFilter = renderInitialFilterBar(
+    document.getElementById("archive-manual-initial-bar"), labels.map((l) => l.dataset.name), archiveManualInitialFilter,
+    (group) => { archiveManualInitialFilter = group; applyArchiveManualFilter(); },
+  );
+  for (const label of labels) label.hidden = !!archiveManualInitialFilter && nameInitialGroup(label.dataset.name) !== archiveManualInitialFilter;
+  updateArchiveManualSelectedCount();
+}
+
+function updateArchiveManualSelectedCount() {
+  const checked = [...document.querySelectorAll("#archive-manual-select-list input:checked")];
+  const hiddenCount = checked.filter((input) => input.closest("label").hidden).length;
+  document.getElementById("archive-manual-selected-count").textContent =
+    checked.length > 0 ? `선택 ${checked.length}개${hiddenCount ? ` (보이는 목록 밖 ${hiddenCount}개 포함)` : ""}`
+      : document.getElementById("archive-manual-full-move-toggle").checked ? "완결 처리로 이동할 웹툰을 먼저 선택하세요" // 완결 처리는 선택 없이는 실행되지 않는다
+      : archiveManualInitialFilter ? "선택 없음 — 지금 이동은 전체 대상에 적용됩니다" // 체크가 없으면 전체 실행(기존 동작) — 초성으로 걸러 보는 중에 보이는 것만 옮겨진다고 오해하지 않게
+      : "";
+}
+
 async function loadArchiveManualSelectList(preserveChecked = false) {
   const container = document.getElementById("archive-manual-select-list");
   // 목록을 다시 그려도 지금 체크해 둔 것(남아 있는 웹툰)은 그대로 체크해 둔다 — 완결 처리가 끝난 뒤 갱신할 때 쓴다
@@ -366,21 +378,28 @@ async function loadArchiveManualSelectList(preserveChecked = false) {
     const enabled = targets.filter((t) => t.enabled).sort((a, b) => compareNames(a.title_name, b.title_name));  // 이름(가나다) 순 — 서버는 최근 등록순으로 준다
     if (enabled.length === 0) {
       container.innerHTML = '<p class="chip-empty-message">지정된 대상이 없습니다.</p>';
+      applyArchiveManualFilter();
       return;
     }
     for (const t of enabled) {
       const label = document.createElement("label");
       label.className = "chip chip-available";
+      label.dataset.name = t.title_name;
       label.innerHTML = `<input type="checkbox" value="${escapeHtml(t.title_id)}" style="margin-right:6px;" />${escapeHtml(t.title_name)}`;
-      if (previouslyChecked && previouslyChecked.has(t.title_id)) label.querySelector("input").checked = true;
+      const input = label.querySelector("input");
+      if (previouslyChecked && previouslyChecked.has(t.title_id)) input.checked = true;
+      input.addEventListener("change", updateArchiveManualSelectedCount);
       container.appendChild(label);
     }
+    applyArchiveManualFilter();
   } catch (e) {
     container.innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
+    applyArchiveManualFilter(); // 체크박스가 사라졌으니 초성 버튼 줄과 선택 개수도 함께 지운다
   }
 }
 
 document.getElementById("archive-manual-full-move-toggle").addEventListener("change", (e) => {
+  updateArchiveManualSelectedCount(); // 안내 문구가 완결 처리 여부에 따라 달라진다
   document.getElementById("archive-manual-full-move-warning").classList.toggle("hidden", !e.target.checked);
 });
 
