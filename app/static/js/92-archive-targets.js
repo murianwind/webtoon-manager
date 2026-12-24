@@ -336,7 +336,7 @@ async function loadArchiveManualSelectList(preserveChecked = false) {
   try {
     const targets = await apiCall("/api/archive/targets");
     container.innerHTML = "";
-    const enabled = targets.filter((t) => t.enabled);
+    const enabled = targets.filter((t) => t.enabled).sort((a, b) => compareNames(a.title_name, b.title_name));  // 이름(가나다) 순 — 서버는 최근 등록순으로 준다
     if (enabled.length === 0) {
       container.innerHTML = '<p class="chip-empty-message">지정된 대상이 없습니다.</p>';
       return;
