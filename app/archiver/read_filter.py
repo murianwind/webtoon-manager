@@ -28,3 +28,8 @@ def select_contiguous_read(
             return selected, ReadStop(num, "next_missing")
         selected.extend(pair for pair in files if pair[0] == num)
     return selected, None
+
+
+def all_read(files: list[tuple[int, Path]], read_numbers: frozenset[int]) -> bool:
+    """다운로드 폴더에 회차가 있고 그 회차가 전부 뷰어에서 읽음이면 True — 폴더가 비어 있으면 옮길 것이 없으므로 False."""
+    return bool(files) and all(num in read_numbers for num, _path in files)
