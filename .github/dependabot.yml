@@ -26,6 +26,11 @@ updates:
     labels: ["dependencies"]
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # 파이썬 버전(3.12 → 3.13)은 Dependabot이 마이너로 보지만 CI(tests.yml)의 파이썬은 같이 올라오지 않고 PR CI는 이미지를 빌드하지 않는다 — 직접 올린다
+      # (Dockerfile과 tests.yml의 파이썬 버전은 tests/backend/test_dependabot_config.py가 같은지 지킨다)
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       docker-deps:
         applies-to: version-updates

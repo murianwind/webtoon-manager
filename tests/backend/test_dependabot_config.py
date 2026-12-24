@@ -30,7 +30,7 @@ for eco, (directory, files) in MANIFESTS.items():
     got = updates[eco].get("directory")
     assert got == directory, f"{eco}: directory는 {directory} (지금 {got})"
     for name in files:
-        assert (ROOT / directory.lstrip("/") / name).exists() or (ROOT / name).exists(), f"{eco}: {name}이 없다"
+        assert (ROOT / directory.lstrip("/") / name).exists(), f"{eco}: {directory}/{name}이 없다"
 
 # 3) 모두 주 1회, 열린 PR 상한, 한국어 쓰는 저장소라 라벨은 dependencies
 for eco, u in updates.items():
@@ -46,7 +46,20 @@ for eco, u in updates.items():
         assert g.get("applies-to", "version-updates") == "version-updates", f"{eco}/{name}: 버전 업데이트만 묶는다"
         assert g.get("patterns") == ["*"], f"{eco}/{name}: 전부 한 묶음"
 
-# 5) 묶는 것은 마이너·패치뿐 — 호환이 깨질 수 있는 메이저(예: 파이썬 베이스 이미지, 액션 v4→v5)는 따로 올라와 따로 판단한다
+# 5) 묶는 것은 마이너·패치뿐 — 호환이 깨질 수 있는 메이저(예: 액션 v4→v5)는 따로 올라와 따로 판단한다(파이썬 베이스 이미지는 아래 6)처럼 아예 직접 올린다)
 for eco, u in updates.items():
     assert all(set(g.get("update-types", [])) == {"minor", "patch"} for g in u["groups"].values()), f"{eco}: 묶음은 minor/patch만"
+
+# 6) 파이썬 베이스 이미지(python:3.12 → 3.13)는 Dependabot이 "마이너"로 보므로 묶음에 섞여 올라온다 — 그런데 CI(tests.yml)의 파이썬은 Dependabot이 같이 올리지 않고
+#    PR CI는 Docker 이미지를 빌드하지도 않는다. 새 파이썬에서 한 번도 안 돌려 본 채 머지되지 않게 파이썬 버전은 직접 올린다(메이저·마이너 업데이트 무시).
+ignore = {i["dependency-name"]: i.get("update-types", []) for i in updates["docker"].get("ignore", [])}
+assert {"version-update:semver-major", "version-update:semver-minor"} <= set(ignore.get("python", [])), "docker: python 메이저·마이너 업데이트는 무시한다"
+
+# 7) 그리고 이미지와 CI의 파이썬 버전은 항상 같다(직접 올릴 때 한쪽만 올리면 CI가 실패한다)
+import re
+docker_py = re.search(r"^FROM python:(\d+\.\d+)", (ROOT / "Dockerfile").read_text(encoding="utf-8"), re.M)
+assert docker_py, "Dockerfile의 FROM python:X.Y를 찾지 못했다"
+tests_yml = yaml.safe_load((ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8"))
+versions = {str(step["with"]["python-version"]) for job in tests_yml["jobs"].values() for step in job.get("steps", []) if str(step.get("uses", "")).startswith("actions/setup-python")}
+assert versions == {docker_py.group(1)}, f"Dockerfile 파이썬 {docker_py.group(1)} / tests.yml 파이썬 {sorted(versions)} 가 다르다"
 print("전부 통과")
