@@ -173,4 +173,17 @@ moved, _ = run({"받은적없음14": frozenset()})
 assert (src / "info.xml").exists() and (src / "cover.jpg").exists() and repository.get_archive_target("816") is not None   # 원본은 그대로(기존 정기 규칙은 정보 파일을 복사만 한다)
 print("14) 받은 적 없는 작품은 그대로 OK")
 
+# Scenario 15: Given 구독해제 + 안 읽은 회차(3화)가 있는 작품인데 첫 번째 폴더 목록 조회만 일시 실패(빈 목록처럼 보임) / Then 정보 파일이 있어도 "남은 찌꺼기"로 보지 않고 안 읽은 회차는 옮기지 않으며 대상 설정도 유지한다
+src = make(D, "조회흔들림15"); naver("817", "조회흔들림15")
+real_list = archiver.title_archive._list_episode_files_sorted
+calls15 = []
+def flaky_list(title_dir):
+    calls15.append(1)
+    return [] if len(calls15) == 1 else real_list(title_dir)
+archiver.title_archive._list_episode_files_sorted = flaky_list
+try: run({"조회흔들림15": frozenset({1, 2})})
+finally: archiver.title_archive._list_episode_files_sorted = real_list
+assert (src / "0003 3화.zip").exists() and repository.get_archive_target("817") is not None, names(src)
+print("15) 폴더 목록 조회가 일시 실패해도 안 읽은 회차는 옮기지 않음 OK")
+
 print("ALL OK")

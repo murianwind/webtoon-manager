@@ -349,7 +349,17 @@ def _is_unsubscribed_all_read(source: WebtoonSource, download_root: str, read_nu
     files = _list_episode_files_sorted(title_dir)
     if files:
         return all_read(files, read_numbers)
-    return bool(read_numbers) and bool(_find_metadata_files(title_dir))
+    return bool(read_numbers) and _only_metadata_left(title_dir)
+
+
+def _only_metadata_left(title_dir: Path) -> bool:
+    """폴더에 info.xml/표지(cover.*)만 있으면 True. 목록을 직접 읽는다 — `_list_episode_files_sorted`는 목록 조회가 실패해도 빈 목록을 돌려줘서, 그 결과만 믿으면
+    조회가 잠깐 실패한 날 안 읽은 회차가 든 폴더를 "회차 없음"으로 보고 전부 옮길 수 있다. 조회 실패, 폴더 없음, 그 밖의 파일이 있으면 False."""
+    try:
+        names = [entry.name for entry in title_dir.iterdir()]
+    except OSError:
+        return False
+    return bool(names) and all(name == "info.xml" or name.startswith("cover.") for name in names)
 
 
 def _archive_unsubscribed_all_read(job: TitleArchiveJob, report: ProgressReport) -> int:
