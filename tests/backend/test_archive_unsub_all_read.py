@@ -155,4 +155,22 @@ finally: archiver.title_archive._move_episode_file = real
 assert (src / "0002 2화.zip").exists() and repository.get_archive_target("814") is not None and "814" in repository.list_pending_finish_archive()
 print("12) 실패하면 설정·대기열 모두 유지 OK")
 
+# Scenario 13: Given 구독해제 + 모두 읽음인데 info.xml·표지 이동만 실패(오류 로그만 남음) / Then 첫 실행은 zip만 옮기고 폴더·설정을 남기고, 다음 정기 실행이 남은 정보 파일을 옮겨 마무리한다
+src = make(D, "정보실패13"); naver("815", "정보실패13")
+real_meta = archiver.title_archive._archive_metadata_files_local
+archiver.title_archive._archive_metadata_files_local = lambda *a, **k: None                      # 이동 실패(로그만 남기고 파일은 그대로)를 흉내 낸다
+try: run({"정보실패13": ALL})
+finally: archiver.title_archive._archive_metadata_files_local = real_meta
+assert names(src) == [] and (src / "info.xml").exists() and repository.get_archive_target("815") is not None, "zip만 옮겨지고 정보 파일은 남아야 함"
+assert names(A / "보관815") == ["0001 1화.zip", "0002 2화.zip", "0003 3화.zip"]
+moved, _ = run({"정보실패13": ALL})                                                              # 읽음 조회는 옮겨진 회차까지 포함한 읽은 회차를 준다
+assert not src.exists() and (A / "보관815" / "info.xml").exists() and (A / "보관815" / "cover.jpg").exists() and repository.get_archive_target("815") is None
+print("13) 정보 파일 이동 실패 → 다음 실행에서 마무리 OK")
+
+# Scenario 14: Given 구독해제인데 처음부터 받은 회차가 없고(zip 없음) 정보 파일만 있고 뷰어에는 읽은 회차가 없음 / Then 건드리지 않는다(남은 찌꺼기가 아니라 아직 받은 적 없는 작품)
+src = make(D, "받은적없음14", nums=()); naver("816", "받은적없음14")
+moved, _ = run({"받은적없음14": frozenset()})
+assert (src / "info.xml").exists() and (src / "cover.jpg").exists() and repository.get_archive_target("816") is not None   # 원본은 그대로(기존 정기 규칙은 정보 파일을 복사만 한다)
+print("14) 받은 적 없는 작품은 그대로 OK")
+
 print("ALL OK")

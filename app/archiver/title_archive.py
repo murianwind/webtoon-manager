@@ -340,10 +340,16 @@ def _periodic_archive_one(target, policy, archive_root, download_root, rclone_co
 
 
 def _is_unsubscribed_all_read(source: WebtoonSource, download_root: str, read_numbers: frozenset[int]) -> bool:
-    """구독해제한 웹툰이고 다운로드 폴더의 모든 회차를 뷰어에서 읽었으면 True — 더 받을 회차가 없고 더 읽을 회차도 없다."""
+    """구독해제한 웹툰이고 다운로드 폴더의 모든 회차를 뷰어에서 읽었으면 True — 더 받을 회차가 없고 더 읽을 회차도 없다.
+    회차 파일은 다 옮겼는데 info.xml/표지 이동만 실패해 그 파일만 남은 폴더도 True다(다음 실행에서 마무리) — 뷰어에 읽은 회차가 있을 때만:
+    읽은 회차가 없으면 아직 받은 적 없는 작품이라 정보 파일만 있어도 건드리지 않는다."""
     if source.status != repository.STATUS_UNSUBSCRIBED:
         return False
-    return all_read(_list_episode_files_sorted(_title_folder(download_root, source.title, source.kakao)), read_numbers)
+    title_dir = _title_folder(download_root, source.title, source.kakao)
+    files = _list_episode_files_sorted(title_dir)
+    if files:
+        return all_read(files, read_numbers)
+    return bool(read_numbers) and bool(_find_metadata_files(title_dir))
 
 
 def _archive_unsubscribed_all_read(job: TitleArchiveJob, report: ProgressReport) -> int:
