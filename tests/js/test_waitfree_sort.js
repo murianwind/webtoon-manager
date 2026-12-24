@@ -48,7 +48,23 @@ const { makeApp, idle, ok, done } = require("./harness");
   await refresh();
   ok(titles() === "라바가다나마" && btn("last").textContent.includes("▼"), "새로 읽어도 유지: " + titles());
 
-  // Scenario 5: 옵션을 껐다 켜도(숨김/표시) 버튼 줄은 한 벌만 있다
-  ok($("waitfree-schedule-box").querySelectorAll("#waitfree-sort-bar").length === 1, "버튼 줄은 하나");
+  // Scenario 5: 옵션을 껐다 켜도 정렬 상태(마지막 회차 내림차순)가 그대로이고 버튼 줄은 한 벌이다
+  const toggle = $("waitfree-sync-toggle");
+  toggle.checked = false; toggle.dispatchEvent(new w.Event("change")); await idle();
+  ok($("waitfree-schedule-box").classList.contains("hidden"), "끄면 숨김");
+  toggle.checked = true; toggle.dispatchEvent(new w.Event("change")); await idle();
+  ok(titles() === "라바가다나마" && btn("last").textContent.includes("▼") && $("waitfree-schedule-box").querySelectorAll("#waitfree-sort-bar").length === 1, "다시 켜도 유지: " + titles());
+
+  // Scenario 6: 마지막 회차 시각이 같은 작품끼리는 방향과 관계없이 남은 시간이 짧은 순
+  items = [it(1, "가", "2026-10-13T12:01:00+00:00", "2026-12-03T00:00:00+00:00"), it(2, "나", "2026-10-13T13:01:00+00:00", "2026-12-03T00:00:00+00:00"), it(3, "다", "2026-10-13T14:01:00+00:00", "2026-12-01T00:00:00+00:00")];
+  await refresh();
+  ok(titles() === "가나다", "내림차순에서 같은 시각은 남은 시간순: " + titles());
+  await press("last");
+  ok(titles() === "다가나", "오름차순: " + titles());
+
+  // Scenario 7: CSS — 정렬 줄의 여백 규칙이 초성 줄 규칙보다 뒤에 가려지지 않는다(선택자 우선순위가 더 높거나 뒤에 있다)
+  const css = require("fs").readFileSync(require("path").join(__dirname, "../../app/static/style.css"), "utf8");
+  ok(/\.initial-filter-bar\.waitfree-sort-bar\s*\{[^}]*margin:\s*0 0 8px/.test(css), "정렬 줄 여백 선택자");
+  ok(!/waitfree-sort-btn/.test(w.document.documentElement.outerHTML), "쓰지 않는 클래스 없음");
   done();
 })();
