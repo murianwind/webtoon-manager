@@ -44,6 +44,18 @@ document.getElementById("kakao-gift-claim-toggle").addEventListener("change", as
   }
 });
 
+async function loadKakaoEventAlertSetting() {
+  try {
+    const data = await apiCall("/api/settings/kakao-event-alert");
+    document.getElementById("kakao-event-alert-toggle").checked = data.enabled;
+  } catch (e) {
+    document.getElementById("kakao-event-alert-save-result").textContent = e.message;
+  }
+}
+
+document.getElementById("kakao-event-alert-toggle").addEventListener("change", (e) =>
+  saveToggle(e.target, "/api/settings/kakao-event-alert", "kakao-event-alert-save-result"));
+
 async function loadKakaoRentalAutoSetting() {
   try {
     const data = await apiCall("/api/settings/kakao-rental-ticket-auto-use");

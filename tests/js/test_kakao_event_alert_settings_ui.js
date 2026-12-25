@@ -1,4 +1,4 @@
-// 설정 > 다운로드 리포트 — "카카오 웹툰 이벤트 알림" 켜기/끄기. 화면을 열면 서버 값이 보이고, 바꾸면 서버에 저장한다.
+// 설정 > 카카오웹툰 관리 — "카카오 웹툰 이벤트 알림" 켜기/끄기. 화면을 열면 서버 값이 보이고, 바꾸면 서버에 저장한다.
 const { makeApp, idle, ok, done } = require("./harness");
 (async () => {
   const server = { enabled: true, posts: [] };
@@ -10,6 +10,8 @@ const { makeApp, idle, ok, done } = require("./harness");
   });
   await idle();
   const box = w.document.getElementById("kakao-event-alert-toggle");
+  ok(box.closest("#settings-card-kakao") !== null, "카카오웹툰 관리 카드에 있다");
+  ok(w.document.getElementById("kakao-no-webhook-hint").textContent.includes("이벤트"), "웹훅이 없을 때 경고에 이벤트 알림도 있다");
   run("loadKakaoEventAlertSetting();"); await idle();
   ok(box.checked === true, "처음: 서버 값(켜짐)");
   box.checked = false; box.dispatchEvent(new w.Event("change")); await idle();
