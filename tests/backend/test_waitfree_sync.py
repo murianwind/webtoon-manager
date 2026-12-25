@@ -207,6 +207,16 @@ assert r.ticket_used == [] and nxt(506) == "2026-10-13T15:00:00+00:00", (r.ticke
 repository.set_kakao_waitfree_next_at(506, "2026-10-13T09:37:00+00:00")
 r = run_selected(RunnerClient(eps_locked, ready=True, charged_at=None), [4])
 assert r.ticket_used == [4] and nxt(506) == "2026-10-13T09:37:00+00:00"                          # 응답에 시각이 없으면 기존 값을 그대로 둔다
+# 마지막 기다무 회차를 수동으로 열었으면(남은 잠긴 회차 없음) 더 기다릴 이유가 없으니 충전 시각을 지운다 — 정기 다운로드가 이 작품을 건너뛰지 않게
+repository.set_kakao_waitfree_next_at(506, "2026-10-13T09:37:00+00:00")
+r = run_selected(RunnerClient([ep(1), ep(2), ep(3), ep(4, True)], ready=True, charged_at="2026-10-14T03:00:00+09:00"), [4])
+assert r.ticket_used == [4] and nxt(506) is None, (r.ticket_used, nxt(506))
+# 사용 요청이 서버에서 거절되면 기존 시각을 그대로 둔다
+class RefusingClient(RunnerClient):
+    async def use_waitfree_ticket(self, product_id): return False, "거절", True
+repository.set_kakao_waitfree_next_at(506, "2026-10-13T09:37:00+00:00")
+r = run_selected(RefusingClient(eps_locked, ready=True, charged_at="2026-10-14T03:00:00+09:00"), [4])
+assert r.ticket_used == [] and nxt(506) == "2026-10-13T09:37:00+00:00", (r.ticket_used, nxt(506))
 repository.set_kakao_waitfree_next_at(506, None)                                                  # 뒤 시나리오(예정 목록)에 남지 않게
 print("8c) 수동 다운로드가 충전 시각을 저장 OK")
 

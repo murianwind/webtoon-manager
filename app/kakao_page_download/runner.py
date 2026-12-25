@@ -192,12 +192,13 @@ async def run_download(
     )
 
 
-def _remember_remaining(client: KakaoPageClient, series_id: int, series_item: dict, plan: DownloadPlan, opened: set[int]) -> None:
+def _remember_remaining(client: KakaoPageClient, series_id: int, series_item: dict, plan: DownloadPlan, opened: set[int]) -> int:
     """이번 실행이 끝난 뒤 남은 잠긴 회차를 세어(기다무로 열 회차/대여권으로 받을 회차) 충전 주기와 함께 저장한다 — 설정의 다운로드 예정 목록에 보여 주려고.
-    충전 주기는 작품 정보의 값을 우선하고, 없으면 이번 실행에서 이용권을 조회했을 때 받은 값(없으면 0 = 모름)."""
+    충전 주기는 작품 정보의 값을 우선하고, 없으면 이번 실행에서 이용권을 조회했을 때 받은 값(없으면 0 = 모름). 남은 기다무 회차 수를 돌려준다."""
     waitfree_left, rental_left = count_remaining_locked(plan.locked, series_item, opened)
     period = int(series_item.get("waitfree_period_by_minute") or 0) or int(getattr(client, "last_waitfree_period_minutes", 0) or 0)
     repository.set_kakao_waitfree_remaining(series_id, waitfree_left, rental_left, period)
+    return waitfree_left
 
 
 async def _download_first_locked_with_waitfree(
@@ -387,7 +388,9 @@ async def download_selected(
         await _download_selected_episode(client, series_id, row, number, folder, result, on_progress)
     opened = {*result.ticket_used, *result.rental_used}
     if opened:
-        _remember_remaining(client, series_id, series_item, plan, opened)  # 자동 다운로드처럼 설정의 다운로드 예정 목록에 쓰는 남은 회차 수를 이번에 연 회차만큼 줄여 저장한다
+        waitfree_left = _remember_remaining(client, series_id, series_item, plan, opened)  # 자동 다운로드처럼 설정의 다운로드 예정 목록에 쓰는 남은 회차 수를 이번에 연 회차만큼 줄여 저장한다
+        if result.ticket_used and waitfree_left == 0:
+            waitfree_sync.forget(series_id)  # 마지막 기다무 회차를 열었다 — 더 기다릴 잠긴 회차가 없으니 충전 시각을 지운다(정기 다운로드가 이 작품을 건너뛰지 않게)
     if result.downloaded:
         await write_series_metadata(series_item, series_id, folder, on_progress, await client.fetch_about(series_id))
     return result
