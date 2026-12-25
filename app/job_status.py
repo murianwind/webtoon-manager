@@ -37,7 +37,7 @@ MANUAL_SUFFIX = "_manual"
 TRIGGER_MANUAL = "manual"  # 실행 이력의 구분 값 — repository.JOB_TRIGGER_*와 같은 글자(순환 import 때문에 여기 따로 둔다)
 TRIGGER_SCHEDULED = "scheduled"
 _SPLIT_JOBS = frozenset({"archive", "quick_scan", "discovery", "report", "download"})  # 정기 칸과 수동 칸이 따로 있는 작업(정기 칸 이름)
-_MANUAL_ONLY_JOBS = frozenset({"manual", "registry", "metadata_sync", "bulk_move", "subscription"})  # 사용자가 눌러서만 일어나는 일
+_MANUAL_ONLY_JOBS = frozenset({"manual", "registry", "metadata_sync", "bulk_move", "subscription", "kakao_gift", "kakao_event"})  # 사용자가 눌러서만 일어나는 일
 
 
 def history_name(job_name: str) -> str:
@@ -69,6 +69,8 @@ _statuses: dict[str, _JobStatus] = {
     "archive": _JobStatus(),  # 정기 아카이빙
     "archive_manual": _JobStatus(),  # 수동 아카이빙("지금 이동") — 수동 실행 화면이 보는 칸
     "bulk_move": _JobStatus(),
+    "kakao_gift": _JobStatus(),  # 수동 실행 "카카오 선물 받기"
+    "kakao_event": _JobStatus(),  # 수동 실행 "카카오 이벤트 알림"
     "viewer_server": _JobStatus(),  # 웹툰 서버(뷰어)와 주고받은 일 — 스캔 주기, 읽은 회차 조회, 바로가기 링크 조회
 }
 

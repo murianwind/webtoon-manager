@@ -12,8 +12,8 @@ const { makeApp, idle, ok, done } = require("./harness");
   const rowIds = (card) => [...card.querySelector(".manual-run-buttons").children].map((e) => e.id || e.tagName.toLowerCase() + (e.classList.contains("help") ? ".help" : ""));
   const blockIds = (card) => [...card.querySelectorAll(".job-status-block h3 .badge")].map((b) => b.id);
 
-  // Scenario 1: 카드는 세 개(조회/동기화, 다운로드/리포트, 아카이빙 수동 실행)
-  ok(cards.length === 3 && !!cards[2].querySelector("#archive-manual-select-list"), "카드 세 개, 셋째는 아카이빙 수동 실행: " + cards.length);
+  // Scenario 1: 카드는 네 개(조회/동기화, 다운로드/리포트, 카카오, 아카이빙 수동 실행)
+  ok(cards.length === 4 && !!cards[3].querySelector("#archive-manual-select-list"), "카드 네 개, 넷째는 아카이빙 수동 실행: " + cards.length);
 
   // Scenario 2: 첫 카드 — 신작 스캔 · 빠른 상태 스캔 · 메타 동기화 · 작가/태그 동기화 + 맨 끝 ?
   ok(JSON.stringify(rowIds(first)) === JSON.stringify(["btn-run-discovery", "btn-run-quick-scan", "btn-run-metadata-sync", "btn-resync-registry", "span.help"]), "첫 카드 버튼 줄: " + rowIds(first));

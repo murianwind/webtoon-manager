@@ -107,14 +107,7 @@ async def send_event_alert(now: datetime | None = None) -> None:
     now = now or datetime.now(timezone.utc)
     job_status.start("report")
     try:
-        async with aiohttp.ClientSession() as session:
-            events, complete = await kakao_events.collect(session, get_settings().request_timeout_seconds, now=now)
-            if not events:
-                job_status.log_line("report", "카카오 웹툰 이벤트 알림: 알릴 새 이벤트가 없습니다")
-            else:
-                await _send_or_raise(session, build_event_message(events))
-                kakao_events.remember(events)
-                job_status.log_line("report", f"카카오 웹툰 이벤트 알림 발송 완료 ({len(events)}건)")
+        complete = await send_new_events(now, "report")
         _close_event_day(now, complete, "report")
         job_status.finish("report", success=True)
     except Exception as e:
@@ -122,6 +115,19 @@ async def send_event_alert(now: datetime | None = None) -> None:
         kakao_events.SCHEDULE.note_failure(now)
         job_status.log_line("report", f"오류: {e}")
         job_status.finish("report", success=False)
+
+
+async def send_new_events(now: datetime, slot: str) -> bool:
+    """아직 안 알린 이벤트를 보내고 알린 것으로 기록한다. 빠짐없이 확인했으면 True. 조회나 전송이 실패하면 예외."""
+    async with aiohttp.ClientSession() as session:
+        events, complete = await kakao_events.collect(session, get_settings().request_timeout_seconds, now=now)
+        if not events:
+            job_status.log_line(slot, "카카오 웹툰 이벤트 알림: 알릴 새 이벤트가 없습니다")
+        else:
+            await _send_or_raise(session, build_event_message(events))
+            kakao_events.remember(events)
+            job_status.log_line(slot, f"카카오 웹툰 이벤트 알림 발송 완료 ({len(events)}건)")
+    return complete
 
 
 def _close_event_day(now: datetime, complete: bool, slot: str) -> None:

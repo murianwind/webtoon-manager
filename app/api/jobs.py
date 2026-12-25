@@ -17,6 +17,7 @@ from app import (
     tracker,
 )
 from app import scheduler as scheduler_mod
+from app.scheduler import kakao_manual
 from app.scheduler.split_job import JobBusy
 from app.config import get_settings
 
@@ -123,6 +124,24 @@ async def trigger_quick_scan(payload: QuickScanIn | None = None):
         scope = set(payload.scope)
     try:
         await scheduler_mod.start_quick_scan_manual(scope)
+    except JobBusy as busy:
+        raise HTTPException(status_code=409, detail=str(busy)) from busy
+    return {"status": "started"}
+
+
+@router.post("/jobs/kakao-gift/run")
+async def trigger_kakao_gift_claim():
+    try:
+        await kakao_manual.start_gift_claim()
+    except JobBusy as busy:
+        raise HTTPException(status_code=409, detail=str(busy)) from busy
+    return {"status": "started"}
+
+
+@router.post("/jobs/kakao-event/run")
+async def trigger_kakao_event_alert():
+    try:
+        await kakao_manual.start_event_alert()
     except JobBusy as busy:
         raise HTTPException(status_code=409, detail=str(busy)) from busy
     return {"status": "started"}
