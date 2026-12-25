@@ -6,6 +6,7 @@ const { makeApp, idle, ok, done } = require("./harness");
     "/api/settings/author-auto-register": async (opts) => {
       if (opts && opts.method === "POST") {
         if (server.hold) await server.hold;
+        if (server.failLate) throw new Error("저장 실패");
         if (server.fail) throw new Error("저장 실패");
         server.enabled = JSON.parse(opts.body).enabled; server.posts.push(server.enabled);
       }
@@ -28,5 +29,11 @@ const { makeApp, idle, ok, done } = require("./harness");
   ok(box.disabled === true, "저장 중에는 잠긴다");
   release(); server.hold = null; await idle();
   ok(box.disabled === false && box.checked === true, "응답 뒤에는 다시 누를 수 있다");
+  // 저장 중에 설정을 다시 불러와 화면이 덮어써진 뒤 저장이 실패해도, 화면은 서버 값(변경 전)으로 남는다
+  server.enabled = true; box.checked = false; server.failLate = true; server.hold = new Promise((r) => { release = r; });
+  box.dispatchEvent(new w.Event("change"));
+  box.checked = true; // 다시 불러온 서버 값(켜짐)
+  release(); server.hold = null; await idle();
+  ok(box.checked === true, "실패 후에도 서버 값(켜짐)");
   done();
 })();

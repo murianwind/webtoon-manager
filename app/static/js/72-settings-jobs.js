@@ -61,12 +61,14 @@ async function loadAuthorAutoRegisterSetting() {
 async function saveToggle(toggle, url, resultId) {
   const resultEl = document.getElementById(resultId);
   resultEl.textContent = "";
+  const wanted = toggle.checked; // 저장 중에 화면이 다시 로드돼도 요청한 값을 기준으로 맞춘다
   toggle.disabled = true;
   try {
-    await apiCall(url, { method: "POST", body: JSON.stringify({ enabled: toggle.checked }) });
+    await apiCall(url, { method: "POST", body: JSON.stringify({ enabled: wanted }) });
+    toggle.checked = wanted;
     resultEl.textContent = "저장했습니다.";
   } catch (e) {
-    toggle.checked = !toggle.checked;
+    toggle.checked = !wanted;
     resultEl.textContent = e.message;
   } finally {
     toggle.disabled = false;
