@@ -4,6 +4,7 @@ const { makeApp, idle, ok, done } = require("./harness");
   const server = { enabled: true, posts: [] };
   const { w, run } = makeApp({
     "/api/settings/kakao-event-alert": (opts) => {
+      if (opts && opts.method === "POST" && server.fail) throw new Error("저장 실패");
       if (opts && opts.method === "POST") { const body = JSON.parse(opts.body); server.posts.push(body); server.enabled = body.enabled; }
       return { enabled: server.enabled };
     },
@@ -18,5 +19,13 @@ const { makeApp, idle, ok, done } = require("./harness");
   ok(JSON.stringify(server.posts) === JSON.stringify([{ enabled: false }]), "끄면 저장: " + JSON.stringify(server.posts));
   server.enabled = false; box.checked = true; run("loadKakaoEventAlertSetting();"); await idle();
   ok(box.checked === false, "다시 열면 서버 값");
+  // 설정 화면을 열면 값을 불러온다
+  server.enabled = false; box.checked = true; run("loadSettingsPage();"); await idle();
+  ok(box.checked === false, "설정 화면을 열면 서버 값이 보인다");
+
+  // 저장 실패하면 되돌리고 이유를 보여 준다
+  server.fail = true; box.checked = true; box.dispatchEvent(new w.Event("change")); await idle();
+  ok(box.checked === false, "저장 실패: 원래 상태로");
+  ok(w.document.getElementById("kakao-event-alert-save-result").textContent.includes("저장 실패"), "저장 실패: 이유 표시");
   done();
 })();
