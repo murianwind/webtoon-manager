@@ -9,10 +9,11 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
     episodes: [ep(1, "free", { downloaded: true }), ep(2, "rental"), ep(3, "rental"), ep(4, "rental"), ep(5, "locked"), ep(6, "waitfree_wait"), ep(7, "rental_needed")],
   };
   const runs = []; let autoSetting = true; const settingPosts = [];
+  let w_fail = false;
   const routes = {
     "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" },
     "/api/kakao-manual/analyze": analysis, "/api/kakao-manual/run": (opts) => { runs.push(JSON.parse(opts.body)); return { status: "started" }; },
-    "/api/settings/kakao-rental-ticket-auto-use": (opts) => { if (opts && opts.method === "POST") { settingPosts.push(JSON.parse(opts.body)); autoSetting = JSON.parse(opts.body).enabled; } return { enabled: autoSetting }; },
+    "/api/settings/kakao-rental-ticket-auto-use": (opts) => { if (opts && opts.method === "POST") { if (w_fail) throw new Error("대여권 저장 실패"); settingPosts.push(JSON.parse(opts.body)); autoSetting = JSON.parse(opts.body).enabled; } return { enabled: autoSetting }; },
   };
   const { w, run } = makeApp(routes); await idle(); run("kakaoWebtoonsEnabled = true;");
   const $ = (id) => w.document.getElementById(id);
@@ -77,6 +78,8 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   ok(toggle.checked === false && settingPosts.length === 1, "취소하면 꺼진 채로 저장하지 않는다");
   w.__confirm = true; await flip(true);
   ok(toggle.checked === true && settingPosts.length === 2 && settingPosts[1].enabled === true, "확인하면 저장: " + JSON.stringify(settingPosts));
+  await flip(false); w_fail = true; await flip(true);
+  ok(toggle.checked === false && /대여권 저장 실패/.test($("kakao-rental-auto-save-result").textContent), "저장 실패하면 되돌리고 이유를 보여 준다");
   ok(/기다무로 못 여는/.test(w.document.getElementById("settings-card-kakao").textContent) && /되돌릴 수 없/.test($("kakao-rental-auto-group").textContent), "설정 안내문에 대상(기다무로 못 여는 회차)과 되돌릴 수 없다는 주의가 있다");
   done();
 })();

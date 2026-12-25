@@ -57,16 +57,19 @@ async function loadAuthorAutoRegisterSetting() {
   }
 }
 
-// 체크박스 설정을 바로 저장한다. 실패하면 화면을 원래대로 돌리고 이유를 보여 준다.
+// 체크박스 설정을 바로 저장한다(응답이 올 때까지 잠근다). 실패하면 화면을 원래대로 돌리고 이유를 보여 준다.
 async function saveToggle(toggle, url, resultId) {
   const resultEl = document.getElementById(resultId);
   resultEl.textContent = "";
+  toggle.disabled = true;
   try {
     await apiCall(url, { method: "POST", body: JSON.stringify({ enabled: toggle.checked }) });
     resultEl.textContent = "저장했습니다.";
   } catch (e) {
     toggle.checked = !toggle.checked;
     resultEl.textContent = e.message;
+  } finally {
+    toggle.disabled = false;
   }
 }
 
