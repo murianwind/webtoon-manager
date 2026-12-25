@@ -49,6 +49,10 @@ def catalog(*pairs):
     items = [{"title_id": i, "title_name": t} for i, t in pairs]
     kakao_catalog.snapshot = lambda: (items, 1.0)
 
+def collect(site, **kwargs):
+    events, _ = run(kakao_events.collect(site, 10, **kwargs))
+    return events
+
 def reset(quiet=()):
     for key in (kakao_events.SETTING_STATE, kakao_events.SETTING_ENABLED, kakao_events.SCHEDULE.done_key, kakao_events.SCHEDULE.retry_key):
         repository.set_setting(key, None)
@@ -64,7 +68,7 @@ catalog((101, "구독작"), (102, "미구독작"), (104, "제외작"))
 
 # Scenario: 전체목록·구독·구독해제 작품의 이벤트만 상태와 링크를 붙여 돌려준다(제외됨/목록 밖/리캡/묶음 행사는 뺀다)
 reset(); site = Site()
-found = run(kakao_events.collect(site, 10))
+found = collect(site)
 assert [(e.status, e.title, e.caption) for e in found] == [("구독중", "구독작", "완결 기념!"), ("미구독", "미구독작", "3다무!"), ("구독해제", "해제작", "캐시 선물")], found
 assert [e.url for e in found] == ["https://page.kakao.com/landing/series/list/page/landing/1/", "https://page.kakao.com/landing/series/list/page/landing/2/", "https://page.kakao.com/event/abc"]
 assert found[0].event_title == "구독작 기획전"
@@ -73,23 +77,23 @@ print("1) 대조 OK")
 # Scenario: 알렸다고 기록한 이벤트는 다시 나오지 않고, 문구가 바뀌면 새 이벤트다. 기획전 작품 목록은 한 번만 받는다
 kakao_events.remember(found)
 site = Site()
-assert run(kakao_events.collect(site, 10)) == []
+assert collect(site) == []
 assert site.series_calls() == [], site.series_calls()
 site.pages[0][1] = series_card("미구독작", "시즌2 컴백!", 2)
-assert [e.caption for e in run(kakao_events.collect(site, 10))] == ["시즌2 컴백!"]
-assert [e.caption for e in run(kakao_events.collect(Site(), 10, include_seen=True))] == ["완결 기념!", "3다무!", "캐시 선물"]
+assert [e.caption for e in collect(site)] == ["시즌2 컴백!"]
+assert [e.caption for e in collect(Site(), include_seen=True)] == ["완결 기념!", "3다무!", "캐시 선물"]
 print("2) 한 번만 OK")
 
 # Scenario: 작품 목록을 못 받은 기획전은 건너뛰고 다음에 다시 받는다 / 이벤트 목록이나 전체목록이 없으면 실패다
 reset(); site = Site(); site.broken = {"page/landing/2"}
-assert [e.title for e in run(kakao_events.collect(site, 10))] == ["구독작", "해제작"]
+assert [e.title for e in collect(site)] == ["구독작", "해제작"]
 site.broken = set(); site.calls = []
-assert "미구독작" in [e.title for e in run(kakao_events.collect(site, 10))] and site.series_calls() == ["page/landing/2"]
+assert "미구독작" in [e.title for e in collect(site)] and site.series_calls() == ["page/landing/2"]
 site = Site(); site.list_status = 404
-try: run(kakao_events.collect(site, 10)); raise AssertionError("목록 실패를 알려야 한다")
+try: collect(site); raise AssertionError("목록 실패를 알려야 한다")
 except RuntimeError: pass
 catalog()
-try: run(kakao_events.collect(Site(), 10)); raise AssertionError("전체목록이 비어 있으면 대조할 수 없다")
+try: collect(Site()); raise AssertionError("전체목록이 비어 있으면 대조할 수 없다")
 except RuntimeError: pass
 catalog((101, "구독작"), (102, "미구독작"), (104, "제외작"))
 print("3) 실패 처리 OK")
@@ -144,7 +148,7 @@ assert len(sent) == 1 and "이벤트" not in sent[0] and not kakao_events.SCHEDU
 print("8) 리포트에 얹기 OK")
 
 # Scenario: 테스트 발송은 이미 알린 이벤트도 보여 주고 기록을 건드리지 않는다 — 단, 카카오 관리가 꺼져 있으면 테스트 발송에도 넣지 않는다
-reset(); kakao_events.remember(run(kakao_events.collect(Site(), 10))); sent.clear(); report_job.aiohttp.ClientSession = lambda *a, **k: Site()
+reset(); kakao_events.remember(collect(Site())); sent.clear(); report_job.aiohttp.ClientSession = lambda *a, **k: Site()
 run(report_job._run_report(test=True, now=at(2, 9)))
 assert "카카오 웹툰 이벤트 (3)" in sent[-1] and not kakao_events.SCHEDULE.is_done(at(2, 9))
 repository.set_setting("kakao_webtoons_enabled", "0"); sent.clear()
@@ -160,3 +164,28 @@ reset()
 assert client.get("/api/settings/kakao-event-alert").json() == {"enabled": True}
 assert client.post("/api/settings/kakao-event-alert", json={"enabled": False}).json() == {"enabled": False} and not kakao_events.is_enabled()
 print("9) 설정 API OK")
+
+# Scenario: 캐시한 작품 모음은 그날만 쓴다 — 다음 날에는 추가된 작품을 알리고, 빈 목록은 캐시하지 않는다
+reset(); site = Site(); site.series["page/landing/2"] = []
+kakao_events.remember(collect(site, now=at(2, 7)))
+site.series["page/landing/2"] = [102]; site.calls = []
+assert [e.title for e in collect(site, now=at(2, 8))] == ["미구독작"] and site.series_calls() == ["page/landing/2"], site.series_calls()
+site.series["page/landing/1"] = [101, 999, 102]; site.calls = []
+assert "미구독작" in [e.title for e in collect(site, now=at(3, 7)) if e.event_title == "구독작 기획전"] and "page/landing/1" in site.series_calls()
+print("10) 캐시는 하루 OK")
+
+# Scenario: 작품 모음 하나를 못 받으면 받은 것은 보내되 그날을 끝내지 않고, 10분 뒤 실패했던 것만 다시 받아 알린다
+for attached in (False, True):
+    reset([{"start_hour": 23, "start_minute": 0, "end_hour": 6, "end_minute": 0, "days": []}] if attached else ()); sent.clear()
+    discord_notify.send_webhook_notification = discord_fake(sent)
+    site = Site(); site.broken = {"page/landing/2"}; report_job.aiohttp.ClientSession = lambda *a, **k: site
+    if attached: run(report_job.send_batch_report("2026-11-02T00:00:00+00:00", now=at(2, 9)))
+    else: run(report_tick._event_step(at(2, 9)))
+    assert "구독작" in sent[-1] and "미구독작" not in sent[-1] and not kakao_events.SCHEDULE.is_done(at(2, 9)), (attached, sent)
+    assert not kakao_events.SCHEDULE.standalone_due(at(2, 9, 5)), "10분 뒤에 다시"
+    site.broken = set(); site.calls = []; sent.clear()
+    run(report_tick._event_step(at(2, 9, 10)))
+    assert len(sent) == 1 and "(1)" in sent[0] and "미구독작" in sent[0] and site.series_calls() == ["page/landing/2"], (attached, sent, site.series_calls())
+    assert kakao_events.SCHEDULE.is_done(at(2, 9, 10))
+print("11) 일부 실패 OK")
+

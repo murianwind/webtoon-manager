@@ -2,28 +2,30 @@
 
 - 대조: 작품 모음으로 가는 배너는 작품 번호로, 별도 이벤트 페이지(hash_uid)로 가는 배너는 배너 제목이 작품 제목과 같을 때만(공백/전각 차이는 무시).
   "제외됨" 작품과 제목에 "단행본"이 있는 작품은 뺀다.
+- 작품 모음 조회 결과는 그날만 기억한다(나중에 추가된 작품을 놓치지 않게, 빈 목록은 기억하지 않는다). 못 받은 모음이 있으면 "빠짐없이 확인하지 못했다"고 알려 다시 시도하게 한다.
 - 한 번만: (배너 주소, 문구, 작품)마다 한 번. 문구가 바뀌면 새 이벤트다. 전송에 성공한 뒤에만 기록한다(호출부 책임 — remember).
 - 언제: SCHEDULE(app/daily_schedule.py). 메시지 모양은 scheduler/report_message.py, 보내는 일은 scheduler/report_job.py.
 """
 import asyncio
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
 
 from app import kakao_api, kakao_catalog, repository
-from app.daily_schedule import DailySchedule
+from app.daily_schedule import DailySchedule, today
 from app.file_utils import title_key
 from app.json_setting import JsonSetting
 from app.kakao_filters import is_excluded_title
 
 SETTING_ENABLED = "kakao_event_alert_enabled"  # 꺼져 있으면 "0"(기본 켜짐)
-SETTING_STATE = "kakao_event_alert_state"  # {"sent": [알린 키], "series": {작품 모음 주소: [series_id]}}
+SETTING_STATE = "kakao_event_alert_state"  # {"sent": [알린 키], "series": {작품 모음 주소: [series_id]}, "series_day": 그 모음을 받은 날(한국시간)}
 MAX_SENT = 5000
 _SERIES_LIST_PATH = "/landing/series/list"
 _EVENT_PAGE_PATH = "/webview/event"
 
-_state = JsonSetting(SETTING_STATE, lambda: {"sent": [], "series": {}})
+_state = JsonSetting(SETTING_STATE, lambda: {"sent": [], "series": {}, "series_day": ""})
 
 
 @dataclass(frozen=True)
@@ -67,8 +69,8 @@ def _target_titles() -> dict[int, tuple[str, str]]:
 
 async def _match_banner(
     session: aiohttp.ClientSession, banner: dict, targets: dict, ids_by_title: dict, series_cache: dict, timeout_seconds: int,
-) -> tuple[str, list[int]]:
-    """배너 하나 → (바로가기 주소, 맞은 series_id들). 다룰 수 없는 배너(리캡 등)나 작품 목록을 못 받은 배너는 빈 목록."""
+) -> tuple[str, list[int]] | None:
+    """배너 하나 → (바로가기 주소, 맞은 series_id들). 다룰 수 없는 배너(리캡 등)는 빈 목록, 작품 목록을 못 받았으면 None."""
     scheme = urlsplit(banner.get("scheme") or "")
     query = parse_qs(scheme.query)
     if scheme.path == _SERIES_LIST_PATH and "reference" in query:
@@ -77,16 +79,19 @@ async def _match_banner(
         if series_ids is None:
             series_ids = await kakao_api.fetch_landing_series_ids(session, reference, timeout_seconds)
             if series_ids is None:
-                return "", []
-            series_cache[reference] = series_ids
+                return None
+            if series_ids:
+                series_cache[reference] = series_ids
         return f"https://page.kakao.com/landing/series/list/{reference}/", [i for i in series_ids if i in targets]
     if scheme.path == _EVENT_PAGE_PATH and "hash_uid" in query:
         return f"https://page.kakao.com/event/{query['hash_uid'][0]}", ids_by_title.get(title_key(banner.get("title") or ""), [])
     return "", []
 
 
-async def collect(session: aiohttp.ClientSession, timeout_seconds: int, *, include_seen: bool = False) -> list[Event]:
-    """지금 진행 중인 이벤트 중 대상 작품의 것(include_seen이 아니면 아직 안 알린 것만). 이벤트 목록이나 웹툰 전체목록이 없으면 RuntimeError."""
+async def collect(
+    session: aiohttp.ClientSession, timeout_seconds: int, *, now: datetime | None = None, include_seen: bool = False,
+) -> tuple[list[Event], bool]:
+    """(지금 진행 중인 이벤트 중 대상 작품의 것, 빠짐없이 확인했는가). include_seen이 아니면 아직 안 알린 것만. 이벤트 목록이나 웹툰 전체목록이 없으면 RuntimeError."""
     targets = await asyncio.to_thread(_target_titles)
     banners = await kakao_api.fetch_webtoon_events(session, timeout_seconds)
     if banners is None:
@@ -96,10 +101,16 @@ async def collect(session: aiohttp.ClientSession, timeout_seconds: int, *, inclu
         ids_by_title.setdefault(title_key(title), []).append(series_id)
     state = await asyncio.to_thread(_state.load)
     sent = set(state["sent"])
-    series_cache = dict(state["series"])
+    day = today(now or datetime.now(timezone.utc)).isoformat()
+    series_cache = dict(state["series"]) if state["series_day"] == day else {}
     events: list[Event] = []
+    complete = True
     for banner in banners:
-        url, series_ids = await _match_banner(session, banner, targets, ids_by_title, series_cache, timeout_seconds)
+        matched = await _match_banner(session, banner, targets, ids_by_title, series_cache, timeout_seconds)
+        if matched is None:
+            complete = False
+            continue
+        url, series_ids = matched
         for series_id in series_ids:
             caption = banner.get("caption") or ""
             key = f"{banner['scheme']}|{caption}|{series_id}"
@@ -107,8 +118,8 @@ async def collect(session: aiohttp.ClientSession, timeout_seconds: int, *, inclu
                 status, title = targets[series_id]
                 events.append(Event(key, status, title, banner.get("title") or "", caption, url))
     listed = {reference for banner in banners for reference in parse_qs(urlsplit(banner.get("scheme") or "").query).get("reference", [])}
-    await asyncio.to_thread(_state.update, series={reference: ids for reference, ids in series_cache.items() if reference in listed})  # 끝난 이벤트의 것은 버린다
-    return events
+    await asyncio.to_thread(_state.update, series_day=day, series={reference: ids for reference, ids in series_cache.items() if reference in listed})  # 끝난 이벤트의 것은 버린다
+    return events, complete
 
 
 def remember(events: list[Event]) -> None:
