@@ -45,7 +45,7 @@ class SplitJob:
     async def start_manual(self, body: Callable[[str], Awaitable[None]]) -> asyncio.Task:
         """수동 실행을 시작한다 — 잠금을 잡고 백그라운드에서 body를 돌린 뒤 어떻게 끝나든 푼다."""
         if self.lock.locked():
-            raise JobBusy(self.label, scheduled=job_status.snapshot()[self.manual_slot]["status"] != "running")
+            raise JobBusy(self.label, scheduled=job_status.snapshot()[self.name]["status"] == "running")  # 잠금만 쓰는 다른 작업(카카오 이벤트 알림 등)을 "정기"라고 하지 않는다
         await self.lock.acquire()  # 위에서 비어 있음을 확인했고 그 사이에 양보하지 않으므로 바로 잡힌다
         job_status.start(self.manual_slot)
 

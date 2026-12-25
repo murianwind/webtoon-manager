@@ -527,4 +527,5 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 
 - 목록: `GET /api/gateway/api/v8/store/today_gift/list?category_uid=10` — `result.list[].service_property.today_gift`(최상위 `result_code` 0)의 `today_gift_uid`, `series_id`, `ticket_count`, `is_received`(응답 모양은 2026-12-26 카카오페이지에서 확인).
 - 받기: `POST /api/gateway/api/v1/ticket/free`, 폼 `uid`, `series_id`, `type=TODAY_GIFT`(브라우저에서 요청만 확인, **응답 형식은 확인하지 못함** — `result_code`가 없으면 목록을 다시 조회해 그 선물의 `is_received`로 판단. 받은 선물은 목록에 남음).
-- 코드: `app/kakao_gifts.py`, `KakaoPageClient.today_gifts/claim_gift`, 호출은 `_download_kakao_subscriptions`(정기 실행 구분일 때만).
+- 코드: `app/kakao_gifts.py`, `KakaoPageClient.today_gifts/claim_gift`, 호출은 `_download_kakao_subscriptions`(정기 실행 구분일 때만)와 수동 실행 버튼(`app/scheduler/kakao_manual.py`).
+- 수동 버튼(선물 받기·이벤트 알림)은 자동 실행 설정을 보지 않고, 잠금만 자동 실행과 같이 쓴다(선물=`download_lock`, 이벤트=리포트 `JOB.lock`).

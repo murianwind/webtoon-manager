@@ -628,6 +628,23 @@
     </div>
 
     <div class="settings-card">
+      <div class="manual-run-buttons">
+        <button id="btn-run-kakao-gift">카카오 선물 받기</button>
+        <button id="btn-run-kakao-event">카카오 이벤트 알림</button>
+        <span class="help"><button type="button" class="help-btn" aria-label="카카오 버튼 설명 도움말" aria-expanded="false" aria-controls="help-manual-kakao">?</button><span class="help-text" id="help-manual-kakao" role="note" hidden><span class="help-line"><b>카카오 선물 받기</b> 카카오페이지 선물함에서 <strong>구독 중인 웹툰</strong>의 선물을 지금 받습니다. 설정의 "카카오 선물 자동 받기"가 꺼져 있어도 받습니다. 카카오 다운로드가 도는 중이면 시작하지 않고 알려 줍니다.</span><span class="help-line"><b>카카오 이벤트 알림</b> 지금 확인해서 <strong>아직 안 알린 이벤트</strong>만 디스코드로 보냅니다. 발송 시간과 하루 한 번 제한은 적용하지 않고, 여기서 보낸 것은 자동 알림이 다시 보내지 않습니다. 다운로드 리포트를 보내는 중이면 시작하지 않고 알려 줍니다.</span></span></span>
+      </div>
+
+      <div class="job-status-block">
+        <h3>선물 받기 상태 <span id="kakao_gift-status-badge" class="badge job-idle">대기</span></h3>
+        <div id="kakao_gift-log" class="job-log"></div>
+      </div>
+      <div class="job-status-block">
+        <h3>이벤트 알림 상태 <span id="kakao_event-status-badge" class="badge job-idle">대기</span></h3>
+        <div id="kakao_event-log" class="job-log"></div>
+      </div>
+    </div>
+
+    <div class="settings-card">
       <div class="card-title"><h2>아카이빙 수동 실행</h2><span class="help"><button type="button" class="help-btn" aria-label="아카이빙 수동 실행 도움말" aria-expanded="false" aria-controls="help-archive-manual">?</button><span class="help-text" id="help-archive-manual" role="note" hidden>웹툰 뷰어 서버 주소가 설정돼 있으면 <strong>뷰어에서 읽은 회차만</strong> 옮깁니다(읽지 않았거나 읽는 중인 회차와 마지막 회차는 다운로드 폴더에 남습니다). 뷰어의 읽음 상태를 <strong>확인하지 못하면 그 작품은 옮기지 않습니다</strong>(다음 실행에서 다시 확인). "완결 처리로 이동"과 폴더 대상은 읽음 상태를 보지 않습니다.</span></span></div>
       <div id="archive-manual-initial-bar" class="hidden initial-filter-bar" role="group" aria-label="초성으로 찾기"></div>
       <div id="archive-manual-select-list" class="chip-container"></div>

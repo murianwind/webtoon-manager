@@ -537,7 +537,7 @@ async function refreshJobStatus() {
     return;
   }
 
-  for (const jobName of ["discovery", "quick_scan", "download", "metadata_sync", "report"]) {
+  for (const jobName of ["discovery", "quick_scan", "download", "metadata_sync", "report", "kakao_gift", "kakao_event"]) {
     const st = statuses[manualStatusSlot(jobName)];
     if (!st) continue;
     const badge = document.getElementById(`${jobName}-status-badge`);

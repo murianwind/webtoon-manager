@@ -158,7 +158,7 @@ async function loadJobHistoryPage() {
   await loadJobHistory();
 }
 
-const JOB_NAME_LABEL = { discovery: "신작 스캔", download: "다운로드", manual: "수동 다운로드", registry: "작가/태그 동기화", subscription: "구독/작가 등록", metadata_sync: "메타 동기화", report: "다운로드 리포트", quick_scan: "빠른 상태 스캔", viewer_server: "웹툰 서버 연동", archive: "아카이빙", bulk_move: "폴더 일괄 이동" };
+const JOB_NAME_LABEL = { discovery: "신작 스캔", download: "다운로드", manual: "수동 다운로드", registry: "작가/태그 동기화", subscription: "구독/작가 등록", metadata_sync: "메타 동기화", report: "다운로드 리포트", quick_scan: "빠른 상태 스캔", viewer_server: "웹툰 서버 연동", archive: "아카이빙", bulk_move: "폴더 일괄 이동", kakao_gift: "카카오 선물 받기", kakao_event: "카카오 이벤트 알림" };
 
 const JOB_TRIGGER_LABEL = { scheduled: "정기", manual: "수동" };  // 통합 이력의 실행 방식 표시 — 구분이 없는 옛 기록은 표시하지 않는다
 
@@ -301,6 +301,18 @@ document.getElementById("btn-run-metadata-sync").addEventListener("click", async
   }
   await refreshJobStatus();
 });
+
+// 수동 실행의 카카오 카드 — 두 버튼은 요청 주소만 다르다
+for (const [buttonId, url] of [["btn-run-kakao-gift", "/api/jobs/kakao-gift/run"], ["btn-run-kakao-event", "/api/jobs/kakao-event/run"]]) {
+  document.getElementById(buttonId).addEventListener("click", async () => {
+    try {
+      await apiCall(url, { method: "POST" });
+    } catch (e) {
+      alert(e.message); // 겹치는 작업이 돌고 있으면 시작하지 않는다(409) — 사유를 알려 준다
+    }
+    await refreshJobStatus();
+  });
+}
 
 document.getElementById("btn-run-report").addEventListener("click", async () => {
   try {

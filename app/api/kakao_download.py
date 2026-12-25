@@ -300,7 +300,7 @@ async def kakao_manual_run(payload: KakaoManualRunIn):
     if job_status.snapshot().get(manual_download.JOB_NAME, {}).get("status") == "running":
         raise HTTPException(status_code=409, detail="이미 수동 다운로드가 진행 중입니다.")
     if kakao_page_download.download_lock.locked():
-        raise HTTPException(status_code=409, detail="카카오페이지 자동 다운로드가 진행 중입니다. 끝난 뒤 다시 시도해주세요.")
+        raise HTTPException(status_code=409, detail="다른 카카오페이지 다운로드나 선물 받기가 진행 중입니다. 끝난 뒤 다시 시도해주세요.")
     job_status.start(manual_download.JOB_NAME)
     _kakao_manual_task = asyncio.create_task(_run_kakao_manual_download(payload.series_id, payload.numbers, payload.use_rental_tickets))
     return {"status": "started"}
