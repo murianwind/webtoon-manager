@@ -102,14 +102,6 @@ function waitfreeExtraText(item) {
   return parts.join(" · ");
 }
 
-// 제목 옆에 붙이는 충전 주기 이름("1일 기다무", "3시간 기다무") — 모르면 빈 문자열
-function waitfreePeriodLabel(minutes) {
-  if (!minutes) return "";
-  if (minutes % 1440 === 0) return `${minutes / 1440}일 기다무`;
-  if (minutes % 60 === 0) return `${minutes / 60}시간 기다무`;
-  return `${minutes}분 기다무`;
-}
-
 // 정렬 상태 — key: "" (서버 순서 = 남은 시간이 짧은 순) | "due" | "last" | "period", direction: 1 오름차순 | -1 내림차순
 const WAITFREE_SORT_LABELS = { due: "남은 시간 순", last: "마지막 회차 다운로드 순", period: "기다무 주기 순" };
 let waitfreeSortKey = "";
@@ -146,7 +138,7 @@ function renderWaitfreeSchedule() {
   for (const item of sortedWaitfreeItems(waitfreeItems, waitfreeSortKey, waitfreeSortDirection)) {
     const li = document.createElement("li");
     const seconds = Math.round((new Date(item.due_at).getTime() - Date.now()) / 1000);
-    const period = waitfreePeriodLabel(item.period_minutes);
+    const period = item.period_minutes ? `${formatWaitfreePeriod(item.period_minutes)} 기다무` : ""; // 주기를 모르면 표시하지 않는다
     li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title"><a href="${escapeHtml(kakaoContentUrl(item.title_id))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a>${period ? ` <span class="waitfree-period">${escapeHtml(period)}</span>` : ""}</span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
     list.appendChild(li);
   }

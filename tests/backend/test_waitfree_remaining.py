@@ -77,5 +77,6 @@ async def api():
         by_id = {i["title_id"]: i for i in data["items"]}
         assert by_id[10]["waitfree_left"] == 10 and by_id[10]["rental_left"] == 2 and by_id[10]["last_at"], by_id[10]
         assert by_id[15]["waitfree_left"] is None and by_id[15]["last_at"] is None, by_id[15]
+        assert by_id[16]["period_minutes"] == 180 and by_id[15]["period_minutes"] == 0, (by_id[16], by_id[15])
 asyncio.run(api())
 print("ALL OK")
