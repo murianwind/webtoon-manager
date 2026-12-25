@@ -57,19 +57,26 @@ async function loadAuthorAutoRegisterSetting() {
   }
 }
 
-document.getElementById("btn-save-author-auto-register").addEventListener("click", async () => {
-  const resultEl = document.getElementById("author-auto-register-save-result");
+// 체크박스 설정을 바로 저장한다(응답이 올 때까지 잠근다). 실패하면 화면을 원래대로 돌리고 이유를 보여 준다.
+async function saveToggle(toggle, url, resultId) {
+  const resultEl = document.getElementById(resultId);
   resultEl.textContent = "";
+  const wanted = toggle.checked; // 저장 중에 화면이 다시 로드돼도 요청한 값을 기준으로 맞춘다
+  toggle.disabled = true;
   try {
-    await apiCall("/api/settings/author-auto-register", {
-      method: "POST",
-      body: JSON.stringify({ enabled: document.getElementById("author-auto-register-toggle").checked }),
-    });
-    resultEl.style.color = "";
+    await apiCall(url, { method: "POST", body: JSON.stringify({ enabled: wanted }) });
+    toggle.checked = wanted;
     resultEl.textContent = "저장했습니다.";
   } catch (e) {
+    toggle.checked = !wanted;
     resultEl.textContent = e.message;
+  } finally {
+    toggle.disabled = false;
   }
+}
+
+document.getElementById("author-auto-register-toggle").addEventListener("change", (e) => {
+  saveToggle(e.target, "/api/settings/author-auto-register", "author-auto-register-save-result");
 });
 
 const HISTORY_STATUS_LABEL = { unsubscribed: "구독해제", unregistered: "미등록(전체목록에만)", excluded: "제외됨" };

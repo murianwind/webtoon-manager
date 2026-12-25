@@ -9,10 +9,11 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
     episodes: [ep(1, "free", { downloaded: true }), ep(2, "rental"), ep(3, "rental"), ep(4, "rental"), ep(5, "locked"), ep(6, "waitfree_wait"), ep(7, "rental_needed")],
   };
   const runs = []; let autoSetting = true; const settingPosts = [];
+  let w_fail = false;
   const routes = {
     "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" },
     "/api/kakao-manual/analyze": analysis, "/api/kakao-manual/run": (opts) => { runs.push(JSON.parse(opts.body)); return { status: "started" }; },
-    "/api/settings/kakao-rental-ticket-auto-use": (opts) => { if (opts && opts.method === "POST") { settingPosts.push(JSON.parse(opts.body)); autoSetting = JSON.parse(opts.body).enabled; } return { enabled: autoSetting }; },
+    "/api/settings/kakao-rental-ticket-auto-use": (opts) => { if (opts && opts.method === "POST") { if (w_fail) throw new Error("대여권 저장 실패"); settingPosts.push(JSON.parse(opts.body)); autoSetting = JSON.parse(opts.body).enabled; } return { enabled: autoSetting }; },
   };
   const { w, run } = makeApp(routes); await idle(); run("kakaoWebtoonsEnabled = true;");
   const $ = (id) => w.document.getElementById(id);
@@ -61,13 +62,24 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
   ok(!confirms.some((m) => /대여권/.test(m)), "대여권 안내 창이 뜨지 않는다");
   ok(runs.length === 1 && runs[0].use_rental_tickets === false, "use_rental_tickets=false: " + JSON.stringify(runs[0]));
 
-  // Scenario 7: 설정 — 자동 사용 체크박스는 저장된 값을 보여 주고, 저장하면 서버로 간다(끄기)
+  // Scenario 7: 설정 — 저장 버튼 없이 체크를 바꾸면 바로 저장한다. 켤 때만 확인창을 띄운다
   run(`switchToTab("settings");`); await idle();
   const toggle = $("kakao-rental-auto-toggle");
+  const flip = async (value) => { toggle.checked = value; toggle.dispatchEvent(new w.Event("change")); await idle(); };
+  const asked = [];
+  w.confirm = (m) => { asked.push(m); return w.__confirm; };
   ok(!!toggle && toggle.checked === true, "설정을 열면 저장된 값(켜짐)이 체크박스에 나온다");
-  toggle.checked = false; $("btn-save-kakao-rental-auto").click(); await idle();
-  ok(settingPosts.length === 1 && settingPosts[0].enabled === false, "저장하면 서버로 간다: " + JSON.stringify(settingPosts));
+  ok(!$("btn-save-kakao-rental-auto"), "저장 버튼이 없다");
+  await flip(false);
+  ok(settingPosts.length === 1 && settingPosts[0].enabled === false && asked.length === 0, "끄면 확인 없이 바로 저장: " + JSON.stringify(settingPosts));
   ok(/저장/.test($("kakao-rental-auto-save-result").textContent), "저장 결과 문구");
+  w.__confirm = false; await flip(true);
+  ok(asked.length === 1 && /대여권/.test(asked[0]) && /되돌릴 수 없/.test(asked[0]), "켤 때 확인창: " + asked[0]);
+  ok(toggle.checked === false && settingPosts.length === 1, "취소하면 꺼진 채로 저장하지 않는다");
+  w.__confirm = true; await flip(true);
+  ok(toggle.checked === true && settingPosts.length === 2 && settingPosts[1].enabled === true, "확인하면 저장: " + JSON.stringify(settingPosts));
+  await flip(false); w_fail = true; await flip(true);
+  ok(toggle.checked === false && /대여권 저장 실패/.test($("kakao-rental-auto-save-result").textContent), "저장 실패하면 되돌리고 이유를 보여 준다");
   ok(/기다무로 못 여는/.test(w.document.getElementById("settings-card-kakao").textContent) && /되돌릴 수 없/.test($("kakao-rental-auto-group").textContent), "설정 안내문에 대상(기다무로 못 여는 회차)과 되돌릴 수 없다는 주의가 있다");
   done();
 })();
