@@ -23,9 +23,13 @@ from app.kakao_page_download.models import (
     TICKET_MY_URL,
     TICKET_READY_URL,
     TICKET_USE_URL,
+    TODAY_GIFT_CLAIM_URL,
+    TODAY_GIFT_LIST_URL,
+    TODAY_GIFT_WEBTOON_CATEGORY,
     READ_DONE_RATE,
     READ_DONE_SPINE_INDEX,
     TicketInfo,
+    TodayGift,
     VIEWER_DATA_URL,
     VIEWER_LAST_PAGE_URL,
     WAITFREE_TICKET_TYPE,
@@ -240,6 +244,40 @@ class KakaoPageClient:
         if check is not None and (check.get("single") or {}).get("read_access_type") == "RAT2":
             return True, "대여권으로 열었습니다(응답은 못 받았지만 대여 중으로 확인됨)", count - 1, False
         return False, f"대여권 사용 결과를 확인하지 못했습니다(HTTP {status}) — 다시 시도하지 않습니다", count, True
+
+    async def _gift_entries(self) -> list[tuple[dict, str]] | None:
+        """선물함(웹툰)의 (선물 정보, 작품 제목) 전체(받은 것 포함). 못 받았거나 오류 응답이면 None(정상 목록 응답에는 result_code가 없을 수 있다)."""
+        _, data = await self._request_json("GET", TODAY_GIFT_LIST_URL, params={"category_uid": TODAY_GIFT_WEBTOON_CATEGORY}, label="선물함 목록")
+        if not data or data.get("result_code", 0) != 0 or not isinstance(data.get("list"), list):
+            return None
+        return [((item.get("service_property") or {}).get("today_gift") or {}, item.get("title") or "") for item in data["list"]]
+
+    async def today_gifts(self) -> list[TodayGift] | None:
+        """선물함(웹툰)의 아직 안 받은 선물 목록. 못 받았으면 None."""
+        entries = await self._gift_entries()
+        if entries is None:
+            return None
+        return [
+            TodayGift(gift["today_gift_uid"], gift["series_id"], title, int(gift.get("ticket_count") or 0))
+            for gift, title in entries
+            if gift.get("today_gift_uid") and gift.get("series_id") and not gift.get("is_received")
+        ]
+
+    async def claim_gift(self, gift: TodayGift) -> tuple[bool, str]:
+        """선물 하나를 받는다. (성공 여부, 실패 이유). 받기 요청은 **한 번만** 보낸다 — 응답이 없거나 성공 여부를 알 수 없으면
+        선물함을 다시 조회해 그 선물이 받은 것(is_received)으로 표시됐는지로 판단한다(받은 선물도 목록에 남는다)."""
+        status, data = await self._request_json(
+            "POST", TODAY_GIFT_CLAIM_URL, data={"uid": gift.uid, "series_id": gift.series_id, "type": "TODAY_GIFT"}, label=f"선물받기 series_id={gift.series_id}"
+        )
+        code = data.get("result_code") if isinstance(data, dict) else None
+        if code == 0:
+            return True, ""
+        if code is not None:
+            return False, self._rejection_reason("선물받기", status, data)
+        entries = await self._gift_entries()
+        if any(other.get("today_gift_uid") == gift.uid and other.get("is_received") for other, _ in entries or []):
+            return True, ""
+        return False, f"선물받기 결과를 확인하지 못했습니다(HTTP {status})"
 
     async def fetch_series_status(self, series_id: int) -> tuple[int | None, dict | None]:
         """(HTTP 상태, 작품 기본 정보)를 돌려준다. 정보가 없으면 (상태, None), 요청 자체가 실패하면 (None, None) — 작품이 사라진 것(404)과

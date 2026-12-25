@@ -522,3 +522,9 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 - **상태**(설정 `kakao_event_alert_state`): 보낸 키(`scheme|caption|series_id`)와 작품 모음 캐시(받은 날만 유효, 빈 목록은 저장 안 함). 전송에 성공한 뒤에만 `remember`한다. 일부 작품 모음을 못 받으면 `mark_done` 대신 `note_failure`(하루 `MAX_DAILY_TRIES`번까지).
 - **긴 메시지**: `discord_notify`는 429를 받은 조각만 `Retry-After`만큼 기다려 다시 보낸다.
 - **시점**: "하루 한 번" 규칙은 `app/daily_schedule.py`의 `DailySchedule`이 맡고 `stalled_episodes.SCHEDULE`/`kakao_events.SCHEDULE`이 같이 쓴다. 새 일일 알림도 이것을 쓴다.
+
+## 카카오 선물 자동 받기
+
+- 목록: `GET /api/gateway/api/v8/store/today_gift/list?category_uid=10` — `list[].service_property.today_gift`의 `today_gift_uid`, `series_id`, `ticket_count`, `is_received`(2026-12-25 브라우저에서 확인).
+- 받기: `POST /api/gateway/api/v1/ticket/free`, 폼 `uid`, `series_id`, `type=TODAY_GIFT`(브라우저에서 요청만 확인, **응답 형식은 확인하지 못함** — `result_code`가 없으면 목록을 다시 조회해 그 선물의 `is_received`로 판단. 받은 선물은 목록에 남음).
+- 코드: `app/kakao_gifts.py`, `KakaoPageClient.today_gifts/claim_gift`, 호출은 `_download_kakao_subscriptions`(정기 실행 구분일 때만).

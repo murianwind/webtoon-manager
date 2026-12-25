@@ -44,6 +44,15 @@ TICKET_READY_URL = f"{_API}/v1/ticket/ready_to_use"
 TICKET_USE_URL = f"{_API}/v1/ticket/use"
 
 
+TODAY_GIFT_LIST_URL = f"{_API}/v8/store/today_gift/list"  # 선물함 목록(category_uid=10이 웹툰)
+
+
+TODAY_GIFT_CLAIM_URL = f"{_API}/v1/ticket/free"  # 선물받기 — 폼 uid(선물 번호), series_id, type=TODAY_GIFT
+
+
+TODAY_GIFT_WEBTOON_CATEGORY = 10
+
+
 ABOUT_URL = f"{_API}/v1/content/about"
 OVERVIEW_URL = f"{_API}/v1/content/overview"  # 작품 개요 — content.pub_period가 연재 요일("월, 목")
 
@@ -99,6 +108,15 @@ download_lock = asyncio.Lock()
 
 
 # ── 회차 / 폴더 규칙 ─────────────────────────────────────────────────────
+
+@dataclass
+class TodayGift:
+    """선물함의 아직 안 받은 선물 하나."""
+    uid: int
+    series_id: int
+    title: str
+    count: int
+
 
 @dataclass
 class Episode:
