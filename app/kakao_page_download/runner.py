@@ -181,7 +181,7 @@ async def run_download(
         )
         if rental_refused:
             refused.append(rental_refused)
-    _remember_remaining(client, series_id, series_item, plan, {n for n in (ticket_used, *rental_used) if n is not None})
+    _remember_remaining(client, series_id, series_item, plan, {n for n in (ticket_used, *rental_used) if n is not None}, waitfree_used=ticket_used is not None)
     if downloaded:
         await write_series_metadata(series_item, series_id, folder, on_progress, await client.fetch_about(series_id))
     return RunResult(
@@ -192,12 +192,15 @@ async def run_download(
     )
 
 
-def _remember_remaining(client: KakaoPageClient, series_id: int, series_item: dict, plan: DownloadPlan, opened: set[int]) -> None:
+def _remember_remaining(client: KakaoPageClient, series_id: int, series_item: dict, plan: DownloadPlan, opened: set[int], *, waitfree_used: bool) -> None:
     """이번 실행이 끝난 뒤 남은 잠긴 회차를 세어(기다무로 열 회차/대여권으로 받을 회차) 충전 주기와 함께 저장한다 — 설정의 다운로드 예정 목록에 보여 주려고.
-    충전 주기는 작품 정보의 값을 우선하고, 없으면 이번 실행에서 이용권을 조회했을 때 받은 값(없으면 0 = 모름)."""
+    충전 주기는 작품 정보의 값을 우선하고, 없으면 이번 실행에서 이용권을 조회했을 때 받은 값(없으면 0 = 모름).
+    waitfree_used: 이번에 기다무로 회차를 열었는가 — 그렇게 마지막 기다무 회차까지 열었으면 방금 저장한 다음 충전 시각을 지운다(자동/수동 공통)."""
     waitfree_left, rental_left = count_remaining_locked(plan.locked, series_item, opened)
     period = int(series_item.get("waitfree_period_by_minute") or 0) or int(getattr(client, "last_waitfree_period_minutes", 0) or 0)
     repository.set_kakao_waitfree_remaining(series_id, waitfree_left, rental_left, period)
+    if waitfree_used and waitfree_left == 0:
+        waitfree_sync.forget(series_id)  # 더 기다릴 잠긴 회차가 없다 — 시각이 남으면 정기 다운로드가 그때까지 이 작품을 건너뛴다
 
 
 async def _download_first_locked_with_waitfree(
@@ -327,9 +330,12 @@ class _LockedEpisodeOpener:
             return False, "기다무로 열 수 없는 회차입니다", False
         self.ticket = self.ticket or await self.client.ticket_info(self.series_id) or TicketInfo()
         if not self.ticket.waitfree_ready:
+            waitfree_sync.remember(self.series_id, self.ticket.waitfree_available_at)  # 아직 충전 전 — 자동 다운로드처럼 서버가 알려 준 다음 충전 시각을 저장한다(미뤄 둔 이전 시각이 남지 않게)
             return False, "잠김(대여권 필요)", False
         opened, reason, refused = await self.client.use_waitfree_ticket(row.episode.product_id)
         self.waitfree_spent = True
+        if opened:
+            waitfree_sync.remember(self.series_id, getattr(self.client, "last_waitfree_charged_at", None))  # 방금 썼으니 다음 충전 시각이 새로 생겼다(자동 다운로드와 같다)
         return opened, reason, refused
 
 
@@ -384,7 +390,7 @@ async def download_selected(
         await _download_selected_episode(client, series_id, row, number, folder, result, on_progress)
     opened = {*result.ticket_used, *result.rental_used}
     if opened:
-        _remember_remaining(client, series_id, series_item, plan, opened)  # 자동 다운로드처럼 설정의 다운로드 예정 목록에 쓰는 남은 회차 수를 이번에 연 회차만큼 줄여 저장한다
+        _remember_remaining(client, series_id, series_item, plan, opened, waitfree_used=bool(result.ticket_used))  # 자동 다운로드처럼 설정의 다운로드 예정 목록에 쓰는 남은 회차 수를 이번에 연 회차만큼 줄여 저장한다
     if result.downloaded:
         await write_series_metadata(series_item, series_id, folder, on_progress, await client.fetch_about(series_id))
     return result
