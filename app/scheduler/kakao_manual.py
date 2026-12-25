@@ -29,15 +29,23 @@ async def _start(slot: str, label: str, lock: asyncio.Lock, lock_label: str, bod
 
     async def _run() -> None:
         try:
-            if await asyncio.to_thread(repository.get_setting, "kakao_webtoons_enabled") != "1":
-                job_status.log_line(slot, "카카오웹툰 관리가 꺼져 있어 실행하지 않았습니다(설정 > 카카오웹툰 관리)")
-                job_status.finish(slot, success=False)
-                return
-            await run_guarded(label, slot, body)
+            await run_guarded(label, slot, _require_kakao_enabled(body))
         finally:
             lock.release()
 
     return asyncio.create_task(_run())
+
+
+def _require_kakao_enabled(body: Callable[[str], Awaitable[None]]) -> Callable[[str], Awaitable[None]]:
+    """카카오웹툰 관리가 켜져 있을 때만 body를 돌린다(설정 읽기 실패도 run_guarded가 상태를 마무리하도록 본문 안에서 확인)."""
+    async def checked(slot: str) -> None:
+        if await asyncio.to_thread(repository.get_setting, "kakao_webtoons_enabled") != "1":
+            job_status.log_line(slot, "카카오웹툰 관리가 꺼져 있어 실행하지 않았습니다(설정 > 카카오웹툰 관리)")
+            job_status.finish(slot, success=False)
+            return
+        await body(slot)
+
+    return checked
 
 
 async def start_gift_claim() -> asyncio.Task:

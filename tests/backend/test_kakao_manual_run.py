@@ -45,6 +45,13 @@ kakao_page_download.persist_refreshed_cookies = lambda client: None
 kakao_page_auth.check_login_confirmed = fake_login
 kakao_events.collect = fake_collect
 
+
+async def no_new_titles(*args, **kwargs):
+    return [], []
+
+
+report_job.collect_new_title_section = no_new_titles  # 거절을 확인하려고 리포트 버튼 함수를 부르므로, 혹시 시작돼도 실제 목록을 부르지 않게
+
 repository.upsert_new_kakao_webtoon(101, "구독작", status=repository.STATUS_ACTIVE)
 repository.upsert_new_kakao_webtoon(999, "남의작", status=repository.STATUS_UNSUBSCRIBED)
 repository.set_setting("kakao_webtoons_enabled", "1")
@@ -148,3 +155,66 @@ async def api():
 
 run(api())
 print("7) API OK")
+
+
+# Scenario: 이벤트 알림·선물 받기가 잠금을 잡고 있을 때, 다른 버튼의 거절 사유가 "정기"·"자동" 실행으로 잘못 안내되지 않는다
+async def wrong_reason():
+    from httpx import ASGITransport, AsyncClient
+
+    from app.main import app
+    discord_config.set_webhook_url("https://discord.test/hook")
+    gate = asyncio.Event()
+
+    async def slow(*args, **kwargs):
+        await gate.wait()
+        return [], True
+
+    original_collect, kakao_events.collect = kakao_events.collect, slow
+    original_load, kakao_page_auth.load_cookies = kakao_page_auth.load_cookies, lambda: {"k": "v"}
+    task = await kakao_manual.start_event_alert()
+    try:
+        await report_job.start_report_manual()
+    except JobBusy as e:
+        assert "정기" not in str(e) and "다운로드 리포트" in str(e), e
+    else:
+        raise AssertionError("JobBusy가 나야 한다")
+    gate.set()
+    await task
+    kakao_events.collect = original_collect
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as http:
+        async with kakao_page_download.download_lock:
+            res = await http.post("/api/kakao-manual/run", json={"series_id": 101, "numbers": [1], "use_rental_tickets": False})
+    assert res.status_code == 409 and "자동 다운로드" not in res.json()["detail"] and "선물 받기" in res.json()["detail"], res.json()
+    kakao_page_auth.load_cookies = original_load
+
+
+run(wrong_reason())
+print("8) 거절 사유 OK")
+
+# Scenario: 설정 읽기가 예외를 내도 상태가 "실행 중"에 멈추지 않고 다시 누를 수 있다
+original_get = repository.get_setting
+
+
+def broken(key, *args, **kwargs):
+    if key == "kakao_webtoons_enabled":
+        raise RuntimeError("DB 오류")
+    return original_get(key, *args, **kwargs)
+
+
+repository.get_setting = broken
+current["client"] = Client([])
+press(kakao_manual.start_gift_claim)
+assert state("kakao_gift")[0] == "error" and "DB 오류" in state("kakao_gift")[1], state("kakao_gift")
+repository.get_setting = original_get
+press(kakao_manual.start_gift_claim)
+assert state("kakao_gift")[0] == "success", state("kakao_gift")
+print("9) 설정 오류 OK")
+
+# Scenario: 디스코드 전송이 실패하면 오류로 남고, 알린 것으로 기록하지 않는다
+discord_notify.send_webhook_notification = discord_fake(sent, result=False)
+report_job.discord_notify.send_webhook_notification = discord_notify.send_webhook_notification
+current["events"] = ([kakao_events.Event("k2", "구독중", "구독작", "기획전", "선물", "https://page.kakao.com/y")], True)
+press(kakao_manual.start_event_alert)
+assert state("kakao_event")[0] == "error" and "k2" not in kakao_events._state.load()["sent"], state("kakao_event")
+print("10) 전송 실패 OK")
