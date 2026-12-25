@@ -120,6 +120,24 @@ async function saveStalledSetting() {
 
 document.getElementById("btn-save-stalled").addEventListener("click", saveStalledSetting);
 
+async function loadKakaoEventAlertSetting() {
+  try {
+    const data = await apiCall("/api/settings/kakao-event-alert");
+    document.getElementById("kakao-event-alert-toggle").checked = data.enabled;
+  } catch (e) {
+    document.getElementById("report-settings-save-result").textContent = e.message;
+  }
+}
+
+document.getElementById("kakao-event-alert-toggle").addEventListener("change", async (e) => {
+  try {
+    await apiCall("/api/settings/kakao-event-alert", { method: "POST", body: JSON.stringify({ enabled: e.target.checked }) });
+  } catch (err) {
+    alert(err.message);
+    e.target.checked = !e.target.checked; // 저장 실패하면 화면도 원래대로
+  }
+});
+
 async function loadReportSettings() {
   try {
     const data = await apiCall("/api/settings/report");
@@ -132,6 +150,7 @@ async function loadReportSettings() {
   }
   loadListAlertSetting();
   loadStalledSetting();
+  loadKakaoEventAlertSetting();
   loadViewerScanSettings();
 }
 

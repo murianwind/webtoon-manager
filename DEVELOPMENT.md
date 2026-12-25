@@ -514,3 +514,10 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 - **색 추가 규칙**: 규칙 안에 색을 직접 적지 말고 변수를 씁니다. 새 변수는 `:root`(라이트)와 다크 블록 **두 곳에** 정의합니다. 상태 배지·칩은 연한 배경(`--xxx-bg`)과 글자(`--xxx-fg`) 쌍입니다. 예외는 브랜드 색(`.platform-badge`, `.badge.new-episode`/`new-release`, `.kp-*` 상태 배지)뿐이며 어두운 배경에서도 흰 글자가 읽힙니다. 새 브랜드 색 클래스(예: 새 `.kp-*` 상태 배지)를 추가하면 `tests/js/test_dark_mode_css.js`의 `BRAND` 정규식에도 넣어야 테스트가 통과합니다.
 - **테스트**: `tests/js/test_dark_mode_css.js`가 CSS 글자를 읽어 (1) 라이트/다크 변수 이름이 맞는지, (2) 쓰는 변수가 모두 정의됐는지, (3) `:root` 밖에 색이 직접 적히지 않았는지, (4) `color-scheme` 선언을 확인합니다. jsdom은 색을 그리지 못하므로 실제 모양은 PC·모바일에서 눈으로 봐야 합니다.
 - **참고**: `--radius`는 `style.css`에서 쓰지만 정의가 없고(원래부터), `--nav-h`는 `10-tabs.js`가 값을 넣습니다. 둘 다 색이 아니라 이번 변경과 무관합니다.
+
+## 카카오 웹툰 이벤트 알림
+
+- **데이터**: `kakao_api.fetch_webtoon_events`(`view/v2/landing/event?category_uid=10`, 배너의 `scheme`), `fetch_landing_series_ids`(`view/v1/landing/series/list?reference=`). 둘 다 로그인 쿠키 없이 받는다.
+- **대조**(`app/kakao_events.py`): `scheme`이 `/landing/series/list`면 작품 번호로, `/webview/event?hash_uid=`면 배너 제목과 작품 제목(`title_key`)으로 맞춘다. 그 밖(리캡 등)은 무시한다.
+- **상태**(설정 `kakao_event_alert_state`): 보낸 키(`scheme|caption|series_id`)와 작품 모음 캐시(끝난 배너 것은 버림). 전송에 성공한 뒤에만 `remember`한다.
+- **시점**: "하루 한 번" 규칙은 `app/daily_schedule.py`의 `DailySchedule`이 맡고 `stalled_episodes.SCHEDULE`/`kakao_events.SCHEDULE`이 같이 쓴다. 새 일일 알림도 이것을 쓴다.
