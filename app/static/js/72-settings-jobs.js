@@ -41,6 +41,7 @@ async function loadSettingsPage() {
   loadKakaoPageCookieStatus();
   loadKakaoRentalAutoSetting();
   loadKakaoGiftClaimSetting();
+  loadKakaoEventAlertSetting();
   loadWaitfreeSyncSetting();
   loadDownloadPacing();
   loadDownloadRoots();

@@ -371,7 +371,7 @@
     </div>
     <div class="settings-card" id="settings-card-kakao">
       <div class="card-title"><h2>카카오웹툰 관리</h2><span class="help"><button type="button" class="help-btn" aria-label="카카오웹툰 관리 도움말" aria-expanded="false" aria-controls="help-text-1">?</button><span class="help-text" id="help-text-1" role="note" hidden>"웹툰 전체목록"/다운로드 리포트에 카카오웹툰을 같이 다룰지 정합니다. 카카오페이지 작품도 네이버처럼 "구독"하면 자동 다운로드 대상이 됩니다(로그인 쿠키가 필요합니다). 끄면 구독/제외 기록은 그대로 남고, 다시 켜면 돌아옵니다.</span></span></div>
-      <p id="kakao-no-webhook-hint" class="field-hint warn hidden">디스코드 웹훅이 설정되지 않아 로그인 풀림·신작·완결 알림은 받을 수 없습니다. 다운로드는 그대로 동작합니다(웹훅은 아래 "디스코드 설정"에서).</p>
+      <p id="kakao-no-webhook-hint" class="field-hint warn hidden">디스코드 웹훅이 설정되지 않아 로그인 풀림·신작·완결·이벤트 알림은 받을 수 없습니다. 다운로드는 그대로 동작합니다(웹훅은 아래 "디스코드 설정"에서).</p>
       <div class="field-group">
         <label class="checkbox-label">
           <input type="checkbox" id="kakao-webtoons-enabled-toggle" /> 카카오웹툰 관리하기
@@ -403,6 +403,14 @@
         <span class="help"><button type="button" class="help-btn" aria-label="카카오 선물 자동 받기 도움말" aria-expanded="false" aria-controls="help-text-kakao-gift">?</button><span class="help-text" id="help-text-kakao-gift" role="note" hidden>기본은 켜짐입니다. 자동 다운로드 직전에 카카오페이지 <strong>선물함</strong>에서 <strong>구독 중인 웹툰</strong>의 선물만 받고, 받은 것은 디스코드로 알립니다. 받은 이용권에는 유효기간이 있어서, "보유한 대여권 사용"이 꺼져 있으면 직접 보지 않는 한 만료될 수 있습니다. 수동 다운로드에서는 받지 않습니다.</span></span>
         </div>
         <span id="kakao-gift-claim-save-result" class="hint-inline"></span>
+      </div>
+
+      <div class="field-group" id="kakao-event-alert-group">
+        <div class="field-head">
+        <label class="checkbox-label"><input type="checkbox" id="kakao-event-alert-toggle" /> 카카오 웹툰 이벤트 알림</label>
+        <span class="help"><button type="button" class="help-btn" aria-label="카카오 웹툰 이벤트 알림 도움말" aria-expanded="false" aria-controls="help-text-kakao-event">?</button><span class="help-text" id="help-text-kakao-event" role="note" hidden>카카오페이지 <strong>이벤트 · 웹툰</strong>의 이벤트 중 웹툰 전체목록과 구독/구독해제 작품에 해당하는 것을 알립니다(제외됨 작품은 빼고, 같은 이벤트는 한 번만). 하루 한 번, "다운로드 리포트"의 "새 에피소드 발송 시간" 규칙에 맞춰 디스코드로 보냅니다. 별도 이벤트 페이지로 연결되는 배너는 배너 제목이 작품 제목과 같을 때만 알립니다. "카카오웹툰 관리하기"가 켜져 있어야 합니다.</span></span>
+        </div>
+        <span id="kakao-event-alert-save-result" class="hint-inline"></span>
       </div>
 
       <div class="field-group" id="waitfree-sync-group">
@@ -515,14 +523,6 @@
           <button id="btn-clear-list-alert">발송 시간 해제</button>
         </div>
         <p id="list-alert-quiet-hint" class="field-hint hidden">발송하지 않는 시간이 설정돼 있어서, 신규 웹툰과 새 에피소드는 하루 한 번 <strong>발송하지 않는 시간이 끝난 뒤 처음 나가는 다운로드 리포트</strong>에 같이 보냅니다(여러 시간대면 하루 중 가장 빠른 종료 시각 이후). 끝난 뒤 30분 안에 다운로드 리포트가 나가지 않으면 신규 웹툰과 새 에피소드만 묶어서 따로 보냅니다.</p>
-      </div>
-      <div class="field-group">
-        <div class="field-head">
-        <label class="checkbox-label">
-          <input type="checkbox" id="kakao-event-alert-toggle" /> 카카오 웹툰 이벤트 알림
-        </label>
-        <span class="help"><button type="button" class="help-btn" aria-label="카카오 웹툰 이벤트 알림 도움말" aria-expanded="false" aria-controls="help-text-kakao-event" >?</button><span class="help-text" id="help-text-kakao-event" role="note" hidden>카카오페이지 <strong>이벤트 · 웹툰</strong>의 이벤트 중 웹툰 전체목록과 구독/구독해제 작품에 해당하는 것을 알립니다(제외됨 작품은 빼고, 같은 이벤트는 한 번만). 하루 한 번, "새 에피소드 발송 시간" 규칙에 맞춰 보냅니다. 별도 이벤트 페이지로 연결되는 배너는 배너 제목이 작품 제목과 같을 때만 알립니다. 위쪽 "카카오웹툰 관리"가 켜져 있어야 합니다.</span></span>
-        </div>
       </div>
       <div class="field-group" id="stalled-group">
         <div class="field-head"><label for="stalled-days">회차가 늘지 않는 웹툰 알림 (일)</label><span class="help"><button type="button" class="help-btn" aria-label="회차가 늘지 않는 웹툰 알림 (일) 도움말" aria-expanded="false" aria-controls="help-text-17">?</button><span class="help-text" id="help-text-17" role="note" hidden>구독 중인 <strong>카카오페이지</strong> 웹툰 중 연재 중(완결·휴재 아님)인데 회차 수가 이 일수 이상 그대로인 작품을 하루 한 번 다운로드 리포트에 같이 알립니다. 발송하지 않는 시간이 있으면 끝난 뒤 처음 나가는 리포트에, 없으면 그날 첫 리포트에 나갑니다. 같은 작품은 회차가 다시 늘기 전까지 한 번만 알립니다. 0이면 끕니다(끈 뒤 다시 켜면 그때부터 처음 셉니다).</span></span></div>
