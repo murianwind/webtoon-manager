@@ -12,6 +12,7 @@ from app.config import get_settings
 db.get_connection()
 import app.main as m
 
+auth.LOGIN_RECHECK_DELAY_SECONDS = auth.LOGIN_RECHECK_UI_DELAY_SECONDS = 0   # 풀림이면 한 번 더 확인하는 대기(기본 30초/화면 3초)는 테스트에서 없앤다
 S = {"profile": "ok", "eps": None, "fail_list": False, "fail_images": False, "search": []}
 SERIES = "닥터 최태수"
 class FakeResp:
@@ -27,6 +28,7 @@ def ep(order, title, free=True, rent=False, hidden=False):
 def default_eps(): return [ep(1, "프롤로그"), ep(2, f"{SERIES} 1화"), ep(3, f"{SERIES} 2화"), ep(4, f"{SERIES} 3화", free=False, rent=True), ep(5, f"{SERIES} 4화", free=False)]
 def handler(method, url, params, data):
     if url.endswith("/user/get_profile"):
+        if S["profile"] == "out_once": S["profile"] = "ok"; return FakeResp(200, {"result_code": 401})   # 첫 확인만 풀림으로 나오는 일시적 응답 이상
         return FakeResp(200, {"result_code": 0, "profile": {"uid": 1}}) if S["profile"] == "ok" else (FakeResp(200, {"result_code": 401}) if S["profile"] == "out" else FakeResp(403))
     if "product/list" in url:
         if S["fail_list"]: return FakeResp(500)
@@ -166,6 +168,23 @@ async def main():
         S["profile"] = "out"
         r = (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).json()
         assert r["logged_in"] is False and len(alerts) == 1 and "만료" in alerts[0]
+        alerts.clear(); S["profile"] = "out_once"
+        assert (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).json()["logged_in"] is True and alerts == []                # 한 번만 풀림으로 나오면 알리지 않는다
+        r = (await c.post("/api/settings/kakao-page-login/check")).json(); assert r["logged_in"] is True and alerts == []
+        S["profile"] = "out_once"; r = (await c.post("/api/settings/kakao-page-login/check")).json(); assert r["logged_in"] is True and alerts == []   # 설정 화면의 로그인 확인도 같다
+        S["profile"] = "out"
+        slept, real_sleep = [], asyncio.sleep
+        async def rec_sleep(x): slept.append(x); await real_sleep(0)
+        asyncio.sleep, auth.LOGIN_RECHECK_DELAY_SECONDS, auth.LOGIN_RECHECK_UI_DELAY_SECONDS = rec_sleep, 11, 2
+        try:
+            r = (await c.post("/api/settings/kakao-page-login/check")).json(); assert r["logged_in"] is False and len(alerts) == 1                # 두 번 연속 풀림이면 알린다
+            assert [x for x in slept if x in (2, 11)] == [2], slept                                                                                  # 화면 요청(로그인 확인)은 짧게 기다린다 — 화면이 30초씩 멈추지 않게
+            slept.clear(); alerts.clear(); S["profile"] = "out"
+            assert (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).json()["logged_in"] is False
+            assert [x for x in slept if x in (2, 11)] == [2], slept                                                                                  # 분석도 마찬가지
+        finally:
+            asyncio.sleep, auth.LOGIN_RECHECK_DELAY_SECONDS, auth.LOGIN_RECHECK_UI_DELAY_SECONDS = real_sleep, 0, 0
+        alerts.clear(); S["profile"] = "out"; assert (await c.post("/api/settings/kakao-page-login/check")).json()["logged_in"] is False; alerts.clear()
         S["profile"] = "blocked"; assert (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).json()["logged_in"] is None
         S["profile"] = "ok"; S["fail_list"] = True
         assert (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).status_code == 502
@@ -221,6 +240,10 @@ async def main():
         S["fail_images"] = False; S["profile"] = "out"
         await c.post("/api/kakao-manual/run", json={"series_id": 111, "numbers": [1]}); st = await wait_manual(c)
         assert "로그인이 풀려" in "\n".join(st["log"]) and not list(folder.glob("*.zip"))
+        alerts.clear(); S["profile"] = "out_once"                                                           # 수동 받기: 첫 확인만 풀림이면 알림 없이 그대로 받는다
+        await c.post("/api/kakao-manual/run", json={"series_id": 111, "numbers": [1]}); st = await wait_manual(c)
+        assert "로그인이 풀려" not in "\n".join(st["log"]) and alerts == [] and len(list(folder.glob("*.zip"))) == 1
+        for f in folder.glob("*.zip"): f.unlink()
         S["profile"] = "ok"
         gate = asyncio.Event(); original = kp.download_selected
         async def slow(*a, **k): await gate.wait(); return await original(*a, **k)

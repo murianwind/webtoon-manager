@@ -26,6 +26,7 @@ def eps_for(spec, series_title):  # [(order, 부제목, free)] — 실제처럼 
 def handler(method, url, params, data):
     S["calls"] += 1
     if url.endswith("/user/get_profile"):
+        if S["profile"] == "out_once": S["profile"] = "ok"; return FakeResp(200, {"result_code": 401})   # 첫 확인만 풀림으로 나오는 일시적 응답 이상
         return FakeResp(200, {"result_code": 0, "profile": {"uid": 1}}) if S["profile"] == "ok" else FakeResp(200, {"result_code": 401})
     if "product/list" in url:
         info = S["series"].get(params["series_id"])
@@ -51,6 +52,7 @@ async def _nosleep(x): await _orig(0)
 asyncio.sleep = _nosleep; asyncio.sleep = _nosleep
 alerts = []
 async def fake_send(session, message): alerts.append(message)
+auth.LOGIN_RECHECK_DELAY_SECONDS = auth.LOGIN_RECHECK_UI_DELAY_SECONDS = 0   # 풀림이면 한 번 더 확인하는 대기(기본 30초/화면 3초)는 테스트에서 없앤다
 auth.discord_notify.send_webhook_notification = fake_send
 auth.discord_config.set_webhook_url("https://discord.com/api/webhooks/1/test")   # 실제처럼 웹훅이 있어야 쿠키 알림이 나간다(없으면 보내지도 기록하지도 않음)
 kakao_cover.fetch_official_cover_bytes = lambda sid, **k: b"\xff\xd8\xffcover"
@@ -104,5 +106,12 @@ async def main():
     await scheduler._download_kakao_subscriptions(settings, failures)
     assert len(list(KROOT.rglob("*.zip"))) == 3 + 3 + 25 + 2                                                    # 더 받을 게 없으면 그대로(작품B는 표식 + 3 + 5)
     print("3) 재실행 OK (남은 회차만 이어받고, 다 받았으면 새로 안 받음)")
+
+    # 4. 첫 확인만 풀림으로 나오면(일시적) 알리지 않고 건너뛰지도 않는다 — 구독 작품을 그대로 확인한다
+    alerts.clear(); before = (log_text().count("로그인이 풀려"), log_text().count("카카오페이지 다운로드 요약"))
+    S["profile"] = "out_once"
+    await scheduler._download_kakao_subscriptions(settings, [])
+    assert alerts == [] and (log_text().count("로그인이 풀려"), log_text().count("카카오페이지 다운로드 요약")) == (before[0], before[1] + 1)
+    print("4) 일시적 풀림 OK (알림 없이 그대로 진행)")
 asyncio.run(main())
 print("\n전부 통과")
