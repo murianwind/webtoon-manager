@@ -195,6 +195,21 @@ repository.set_kakao_downloaded_numbers(506, {1, 2, 3, 4, 5})
 run_runner(RunnerClient([ep(n) for n in range(1, 6)], ready=False)); assert nxt(506) is None     # 기다릴 잠긴 회차가 없으면 지운다(정기 다운로드가 그대로 확인)
 print("8b) 러너가 충전 시각을 저장/삭제 OK")
 
+# Scenario 8c: 수동 다운로드(download_selected)도 같은 충전 시각을 저장한다 — 안 그러면 자동 다운로드가 미뤄 둔 이전 시각(예: 로그인 실패로 30분 뒤)이 그대로 남는다
+def run_selected(client, numbers): return asyncio.run(kp.download_selected(client, series_id=506, title=None, numbers=numbers, download_root=tempfile.mkdtemp()))
+repository.set_kakao_downloaded_numbers(506, {1, 2, 3})
+repository.set_kakao_waitfree_next_at(506, "2026-10-13T09:37:00+00:00")                       # 자동 다운로드가 실패해서 미뤄 둔 시각
+r = run_selected(RunnerClient(eps_locked, ready=True, charged_at="2026-10-14T03:00:00+09:00"), [4])
+assert r.ticket_used == [4] and nxt(506) == "2026-10-13T18:00:00+00:00", (r.ticket_used, nxt(506))     # 기다무로 열었다: 사용 응답의 다음 충전 시각으로 바뀐다
+repository.set_kakao_waitfree_next_at(506, "2026-10-13T09:37:00+00:00")
+r = run_selected(RunnerClient(eps_locked, ready=False, available_at="2026-10-14T00:00:00+09:00"), [5])
+assert r.ticket_used == [] and nxt(506) == "2026-10-13T15:00:00+00:00", (r.ticket_used, nxt(506))     # 아직 충전 전이라 못 열었다: 서버가 알려 준 시각으로 바뀐다
+repository.set_kakao_waitfree_next_at(506, "2026-10-13T09:37:00+00:00")
+r = run_selected(RunnerClient(eps_locked, ready=True, charged_at=None), [4])
+assert r.ticket_used == [4] and nxt(506) == "2026-10-13T09:37:00+00:00"                          # 응답에 시각이 없으면 기존 값을 그대로 둔다
+repository.set_kakao_waitfree_next_at(506, None)                                                  # 뒤 시나리오(예정 목록)에 남지 않게
+print("8c) 수동 다운로드가 충전 시각을 저장 OK")
+
 # Scenario 9: 설정/목록 API와 스케줄러 등록
 async def api():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=m.app), base_url="http://test") as c:

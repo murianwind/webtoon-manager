@@ -327,9 +327,12 @@ class _LockedEpisodeOpener:
             return False, "기다무로 열 수 없는 회차입니다", False
         self.ticket = self.ticket or await self.client.ticket_info(self.series_id) or TicketInfo()
         if not self.ticket.waitfree_ready:
+            waitfree_sync.remember(self.series_id, self.ticket.waitfree_available_at)  # 아직 충전 전 — 자동 다운로드처럼 서버가 알려 준 다음 충전 시각을 저장한다(미뤄 둔 이전 시각이 남지 않게)
             return False, "잠김(대여권 필요)", False
         opened, reason, refused = await self.client.use_waitfree_ticket(row.episode.product_id)
         self.waitfree_spent = True
+        if opened:
+            waitfree_sync.remember(self.series_id, getattr(self.client, "last_waitfree_charged_at", None))  # 방금 썼으니 다음 충전 시각이 새로 생겼다(자동 다운로드와 같다)
         return opened, reason, refused
 
 
