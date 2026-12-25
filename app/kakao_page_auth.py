@@ -29,7 +29,8 @@ _ALERT_EXPIRED_KEY = "kakao_page_alert_expired_at"
 _ALERT_SOON_KEY = "kakao_page_alert_soon_at"
 _ALERT_INTERVAL_SECONDS = 24 * 3600
 _EXPIRY_WARNING_DAYS = 5
-LOGIN_RECHECK_DELAY_SECONDS = 30  # 로그인이 풀린 것으로 나오면 이만큼 기다렸다가 한 번 더 확인한다(일시적인 응답 이상으로 거짓 알림이 가지 않게)
+LOGIN_RECHECK_DELAY_SECONDS = 30  # 로그인이 풀린 것으로 나오면 이만큼 기다렸다가 한 번 더 확인한다(일시적인 응답 이상으로 거짓 알림이 가지 않게) — 스케줄러/수동 다운로드용
+LOGIN_RECHECK_UI_DELAY_SECONDS = 3  # 화면 요청(작품 분석, 설정의 로그인 확인)은 사용자가 기다리고 있어서 대기를 짧게 한다
 
 
 def parse_cookie_export(text: str) -> list[dict]:
@@ -119,14 +120,16 @@ def cookie_status(cookies: list[dict] | None, *, now: float | None = None) -> di
     }
 
 
-async def check_login_confirmed(client) -> bool | None:
+async def check_login_confirmed(client, *, delay_seconds: float | None = None) -> bool | None:
     """client.check_login()을 부르되, 풀림(False)으로 나오면 잠깐 뒤 한 번 더 확인해서 두 번 연속 풀림일 때만 False를 돌려준다.
-    두 번째가 로그인됨이면 True, 모름(None)이면 None(풀림으로 단정하지 않는다). 풀림이 아니면 다시 확인하지 않는다."""
+    두 번째가 로그인됨이면 True, 모름(None)이면 None(풀림으로 단정하지 않는다). 풀림이 아니면 다시 확인하지 않는다.
+    delay_seconds: 다시 확인하기 전 대기(기본 LOGIN_RECHECK_DELAY_SECONDS) — 사용자가 기다리는 화면 요청은 짧게 준다."""
     first = await client.check_login()
     if first is not False:
         return first
-    log.warning("카카오페이지 로그인이 풀린 것으로 보여 %d초 뒤 한 번 더 확인합니다", LOGIN_RECHECK_DELAY_SECONDS)
-    await asyncio.sleep(LOGIN_RECHECK_DELAY_SECONDS)
+    delay = LOGIN_RECHECK_DELAY_SECONDS if delay_seconds is None else delay_seconds
+    log.warning("카카오페이지 로그인이 풀린 것으로 보여 %s초 뒤 한 번 더 확인합니다", delay)
+    await asyncio.sleep(delay)
     second = await client.check_login()
     log.warning("카카오페이지 로그인 재확인 결과: %s", {True: "로그인됨(일시적이었음)", False: "여전히 풀림", None: "확인하지 못함"}[second])
     return second

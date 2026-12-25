@@ -74,7 +74,7 @@ async def check_kakao_page_login():
         client = kakao_page_download.client_from_saved_cookies(session, settings.request_timeout_seconds)
         if client is None:
             raise HTTPException(status_code=400, detail="저장된 카카오페이지 쿠키가 없습니다. 먼저 쿠키를 붙여넣어 저장해주세요.")
-        logged_in = await kakao_page_auth.check_login_confirmed(client)
+        logged_in = await kakao_page_auth.check_login_confirmed(client, delay_seconds=kakao_page_auth.LOGIN_RECHECK_UI_DELAY_SECONDS)
         kakao_page_download.persist_refreshed_cookies(client)
         status = kakao_page_auth.cookie_status(kakao_page_auth.load_cookies())
         await kakao_page_auth.notify_if_needed(session, logged_in, status["days_left"])
@@ -145,7 +145,7 @@ async def _load_analysis_inputs(settings, series_id: int):
         cookie_saved = bool(client.cookies)  # 저장된 쿠키가 있는 클라이언트만 쿠키 값을 갖는다(익명은 빈 값)
         logged_in: bool | None = None
         if cookie_saved:
-            logged_in = await kakao_page_auth.check_login_confirmed(client)
+            logged_in = await kakao_page_auth.check_login_confirmed(client, delay_seconds=kakao_page_auth.LOGIN_RECHECK_UI_DELAY_SECONDS)
             status = kakao_page_auth.cookie_status(kakao_page_auth.load_cookies())
             await kakao_page_auth.notify_if_needed(session, logged_in, status["days_left"])
         listing = await client.list_episodes(series_id)

@@ -161,6 +161,9 @@ async def t4b():
             slept.clear(); client = Scripted(*results)
             assert await auth.check_login_confirmed(client) is expected, results
             assert client.calls == calls and slept == naps, (results, client.calls, slept)
+        slept.clear(); client = Scripted(False, False)                                              # 화면 요청은 대기를 줄여 받을 수 있다
+        assert await auth.check_login_confirmed(client, delay_seconds=2) is False and slept == [2]
+        assert 0 < auth.LOGIN_RECHECK_UI_DELAY_SECONDS <= 5                                         # 화면용 대기는 짧다
     finally:
         asyncio.sleep = _nosleep
         auth.LOGIN_RECHECK_DELAY_SECONDS = 30
