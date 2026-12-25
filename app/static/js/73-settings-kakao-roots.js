@@ -102,8 +102,16 @@ function waitfreeExtraText(item) {
   return parts.join(" · ");
 }
 
-// 정렬 상태 — key: "" (서버 순서 = 남은 시간이 짧은 순) | "due" | "last", direction: 1 오름차순 | -1 내림차순
-const WAITFREE_SORT_LABELS = { due: "남은 시간 순", last: "마지막 회차 다운로드 순" };
+// 제목 옆에 붙이는 충전 주기 이름("1일 기다무", "3시간 기다무") — 모르면 빈 문자열
+function waitfreePeriodLabel(minutes) {
+  if (!minutes) return "";
+  if (minutes % 1440 === 0) return `${minutes / 1440}일 기다무`;
+  if (minutes % 60 === 0) return `${minutes / 60}시간 기다무`;
+  return `${minutes}분 기다무`;
+}
+
+// 정렬 상태 — key: "" (서버 순서 = 남은 시간이 짧은 순) | "due" | "last" | "period", direction: 1 오름차순 | -1 내림차순
+const WAITFREE_SORT_LABELS = { due: "남은 시간 순", last: "마지막 회차 다운로드 순", period: "기다무 주기 순" };
 let waitfreeSortKey = "";
 let waitfreeSortDirection = 1;
 let waitfreeItems = [];
@@ -112,13 +120,14 @@ function waitfreeTime(iso) {
   return iso ? new Date(iso).getTime() : null;
 }
 
-// 고른 기준으로 정렬한 새 배열. 마지막 회차 시각을 모르는 작품은 방향과 관계없이 맨 아래(그들끼리는 남은 시간 순).
+// 고른 기준으로 정렬한 새 배열. 그 기준의 값을 모르는 작품은 방향과 관계없이 맨 아래(그들끼리는 남은 시간 순). 값이 같으면 남은 시간 순.
 function sortedWaitfreeItems(items, key, direction) {
   const byDue = (a, b) => waitfreeTime(a.due_at) - waitfreeTime(b.due_at);
   if (!key) return [...items];
   if (key === "due") return [...items].sort((a, b) => direction * byDue(a, b));
-  const known = items.filter((x) => x.last_at).sort((a, b) => direction * (waitfreeTime(a.last_at) - waitfreeTime(b.last_at)) || byDue(a, b));
-  const unknown = items.filter((x) => !x.last_at).sort(byDue);
+  const valueOf = key === "last" ? (x) => waitfreeTime(x.last_at) : (x) => x.period_minutes || null;
+  const known = items.filter((x) => valueOf(x) !== null).sort((a, b) => direction * (valueOf(a) - valueOf(b)) || byDue(a, b));
+  const unknown = items.filter((x) => valueOf(x) === null).sort(byDue);
   return [...known, ...unknown];
 }
 
@@ -137,7 +146,8 @@ function renderWaitfreeSchedule() {
   for (const item of sortedWaitfreeItems(waitfreeItems, waitfreeSortKey, waitfreeSortDirection)) {
     const li = document.createElement("li");
     const seconds = Math.round((new Date(item.due_at).getTime() - Date.now()) / 1000);
-    li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title"><a href="${escapeHtml(kakaoContentUrl(item.title_id))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a></span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
+    const period = waitfreePeriodLabel(item.period_minutes);
+    li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title"><a href="${escapeHtml(kakaoContentUrl(item.title_id))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a>${period ? ` <span class="waitfree-period">${escapeHtml(period)}</span>` : ""}</span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
     list.appendChild(li);
   }
   document.getElementById("waitfree-schedule-empty").classList.toggle("hidden", waitfreeItems.length > 0);
