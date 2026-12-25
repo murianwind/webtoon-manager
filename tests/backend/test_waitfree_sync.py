@@ -193,6 +193,17 @@ r = run_runner(RunnerClient(eps_locked, ready=True, charged_at="2026-10-14T03:00
 assert r.ticket_used == 4 and nxt(506) == "2026-10-13T18:00:00+00:00", (r.ticket_used, nxt(506))   # 기다무로 열었다: 사용 응답의 다음 충전 시각을 저장
 repository.set_kakao_downloaded_numbers(506, {1, 2, 3, 4, 5})
 run_runner(RunnerClient([ep(n) for n in range(1, 6)], ready=False)); assert nxt(506) is None     # 기다릴 잠긴 회차가 없으면 지운다(정기 다운로드가 그대로 확인)
+# 자동 다운로드로 마지막 기다무 회차를 열었으면 충전 시각을 저장하지 않고 지운다 — 남으면 정기 다운로드가 그 시각까지 작품을 건너뛰어 새 무료 회차가 늦어진다
+repository.set_kakao_downloaded_numbers(506, {1, 2, 3})
+repository.set_kakao_waitfree_next_at(506, "2026-10-13T09:37:00+00:00")
+r = run_runner(RunnerClient([ep(1), ep(2), ep(3), ep(4, True)], ready=True, charged_at="2026-10-14T03:00:00+09:00"))
+assert r.ticket_used == 4 and nxt(506) is None, (r.ticket_used, nxt(506))
+# 열었지만 이미지 받기에 실패해도 지운다 — 이미 열린 회차는 다음 정기 다운로드가 바로 다시 받아야 한다
+class BrokenImageClient(RunnerClient):
+    async def download_image(self, url): return None
+repository.set_kakao_downloaded_numbers(506, {1, 2, 3})
+r = run_runner(BrokenImageClient([ep(1), ep(2), ep(3), ep(4, True)], ready=True, charged_at="2026-10-14T03:00:00+09:00"))
+assert r.ticket_used == 4 and r.failed == 4 and nxt(506) is None, (r.ticket_used, r.failed, nxt(506))
 print("8b) 러너가 충전 시각을 저장/삭제 OK")
 
 # Scenario 8c: 수동 다운로드(download_selected)도 같은 충전 시각을 저장한다 — 안 그러면 자동 다운로드가 미뤄 둔 이전 시각(예: 로그인 실패로 30분 뒤)이 그대로 남는다
