@@ -10,6 +10,7 @@ const text = m ? m[2].replace(/<[^>]+>/g, "") : "";
 ok(/새로 로그인/.test(text) && /끊길 수/.test(text), "새로 로그인하면 쿠키가 끊길 수 있다는 안내가 있다");
 ok(/시크릿|별도.{0,6}프로필/.test(text), "시크릿 창이나 별도 프로필에서 받으라는 권장이 있다");
 ok(/로그아웃|다시 로그인/.test(text) && /export/.test(text), "export한 뒤에는 그 브라우저에서 로그아웃/재로그인하지 않는다는 안내가 있다");
+ok(/30초/.test(text) && /3초/.test(text), "재확인 대기가 자동 실행·다운로드는 30초, 화면에서 확인할 때는 3초라고 적혀 있다");
 ok(/Cookie-Editor/.test(text) && /디스코드/.test(text), "기존 안내(Cookie-Editor, 디스코드 알림)는 그대로 있다");
 ok(!/SECRET/.test(text), "도움말에 비밀 값이 없다");
 done();
