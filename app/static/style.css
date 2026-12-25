@@ -295,6 +295,7 @@ input[type="checkbox"]:focus-visible {
 .waitfree-title { flex: 1; }
 .waitfree-title a { color: inherit; text-decoration: none; }  /* 웹툰 전체 목록의 제목 링크(.webtoon-card-title a)와 같은 모양 */
 .waitfree-title a:hover { text-decoration: underline; }
+.waitfree-period { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 4px; background: var(--neutral-bg); color: var(--muted); font-size: 11px; white-space: nowrap; }
 .waitfree-left { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .waitfree-extra { color: var(--muted); font-size: 12px; }
 /* 웹툰 목록: 요일별 탭, 더 보기 */

@@ -62,6 +62,8 @@ v = seed(10, NEXT, 10, 2, 1440)
 due = datetime.fromisoformat(v["due_at"])
 assert (v["waitfree_left"], v["rental_left"]) == (10, 2) and datetime.fromisoformat(v["last_at"]) == due + timedelta(days=9), v
 v = seed(11, NEXT, 1, 0, 0); assert v["last_at"] == v["due_at"], "한 회차 남았으면 주기를 몰라도 받기 시작하는 시각이 마지막"
+assert seed(16, NEXT, 1, 0, 180)["period_minutes"] == 180, "화면에 주기를 넘긴다"
+assert seed(17, NEXT, 1, 0, 0)["period_minutes"] == 0, "모르는 주기는 0"
 v = seed(12, NEXT, 3, 0, 0); assert v["last_at"] is None and v["waitfree_left"] == 3, "여러 회차인데 주기를 모르면 마지막 시각은 모른다"
 v = seed(13, NEXT, 0, 2, 1440); assert v["last_at"] is None and v["waitfree_left"] == 0 and v["rental_left"] == 2, "기다무 회차가 없으면 마지막 시각 없음"
 repository.upsert_new_kakao_webtoon(15, "작품"); waitfree_sync.remember(15, NEXT)
@@ -75,5 +77,6 @@ async def api():
         by_id = {i["title_id"]: i for i in data["items"]}
         assert by_id[10]["waitfree_left"] == 10 and by_id[10]["rental_left"] == 2 and by_id[10]["last_at"], by_id[10]
         assert by_id[15]["waitfree_left"] is None and by_id[15]["last_at"] is None, by_id[15]
+        assert by_id[16]["period_minutes"] == 180 and by_id[15]["period_minutes"] == 0, (by_id[16], by_id[15])
 asyncio.run(api())
 print("ALL OK")
