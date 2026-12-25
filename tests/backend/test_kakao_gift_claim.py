@@ -61,6 +61,14 @@ def claim(site, series_ids=frozenset({101, 102})):
     return run(kakao_gifts.claim_for_subscribed(client_for(site), None, set(series_ids)))
 
 
+# Scenario: 실제 선물함 응답 모양(2026-12-26 확인, 선물 번호만 가짜)을 그대로 읽는다
+real = {"result_code": 0, "result": {"num_receivable_ticket": 1, "list": [{
+    "series_id": 64612703, "title": "나 혼자만 레벨업 : 라그나로크",
+    "service_property": {"today_gift": {"today_gift_uid": 1, "ticket_type": "RT06", "ticket_count": 1, "is_received": False, "series_id": 64612703}}}]}}
+site = Site([], recheck=(200, real)); site.lists = 1
+assert run(client_for(site).today_gifts()) == [client_module.TodayGift(1, 64612703, "나 혼자만 레벨업 : 라그나로크", 1)]
+print("0) 실제 응답 모양 OK")
+
 # Scenario: 구독중인 작품의 아직 안 받은 선물만 받고, 디스코드 메시지 하나로 모아 알린다
 site = Site([gift(1, 101, "구독작", 2), gift(2, 999, "남의작"), gift(3, 102, "둘째작"), gift(4, 101, "구독작", received=True)])
 assert [g.uid for g in claim(site)] == [1, 3]
