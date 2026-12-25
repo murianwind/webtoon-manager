@@ -19,14 +19,17 @@ def gift(uid, series_id, title, count=1, received=False):
 class Site:
     """선물 목록(GET)과 받기(POST)만 흉내 내는 가짜 카카오페이지. answers[uid]: 받기 응답(None이면 응답 끊김), applies[uid]: 실제로 받아지는지."""
 
-    def __init__(self, gifts, answers=None, applies=None, list_status=200):
+    def __init__(self, gifts, answers=None, applies=None, list_status=200, recheck=None):
+        self.recheck = recheck  # 두 번째 조회부터 대신 돌려줄 (상태, 본문)
         self.gifts, self.answers, self.applies = gifts, answers or {}, applies or {}
         self.list_status, self.posts, self.lists = list_status, [], 0
 
     def get(self, url, params=None, **kwargs):
         assert url == client_module.TODAY_GIFT_LIST_URL and params == {"category_uid": 10}, (url, params)
         self.lists += 1
-        return AsyncResponse(self.list_status, {"result_code": 0, "list": self.gifts})
+        if self.lists > 1 and self.recheck:
+            return AsyncResponse(*self.recheck)
+        return AsyncResponse(self.list_status, {"list": self.gifts})
 
     def post(self, url, data=None, **kwargs):
         assert url == client_module.TODAY_GIFT_CLAIM_URL, url
@@ -83,6 +86,13 @@ for answer in (None, {}):
     site = Site([gift(1, 101, "구독작")], answers={1: answer}, applies={1: False})
     assert claim(site) == [] and len(site.posts) == 1 and sent == [], (answer, site.posts)
 print("4) 확인 OK")
+
+# Scenario: 재조회가 오류 응답이거나 그 선물이 목록에 없으면 받은 것으로 세지 않는다(받은 선물은 is_received=true로 목록에 남는다)
+for recheck in ((200, {"result_code": -1, "list": []}), (500, {}), (200, {"result_code": 0, "list": []})):
+    site = Site([gift(1, 101, "구독작")], answers={1: None}, recheck=recheck)
+    assert claim(site) == [] and len(site.posts) == 1 and sent == [], (recheck, site.posts, sent)
+    assert any("확인하지 못했습니다" in line for line in logs), logs
+print("4-1) 재조회 오류 OK")
 
 # Scenario: 선물 목록을 못 받으면 아무것도 보내지 않고 로그만 남긴다
 site = Site([gift(1, 101, "구독작")], list_status=500)

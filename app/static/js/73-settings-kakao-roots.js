@@ -31,7 +31,7 @@ async function loadKakaoGiftClaimSetting() {
     const data = await apiCall("/api/settings/kakao-gift-claim");
     document.getElementById("kakao-gift-claim-toggle").checked = data.enabled;
   } catch (e) {
-    document.getElementById("kakao-rental-auto-save-result").textContent = e.message;
+    document.getElementById("kakao-gift-claim-save-result").textContent = e.message;
   }
 }
 

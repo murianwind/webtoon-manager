@@ -526,5 +526,5 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 ## 카카오 선물 자동 받기
 
 - 목록: `GET /api/gateway/api/v8/store/today_gift/list?category_uid=10` — `list[].service_property.today_gift`의 `today_gift_uid`, `series_id`, `ticket_count`, `is_received`(2026-12-25 브라우저에서 확인).
-- 받기: `POST /api/gateway/api/v1/ticket/free`, 폼 `uid`, `series_id`, `type=TODAY_GIFT`(브라우저에서 요청만 확인, **응답 형식은 확인하지 못함** — `result_code`가 없으면 목록을 다시 조회해 판단).
+- 받기: `POST /api/gateway/api/v1/ticket/free`, 폼 `uid`, `series_id`, `type=TODAY_GIFT`(브라우저에서 요청만 확인, **응답 형식은 확인하지 못함** — `result_code`가 없으면 목록을 다시 조회해 그 선물의 `is_received`로 판단. 받은 선물은 목록에 남음).
 - 코드: `app/kakao_gifts.py`, `KakaoPageClient.today_gifts/claim_gift`, 호출은 `_download_kakao_subscriptions`(정기 실행 구분일 때만).
