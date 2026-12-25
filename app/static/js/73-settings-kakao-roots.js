@@ -26,6 +26,24 @@ async function loadKakaoPageCookieStatus() {
 
 // ── 대여권 자동 사용 설정(기본 꺼짐) ────────────────────────────
 
+async function loadKakaoGiftClaimSetting() {
+  try {
+    const data = await apiCall("/api/settings/kakao-gift-claim");
+    document.getElementById("kakao-gift-claim-toggle").checked = data.enabled;
+  } catch (e) {
+    document.getElementById("kakao-rental-auto-save-result").textContent = e.message;
+  }
+}
+
+document.getElementById("kakao-gift-claim-toggle").addEventListener("change", async (e) => {
+  try {
+    await apiCall("/api/settings/kakao-gift-claim", { method: "POST", body: JSON.stringify({ enabled: e.target.checked }) });
+  } catch (err) {
+    alert(err.message);
+    e.target.checked = !e.target.checked; // 저장 실패하면 화면도 원래대로
+  }
+});
+
 async function loadKakaoRentalAutoSetting() {
   try {
     const data = await apiCall("/api/settings/kakao-rental-ticket-auto-use");

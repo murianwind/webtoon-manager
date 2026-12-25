@@ -15,7 +15,7 @@ from app import (
     download_roots,
     repository,
 )
-from app import discord_config, download_pacing, kakao_events, kakao_page_download, list_alert, report_dispatch, stalled_episodes, viewer_scan, waitfree_sync
+from app import discord_config, download_pacing, kakao_events, kakao_gifts, kakao_page_download, list_alert, report_dispatch, stalled_episodes, viewer_scan, waitfree_sync
 from app import webtoon_server_client
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from app.config import get_settings
@@ -496,3 +496,19 @@ async def lookup_webtoon_server_reader_url(title: str, platform: str = "naver"):
     async with aiohttp.ClientSession() as session:
         url = await webtoon_server_client.fetch_reader_url(session, server_url, safe_title, settings.request_timeout_seconds)
     return {"url": url}
+
+
+class KakaoGiftClaimSetting(BaseModel):
+    enabled: bool
+
+
+@router.get("/settings/kakao-gift-claim", response_model=KakaoGiftClaimSetting)
+async def get_kakao_gift_claim_setting():
+    """카카오 선물 자동 받기 켜기/끄기(기본 켜짐)."""
+    return KakaoGiftClaimSetting(enabled=await asyncio.to_thread(kakao_gifts.is_enabled))
+
+
+@router.post("/settings/kakao-gift-claim", response_model=KakaoGiftClaimSetting)
+async def set_kakao_gift_claim_setting(payload: KakaoGiftClaimSetting):
+    await asyncio.to_thread(kakao_gifts.set_enabled, payload.enabled)
+    return await get_kakao_gift_claim_setting()

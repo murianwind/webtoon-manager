@@ -40,6 +40,7 @@ async function loadSettingsPage() {
   loadKakaoWebtoonsEnabledToggle();
   loadKakaoPageCookieStatus();
   loadKakaoRentalAutoSetting();
+  loadKakaoGiftClaimSetting();
   loadWaitfreeSyncSetting();
   loadDownloadPacing();
   loadDownloadRoots();

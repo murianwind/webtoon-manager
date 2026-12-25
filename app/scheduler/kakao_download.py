@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import aiohttp
 
-from app import discord_bot, discord_notify, download_pacing, download_roots, job_status, kakao_page_auth, kakao_page_download, repository, stalled_episodes, waitfree_sync
+from app import discord_bot, discord_notify, download_pacing, download_roots, job_status, kakao_gifts, kakao_page_auth, kakao_page_download, repository, stalled_episodes, waitfree_sync
 
 log = logging.getLogger(__name__)
 
@@ -152,6 +152,16 @@ def _kakao_download_summary(total: int, results: list, use_rental_tickets: bool)
     return "카카오페이지 다운로드 요약 — " + " / ".join(parts)
 
 
+async def _claim_gifts(client, session) -> None:
+    """구독 중인 작품의 선물을 받는다. 선물 받기가 실패해도 다운로드는 그대로 진행한다."""
+    active = {w["title_id"] for w in repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE)}
+    try:
+        await kakao_gifts.claim_for_subscribed(client, session, active)
+    except Exception as e:
+        log.error("카카오페이지 선물 받기 중 예외: %s", e)
+        job_status.log_download(f"카카오 선물 받기 중 오류: {e}")
+
+
 async def _download_kakao_subscriptions(
     settings, failures: list[dict], *, skip_waiting: bool = False, now: datetime | None = None, only: list[dict] | None = None,
     trigger_type: str = repository.JOB_TRIGGER_SCHEDULED,
@@ -159,7 +169,12 @@ async def _download_kakao_subscriptions(
     """구독 중인 카카오페이지 작품을 폴더 규칙으로 받는다(이미 받은 회차는 다시 받지 않는다).
     폴더 규칙: 폴더 없음 → 받은 회차 기록이 있으면 기록에 없는 회차만, 기록도 없으면 처음부터 /
     파일 여러 개 → 누락 회차 / 파일 1개 → 그 이후. 다운로드 스케줄의 대상에 카카오페이지가 들어 있을 때만 불리고,
-    로그인 쿠키가 없거나 로그인이 풀려 있으면 받지 않고(풀림은 디스코드로 알림) 건너뛴다."""
+    로그인 쿠키가 없거나 로그인이 풀려 있으면 받지 않고(풀림은 디스코드로 알림) 건너뛴다.
+    자동 실행이면 받기 전에 구독 중인 작품의 선물함 선물을 먼저 받는다(받을 작품이 모두 충전 대기여도)."""
+    claim_gifts = (
+        trigger_type == repository.JOB_TRIGGER_SCHEDULED and kakao_gifts.is_enabled()
+        and bool(repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE))
+    )
     subscribed = list(only) if only is not None else repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE)
     if skip_waiting:
         # 기다무 충전 시각에 맞춰 받기가 켜져 있으면, 충전 시각 전인 작품은 정기 다운로드가 건너뛴다(그 시각에 맞춰 따로 받는다). 수동 실행은 건너뛰지 않는다.
@@ -168,7 +183,7 @@ async def _download_kakao_subscriptions(
         if waiting:
             subscribed = [w for w in subscribed if w not in waiting]
             job_status.log_download(f"충전 시각 전인 기다무 작품 {len(waiting)}개는 건너뜁니다(충전 시각에 맞춰 따로 받습니다)")
-    if not subscribed:
+    if not subscribed and not claim_gifts:
         return []
 
     async with kakao_page_download.download_lock:
@@ -184,6 +199,12 @@ async def _download_kakao_subscriptions(
             await kakao_page_auth.notify_if_needed(session, logged_in, status["days_left"])
             if logged_in is False:
                 job_status.log_download("카카오페이지 로그인이 풀려 있어서 건너뜁니다(쿠키를 다시 붙여넣어 주세요)")
+                return []
+
+            if claim_gifts:
+                await _claim_gifts(client, session)
+                kakao_page_download.persist_refreshed_cookies(client)
+            if not subscribed:
                 return []
 
             use_rental_tickets = repository.is_kakao_rental_ticket_auto_use_enabled()
