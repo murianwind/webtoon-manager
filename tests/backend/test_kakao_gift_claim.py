@@ -29,7 +29,8 @@ class Site:
         self.lists += 1
         if self.lists > 1 and self.recheck:
             return AsyncResponse(*self.recheck)
-        return AsyncResponse(self.list_status, {"list": self.gifts})
+        # 실제 응답 모양: 목록은 result 안에 있다(2026-12-26 카카오페이지에서 확인)
+        return AsyncResponse(self.list_status, {"result_code": 0, "result": {"list": self.gifts}})
 
     def post(self, url, data=None, **kwargs):
         assert url == client_module.TODAY_GIFT_CLAIM_URL, url
@@ -60,6 +61,14 @@ def claim(site, series_ids=frozenset({101, 102})):
     return run(kakao_gifts.claim_for_subscribed(client_for(site), None, set(series_ids)))
 
 
+# Scenario: 실제 선물함 응답 모양(2026-12-26 확인, 선물 번호만 가짜)을 그대로 읽는다
+real = {"result_code": 0, "result": {"num_receivable_ticket": 1, "list": [{
+    "series_id": 64612703, "title": "나 혼자만 레벨업 : 라그나로크",
+    "service_property": {"today_gift": {"today_gift_uid": 1, "ticket_type": "RT06", "ticket_count": 1, "is_received": False, "series_id": 64612703}}}]}}
+site = Site([], recheck=(200, real)); site.lists = 1
+assert run(client_for(site).today_gifts()) == [client_module.TodayGift(1, 64612703, "나 혼자만 레벨업 : 라그나로크", 1)]
+print("0) 실제 응답 모양 OK")
+
 # Scenario: 구독중인 작품의 아직 안 받은 선물만 받고, 디스코드 메시지 하나로 모아 알린다
 site = Site([gift(1, 101, "구독작", 2), gift(2, 999, "남의작"), gift(3, 102, "둘째작"), gift(4, 101, "구독작", received=True)])
 assert [g.uid for g in claim(site)] == [1, 3]
@@ -88,7 +97,7 @@ for answer in (None, {}):
 print("4) 확인 OK")
 
 # Scenario: 재조회가 오류 응답이거나 그 선물이 목록에 없으면 받은 것으로 세지 않는다(받은 선물은 is_received=true로 목록에 남는다)
-for recheck in ((200, {"result_code": -1, "list": []}), (500, {}), (200, {"result_code": 0, "list": []})):
+for recheck in ((200, {"result_code": -1, "result": {"list": []}}), (500, {}), (200, {"result_code": 0, "result": {"list": []}})):
     site = Site([gift(1, 101, "구독작")], answers={1: None}, recheck=recheck)
     assert claim(site) == [] and len(site.posts) == 1 and sent == [], (recheck, site.posts, sent)
     assert any("확인하지 못했습니다" in line for line in logs), logs
@@ -97,6 +106,11 @@ print("4-1) 재조회 오류 OK")
 # Scenario: 선물 목록을 못 받으면 아무것도 보내지 않고 로그만 남긴다
 site = Site([gift(1, 101, "구독작")], list_status=500)
 assert claim(site) == [] and site.posts == [] and any("선물" in line for line in logs), logs
+assert any("HTTP 500" in line for line in logs), logs
+# 오류 코드나 모르는 응답 모양도 로그에 이유가 남는다
+for body, reason in (({"result_code": -401}, "result_code=-401"), ({"result_code": 0}, "목록 없음")):
+    site = Site([], recheck=(200, body)); site.lists = 1
+    assert claim(site) == [] and any(reason in line for line in logs), (body, logs)
 print("5) 목록 실패 OK")
 
 # Scenario: 정기 자동 다운로드는 다운로드 전에 받고, 수동 실행이나 설정을 끈 경우에는 받지 않는다

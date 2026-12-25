@@ -85,6 +85,7 @@ class KakaoPageClient:
         self._encrypted_image_keys: dict[str, str | None] = {}  # 암호화된 이미지의 주소 → decryptKey(없으면 None). viewer_image_urls가 채우고 download_image가 푼다
         self.last_failure: str | None = None  # 가장 최근 받기 실패의 원인(화면 로그 한 줄에 붙인다). 새 회차를 받기 시작할 때 지운다
         self.last_waitfree_charged_at: str | None = None  # 가장 최근 기다무 사용 응답이 알려 준 다음 충전 시각(waitfree_charged_at)
+        self.gift_list_problem: str = ""  # 선물함 목록을 못 받은 이유(로그용)
         self.last_waitfree_period_minutes: int = 0  # 가장 최근 이용권 조회가 알려 준 기다무 충전 주기(분) — 못 받았으면 0
 
     def _headers(self, *, image: bool = False, post: bool = False) -> dict:
@@ -246,11 +247,15 @@ class KakaoPageClient:
         return False, f"대여권 사용 결과를 확인하지 못했습니다(HTTP {status}) — 다시 시도하지 않습니다", count, True
 
     async def _gift_entries(self) -> list[tuple[dict, str]] | None:
-        """선물함(웹툰)의 (선물 정보, 작품 제목) 전체(받은 것 포함). 못 받았거나 오류 응답이면 None(정상 목록 응답에는 result_code가 없을 수 있다)."""
-        _, data = await self._request_json("GET", TODAY_GIFT_LIST_URL, params={"category_uid": TODAY_GIFT_WEBTOON_CATEGORY}, label="선물함 목록")
-        if not data or data.get("result_code", 0) != 0 or not isinstance(data.get("list"), list):
+        """선물함(웹툰)의 (선물 정보, 작품 제목) 전체(받은 것 포함). 못 받았거나 오류 응답이면 None이고 이유를 gift_list_problem에 남긴다. 목록은 result 안에 있다."""
+        status, data = await self._request_json("GET", TODAY_GIFT_LIST_URL, params={"category_uid": TODAY_GIFT_WEBTOON_CATEGORY}, label="선물함 목록")
+        code = data.get("result_code") if isinstance(data, dict) else None
+        result = data.get("result") if isinstance(data, dict) else None
+        items = result.get("list") if isinstance(result, dict) else None
+        if code != 0 or not isinstance(items, list):
+            self.gift_list_problem = f"HTTP {status if status is not None else '응답 없음'}, result_code={code}" + ("" if isinstance(items, list) else ", 목록 없음")
             return None
-        return [((item.get("service_property") or {}).get("today_gift") or {}, item.get("title") or "") for item in data["list"]]
+        return [((item.get("service_property") or {}).get("today_gift") or {}, item.get("title") or "") for item in items]
 
     async def today_gifts(self) -> list[TodayGift] | None:
         """선물함(웹툰)의 아직 안 받은 선물 목록. 못 받았으면 None."""

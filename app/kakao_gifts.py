@@ -25,7 +25,7 @@ async def claim_for_subscribed(client: KakaoPageClient, session, series_ids: set
     """series_ids(구독중 작품)의 안 받은 선물을 받는다. 받은 선물 목록을 돌려준다."""
     gifts = await client.today_gifts()
     if gifts is None:
-        job_status.log_download("카카오 선물함 목록을 받지 못해 선물 받기를 건너뜁니다")
+        job_status.log_download(f"카카오 선물함 목록을 받지 못해 선물 받기를 건너뜁니다({client.gift_list_problem})")
         return []
     claimed = []
     for gift in [g for g in gifts if g.series_id in series_ids]:
