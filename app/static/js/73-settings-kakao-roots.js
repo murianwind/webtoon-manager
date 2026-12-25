@@ -53,18 +53,13 @@ async function loadKakaoRentalAutoSetting() {
   }
 }
 
-document.getElementById("btn-save-kakao-rental-auto").addEventListener("click", async () => {
-  const resultEl = document.getElementById("kakao-rental-auto-save-result");
-  resultEl.textContent = "";
-  try {
-    await apiCall("/api/settings/kakao-rental-ticket-auto-use", {
-      method: "POST",
-      body: JSON.stringify({ enabled: document.getElementById("kakao-rental-auto-toggle").checked }),
-    });
-    resultEl.textContent = "저장했습니다.";
-  } catch (e) {
-    resultEl.textContent = e.message;
+document.getElementById("kakao-rental-auto-toggle").addEventListener("change", async (e) => {
+  // 대여권 사용은 되돌릴 수 없어서 켤 때만 확인한다
+  if (e.target.checked && !confirm("자동 다운로드가 보유한 대여권을 사용합니다. 사용한 대여권은 되돌릴 수 없습니다. 켤까요?")) {
+    e.target.checked = false;
+    return;
   }
+  await saveToggle(e.target, "/api/settings/kakao-rental-ticket-auto-use", "kakao-rental-auto-save-result");
 });
 
 // ── 기다무 충전 시각에 맞춰 자동 다운로드(옵션, 기본 꺼짐) + 다운로드 예정 목록 ───────────
