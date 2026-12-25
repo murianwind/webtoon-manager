@@ -9,14 +9,14 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 
-from app import discord_notify, job_status, list_alert, report_dispatch, report_seen, repository, stalled_episodes, webtoon_server_client
+from app import daily_schedule, discord_notify, job_status, kakao_events, list_alert, report_dispatch, report_seen, repository, stalled_episodes, webtoon_server_client
 
 
 from app.config import get_settings
 
 
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
-from app.scheduler.report_message import build_list_alert_message, build_report_message, build_stalled_message
+from app.scheduler.report_message import build_event_message, build_list_alert_message, build_report_message, build_stalled_message
 from app.scheduler.split_job import SplitJob
 from app.scheduler.report_sections import collect_new_episode_sections, collect_new_title_section
 
@@ -79,7 +79,7 @@ async def send_list_alert(now: datetime | None = None) -> None:
 
 async def send_stalled_alert(now: datetime | None = None) -> None:
     """회차가 늘지 않는 작품 알림만 따로 보낸다 — 다운로드 리포트에 못 얹힌 날(report_tick이 부른다, 그쪽에서 JOB.lock을 잡고 있다). 보낼 작품이 없으면
-    아무것도 안 보내고 그날은 확인한 것으로 친다. 전송이 실패하면 그날 안에 다시 시도한다(stalled_episodes.RETRY_MINUTES 뒤)."""
+    아무것도 안 보내고 그날은 확인한 것으로 친다. 전송이 실패하면 그날 안에 다시 시도한다(daily_schedule.RETRY_MINUTES 뒤)."""
     now = now or datetime.now(timezone.utc)
     job_status.start("report")
     try:
@@ -92,13 +92,59 @@ async def send_stalled_alert(now: datetime | None = None) -> None:
                 await _send_or_raise(session, message)
             stalled_episodes.mark_notified([item["title_id"] for item in stalled])
             job_status.log_line("report", f"회차가 늘지 않는 웹툰 알림 발송 완료 ({len(stalled)}개)")
-        stalled_episodes.mark_done(now)
+        stalled_episodes.SCHEDULE.mark_done(now)
         job_status.finish("report", success=True)
     except Exception as e:
         log.error("회차가 늘지 않는 웹툰 알림 발송 중 예외: %s", e)
-        stalled_episodes.note_failure(now)
+        stalled_episodes.SCHEDULE.note_failure(now)
         job_status.log_line("report", f"오류: {e}")
         job_status.finish("report", success=False)
+
+
+async def send_event_alert(now: datetime | None = None) -> None:
+    """카카오 웹툰 이벤트 알림만 따로 보낸다 — 다운로드 리포트에 못 얹힌 날(report_tick이 부른다, 그쪽에서 JOB.lock을 잡고 있다). 새 이벤트가 없으면 아무것도
+    안 보내고 그날은 확인한 것으로 친다. 조회(일부라도)나 전송이 실패하면 그날 안에 다시 시도한다(daily_schedule.RETRY_MINUTES 뒤)."""
+    now = now or datetime.now(timezone.utc)
+    job_status.start("report")
+    try:
+        async with aiohttp.ClientSession() as session:
+            events, complete = await kakao_events.collect(session, get_settings().request_timeout_seconds, now=now)
+            if not events:
+                job_status.log_line("report", "카카오 웹툰 이벤트 알림: 알릴 새 이벤트가 없습니다")
+            else:
+                await _send_or_raise(session, build_event_message(events))
+                kakao_events.remember(events)
+                job_status.log_line("report", f"카카오 웹툰 이벤트 알림 발송 완료 ({len(events)}건)")
+        _close_event_day(now, complete, "report")
+        job_status.finish("report", success=True)
+    except Exception as e:
+        log.error("카카오 웹툰 이벤트 알림 발송 중 예외: %s", e)
+        kakao_events.SCHEDULE.note_failure(now)
+        job_status.log_line("report", f"오류: {e}")
+        job_status.finish("report", success=False)
+
+
+def _close_event_day(now: datetime, complete: bool, slot: str) -> None:
+    """빠짐없이 확인했으면 오늘은 끝. 못 받은 작품 모음이 있었으면 잠시 뒤 다시 확인하고(알린 것은 다시 안 나간다), 하루 확인 횟수를 다 쓰면 마감한다."""
+    if not complete:
+        if kakao_events.note_incomplete(now):
+            kakao_events.SCHEDULE.note_failure(now)
+            job_status.log_line(slot, f"카카오 웹툰 이벤트: 일부 작품 모음을 받지 못해 {daily_schedule.RETRY_MINUTES}분 뒤 다시 확인합니다")
+            return
+        job_status.log_line(slot, "카카오 웹툰 이벤트: 일부 작품 모음을 계속 받지 못해 오늘은 그만 확인합니다")
+    kakao_events.SCHEDULE.mark_done(now)
+
+
+async def _collect_events_for_report(
+    session: aiohttp.ClientSession, settings, *, test: bool, now: datetime, slot: str,
+) -> tuple[list | None, bool]:
+    """리포트에 얹을 (이벤트, 빠짐없이 확인했는가) — 조회에 실패해도 리포트는 나가야 해서 이벤트를 None으로 돌려준다(그날은 확인한 것으로 치지 않는다). 테스트 발송은 이미 알린 것도 보여준다."""
+    try:
+        return await kakao_events.collect(session, settings.request_timeout_seconds, now=now, include_seen=test)
+    except Exception as e:
+        log.error("카카오 웹툰 이벤트 확인 실패(리포트는 계속): %s", e)
+        job_status.log_line(slot, f"카카오 웹툰 이벤트 확인 실패: {e}")
+        return None, False
 
 
 async def _send_or_raise(session: aiohttp.ClientSession, message: str) -> None:
@@ -163,7 +209,7 @@ async def _resolve_reader_urls(session: aiohttp.ClientSession, settings, success
 
 async def _send_message(
     session: aiohttp.ClientSession, settings, rows: list[dict], unregistered_new_episodes: list, kakao_new_episodes: list, used_fallback: bool,
-    new_titles: list, kakao_new_titles: list, stalled: list[dict],
+    new_titles: list, kakao_new_titles: list, stalled: list[dict], events: list,
 ) -> None:
     """리포트 메시지를 만들어(받은 작품의 뷰어 링크 포함) 디스코드로 보낸다. 실패하면 예외가 그대로 올라간다."""
     success_rows = [r for r in rows if r["status"] == "success"]
@@ -171,7 +217,7 @@ async def _send_message(
     reader_urls = await _resolve_reader_urls(session, settings, success_rows)
     message = build_report_message(
         success_rows, failed_rows, reader_urls, unregistered_new_episodes, repository.get_setting("app_public_base_url") or "", kakao_new_episodes,
-        new_titles=new_titles, kakao_new_titles=kakao_new_titles, stalled=stalled,
+        new_titles=new_titles, kakao_new_titles=kakao_new_titles, stalled=stalled, events=events,
     )
     if used_fallback:
         message = "🧪 **[테스트 발송 — 오늘 기록 없어 어제 기록으로 대체됨]**\n" + message
@@ -186,7 +232,8 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
     settings = get_settings()
     rows, used_fallback = _select_report_rows(test, until)
     attach_list_alert = test or list_alert.should_attach(now)  # 웹툰 전체목록 알림은 테스트 발송이거나 오늘 얹을 차례인 리포트에만
-    attach_stalled = test or stalled_episodes.should_attach(now)  # 회차가 늘지 않는 작품 알림도 같은 식(각자 하루 한 번)
+    attach_stalled = test or stalled_episodes.SCHEDULE.should_attach(now)  # 회차가 늘지 않는 작품 알림도 같은 식(각자 하루 한 번)
+    attach_events = (test and kakao_events.SCHEDULE.is_enabled()) or kakao_events.SCHEDULE.should_attach(now)  # 카카오 웹툰 이벤트도 같은 식
     delivered = False  # 메시지가 실제로 나갔는가
 
     try:
@@ -197,7 +244,10 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
                 unregistered_new_episodes, kakao_new_episodes = await collect_new_episode_sections(session, settings, force_test=test, job=slot)
             # 자동 발송은 받은 이력이 있을 때만 보낸다(웹툰 전체목록 알림은 이력과 함께만). 테스트 발송은 알림만 있어도 보낸다.
             stalled = stalled_episodes.due(now) if attach_stalled else []
-            has_list_alert = bool(naver_new or kakao_new or unregistered_new_episodes or kakao_new_episodes or stalled)
+            events, events_complete = None, False
+            if attach_events and (rows or test):  # 리포트가 안 나가는 회차에는 조회하지 않는다(단독 발송이 맡는다)
+                events, events_complete = await _collect_events_for_report(session, settings, test=test, now=now, slot=slot)
+            has_list_alert = bool(naver_new or kakao_new or unregistered_new_episodes or kakao_new_episodes or stalled or events)
             if not rows and (not test or not has_list_alert):
                 job_status.log_line(slot, "발송할 내용 없음 (다운로드 기록도, 새 에피소드도 없음)")
                 if not test:
@@ -205,7 +255,7 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
                 job_status.finish(slot, success=True)
                 return True
 
-            await _send_message(session, settings, rows, unregistered_new_episodes, kakao_new_episodes, used_fallback, naver_new, kakao_new, stalled)
+            await _send_message(session, settings, rows, unregistered_new_episodes, kakao_new_episodes, used_fallback, naver_new, kakao_new, stalled, events or [])
             delivered = True
             if not test:
                 # 전송이 성공한 뒤에만 기록(실패하면 다음에 다시 시도)
@@ -216,7 +266,10 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
                     list_alert.mark_done(now)  # 얹을 차례였으면(알릴 것이 없었어도) 오늘은 확인한 것
                 if attach_stalled:
                     stalled_episodes.mark_notified([item["title_id"] for item in stalled])
-                    stalled_episodes.mark_done(now)
+                    stalled_episodes.SCHEDULE.mark_done(now)
+                if events is not None:
+                    kakao_events.remember(events)
+                    _close_event_day(now, events_complete, slot)
 
         if not test:
             repository.set_setting(_SETTING_KEY_REPORT_LAST_SENT_AT, until)

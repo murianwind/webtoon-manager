@@ -57,7 +57,7 @@ print("3) 발송 성공 OK")
 # Scenario 4: 실패 — 204가 아니면(상태와 본문을 로그에) False, 예외도 False. 한 조각이 실패해도 나머지 조각은 계속 보낸다
 logs.lines.clear(); s = Session(AsyncResponse(400, text="Invalid Form Body")); assert send(s, "안녕") is False and any("400" in l and "Invalid Form Body" in l for l in logs.lines), logs.lines
 logs.lines.clear(); s = Session(ConnectionError("연결 끊김")); assert send(s, "안녕") is False and any("연결 끊김" in l for l in logs.lines), logs.lines
-s = Session(AsyncResponse(429, text="rate limited")); assert send(s, text) is False and len(s.posts) == len(chunks), "첫 조각이 실패해도 나머지를 보낸다"
+s = Session(AsyncResponse(500, text="server error")); assert send(s, text) is False and len(s.posts) == len(chunks), "첫 조각이 실패해도 나머지를 보낸다"
 s = Session(AsyncResponse(204), RuntimeError("두번째 실패")); assert send(s, text) is False and len(s.posts) == len(chunks)
 print("4) 발송 실패 OK")
 

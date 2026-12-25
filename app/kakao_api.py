@@ -29,6 +29,8 @@ _BFF = "https://bff-page.kakao.com/api/gateway"
 KAKAO_DAYOFWEEK_URL = f"{_BFF}/view/v2/landing/dayofweek"
 KAKAO_PRODUCT_LIST_URL = f"{_BFF}/api/v2/content/product/list"
 KAKAO_SEARCH_URL = f"{_BFF}/api/v2/search/series"
+KAKAO_EVENT_LIST_URL = f"{_BFF}/view/v2/landing/event"
+KAKAO_SERIES_LIST_URL = f"{_BFF}/view/v1/landing/series/list"
 
 # 뷰어(회차) 바로가기 — 실제 사이트 주소 형태
 KAKAO_VIEWER_URL_TMPL = "https://page.kakao.com/content/{series_id}/viewer/{product_id}"
@@ -44,6 +46,8 @@ _WEEKDAY_TAB_DAYS = dict(zip(_WEEKDAY_TAB_UIDS, ("mon", "tue", "wed", "thu", "fr
 _SCREEN_UID = 52  # 요일연재 화면
 _MAX_PAGES_PER_TAB = 40  # is_end가 안 오는 이상 응답에 대비한 안전 상한(요일당 200~250개 수준이 정상)
 _MAX_SEARCH_PAGES = 10
+_MAX_LANDING_PAGES = 20  # 이벤트 목록/기획전 작품 목록의 안전 상한(한 쪽 25개)
+_LANDING_PAGE_SIZE = 25
 _MAX_TITLE_SEARCH_PAGES = 2  # 제목 검색은 정확히 같은 제목이 앞쪽에 나오므로 2페이지(50개)면 충분
 _TAB_CONCURRENCY = 3  # 요일 탭 동시 조회 수 — 예전에 서버에서 연달아 조회하면 HTTP 403이 났던 전례가 있어 낮게
 _REQUEST_INTERVAL_SECONDS = 0.3  # 같은 탭 안에서 페이지를 넘길 때 쉬는 간격
@@ -390,3 +394,33 @@ def extract_candidate_author_names(items: list[dict]) -> list[str]:
     for item in items:
         names.update(item.get("author_names") or [])
     return sorted(names)
+
+
+async def _fetch_landing_list(session: aiohttp.ClientSession, url: str, params: dict, timeout_seconds: int, label: str) -> list[dict] | None:
+    """"result.list + is_end" 모양의 목록을 끝 쪽까지 받는다. 한 쪽이라도 못 받으면 None(일부만 받은 목록은 쓰지 않는다)."""
+    items: list[dict] = []
+    for page in range(_MAX_LANDING_PAGES):
+        data = await _get_json(session, url, {**params, "page": page}, timeout_seconds, f"{label} page={page}")
+        result = (data or {}).get("result")
+        if result is None:
+            return None
+        items += result.get("list") or []
+        if result.get("is_end", True):
+            break
+        await asyncio.sleep(_REQUEST_INTERVAL_SECONDS)
+    return items
+
+
+async def fetch_webtoon_events(session: aiohttp.ClientSession, timeout_seconds: int) -> list[dict] | None:
+    """이벤트 화면 "웹툰" 탭의 배너 전부(title, caption, scheme). 로그인 없이 받는다. 실패하면 None."""
+    return await _fetch_landing_list(session, KAKAO_EVENT_LIST_URL, {"category_uid": WEBTOON_CATEGORY_UID}, timeout_seconds, "이벤트 목록")
+
+
+async def fetch_landing_series_ids(session: aiohttp.ClientSession, reference: str, timeout_seconds: int) -> list[int] | None:
+    """이벤트 배너가 가리키는 작품 모음(reference, 예: page/landing/20169)의 series_id들. 실패하면 None."""
+    params = {"reference": reference, "size": _LANDING_PAGE_SIZE}
+    items = await _fetch_landing_list(session, KAKAO_SERIES_LIST_URL, params, timeout_seconds, f"작품 모음 {reference}")
+    if items is None:
+        return None
+    await asyncio.sleep(_REQUEST_INTERVAL_SECONDS)
+    return [item["series_id"] for item in items if item.get("series_id")]

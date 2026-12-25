@@ -80,15 +80,15 @@ def due():
 def timing():
     # Scenario 7: 발송하지 않는 시간이 없으면 하루 첫 리포트(언제든), 알린 뒤엔 그날 더 없고 다음 날 다시
     report_dispatch.set_quiet_hours([]); repository.set_setting(stalled_episodes.SETTING_DONE, None)
-    assert stalled_episodes.should_attach(at(11, 30, 0, 5)) is True
-    stalled_episodes.mark_done(at(11, 30, 1, 0)); assert stalled_episodes.should_attach(at(11, 30, 15)) is False and stalled_episodes.should_attach(at(12, 1, 0, 1)) is True
+    assert stalled_episodes.SCHEDULE.should_attach(at(11, 30, 0, 5)) is True
+    stalled_episodes.SCHEDULE.mark_done(at(11, 30, 1, 0)); assert stalled_episodes.SCHEDULE.should_attach(at(11, 30, 15)) is False and stalled_episodes.SCHEDULE.should_attach(at(12, 1, 0, 1)) is True
     # Scenario 8: 발송하지 않는 시간(23~06시)이 있으면 끝난 시각(06:00) 이후부터
     report_dispatch.set_quiet_hours([q(23, 0, 6, 0)]); repository.set_setting(stalled_episodes.SETTING_DONE, None)
-    assert stalled_episodes.should_attach(at(11, 30, 5, 59)) is False and stalled_episodes.should_attach(at(11, 30, 6, 0)) is True
-    stalled_episodes.mark_done(at(11, 30, 7, 0)); assert stalled_episodes.should_attach(at(11, 30, 8)) is False
+    assert stalled_episodes.SCHEDULE.should_attach(at(11, 30, 5, 59)) is False and stalled_episodes.SCHEDULE.should_attach(at(11, 30, 6, 0)) is True
+    stalled_episodes.SCHEDULE.mark_done(at(11, 30, 7, 0)); assert stalled_episodes.SCHEDULE.should_attach(at(11, 30, 8)) is False
     # Scenario 9: 끄면(0) 얹지 않는다
     repository.set_setting(stalled_episodes.SETTING_DONE, None); stalled_episodes.set_days(0)
-    assert stalled_episodes.should_attach(at(11, 30, 9)) is False; stalled_episodes.set_days(30)
+    assert stalled_episodes.SCHEDULE.should_attach(at(11, 30, 9)) is False; stalled_episodes.set_days(30)
     report_dispatch.set_quiet_hours([])
     print("3) 하루 한 번 타이밍 OK")
 
@@ -121,7 +121,7 @@ async def flow():
     now = at(11, 30, 9)
     # Scenario 10: 리포트에 얹히고(정체 작품 이름 포함), 그 작품은 알림 완료로 기록되며, 같은 날 다음 리포트에는 없다
     (m,) = await batch(now); assert "회차가 늘지 않는 카카오 웹툰 (1)" in m and "삼십일째" in m, m
-    assert row(10)["stall_notified"] is True and stalled_episodes.is_done(now)
+    assert row(10)["stall_notified"] is True and stalled_episodes.SCHEDULE.is_done(now)
     (m,) = await batch(at(11, 30, 12)); assert "회차가 늘지 않는" not in m, "하루 한 번"
     # Scenario 11: 다음 날 새로 정체가 된 작품이 생기면 그 작품만 알린다(이미 알린 작품은 반복 안 함)
     with db.write_transaction() as cx: cx.execute("UPDATE kakao_webtoons SET episode_count_seen = 5, episode_count_since = '2026-10-01', stall_notified = 0 WHERE title_id = 11")
@@ -133,14 +133,14 @@ async def flow():
     # Scenario 11-3: 발송하지 않는 시간(23~06시)이 끝나기 전의 리포트에는 안 얹고, 끝난 뒤 첫 리포트에 얹는다
     report_dispatch.set_quiet_hours([q(23, 0, 6, 0)])
     with db.write_transaction() as cx: cx.execute("UPDATE kakao_webtoons SET episode_count_seen = 5, episode_count_since = '2026-10-01', stall_notified = 0 WHERE title_id = 11")
-    (m,) = await batch(at(12, 3, 5, 30)); assert "회차가 늘지 않는" not in m and not stalled_episodes.is_done(at(12, 3, 5, 30)), m
+    (m,) = await batch(at(12, 3, 5, 30)); assert "회차가 늘지 않는" not in m and not stalled_episodes.SCHEDULE.is_done(at(12, 3, 5, 30)), m
     (m,) = await batch(at(12, 3, 7, 0)); assert "이십구일째" in m, m
     report_dispatch.set_quiet_hours([])
     # Scenario 12: 전송이 실패하면 알림 기록도, 오늘 처리도 하지 않아 다음에 다시 얹힌다
     with db.write_transaction() as cx: cx.execute("UPDATE kakao_webtoons SET episode_count_seen = 5, episode_count_since = '2026-10-01', stall_notified = 0 WHERE title_id = 13")
     async def failing(session, text): raise RuntimeError("웹훅 실패")
     scheduler.report_job.discord_notify.send_webhook_notification = failing
-    await batch(at(12, 2, 9)); assert row(13)["stall_notified"] is False and not stalled_episodes.is_done(at(12, 2, 9))
+    await batch(at(12, 2, 9)); assert row(13)["stall_notified"] is False and not stalled_episodes.SCHEDULE.is_done(at(12, 2, 9))
     scheduler.report_job.discord_notify.send_webhook_notification = fake_send
     # Scenario 13: 테스트 발송 버튼은 대상이 있으면 보여 주되 알림 기록은 건드리지 않는다(받은 이력이 없어도 정체 작품만으로 보낸다)
     with db.write_transaction() as cx: cx.execute("DELETE FROM episode_history")
@@ -165,12 +165,12 @@ async def standalone():
     reset_standalone()
     assert await tick(at(12, D, 6, 59)) == [], "7시 전에는 안 나간다"
     (m,) = await tick(at(12, D, 7, 0)); assert "회차가 늘지 않는 카카오 웹툰" in m and "삼십일째" in m and "다운로드 리포트" not in m, m
-    assert row(10)["stall_notified"] is True and stalled_episodes.is_done(at(12, D, 7, 0))
+    assert row(10)["stall_notified"] is True and stalled_episodes.SCHEDULE.is_done(at(12, D, 7, 0))
     assert await tick(at(12, D, 7, 1)) == [] and await tick(at(12, D, 12, 0)) == [], "하루 한 번"
     # Scenario 15: 알릴 작품이 없으면 아무것도 안 보내고 그날은 확인한 것으로 친다
     reset_standalone()
     with db.write_transaction() as cx: cx.execute("UPDATE kakao_webtoons SET stall_notified = 1")
-    assert await tick(at(12, D, 7, 0)) == [] and stalled_episodes.is_done(at(12, D, 7, 0))
+    assert await tick(at(12, D, 7, 0)) == [] and stalled_episodes.SCHEDULE.is_done(at(12, D, 7, 0))
     # Scenario 16: 발송하지 않는 시간(23~06시)이 있으면 끝난 뒤 30분까지 기다리고(그 안에 리포트가 나가면 거기 얹힌다), 30분이 지나면 따로 보낸다
     reset_standalone([q(23, 0, 6, 0)])
     assert await tick(at(12, D, 6, 29)) == []
@@ -185,16 +185,16 @@ async def standalone():
     assert await tick(at(12, D, 3, 0)) == [], "발송하지 않는 시간에는 미룬다"
     assert len(await tick(at(12, D, 6, 0))) == 1, "끝나면 그날 안에 나간다"
     # Scenario 18: 디스코드가 없거나 기능이 꺼져 있으면 안 나간다
-    reset_standalone(); repository.set_setting(discord_config._KEY_WEBHOOK_URL, None); assert await tick(at(12, D, 7, 0)) == [] and not stalled_episodes.is_done(at(12, D, 7, 0))
+    reset_standalone(); repository.set_setting(discord_config._KEY_WEBHOOK_URL, None); assert await tick(at(12, D, 7, 0)) == [] and not stalled_episodes.SCHEDULE.is_done(at(12, D, 7, 0))
     reset_standalone(); stalled_episodes.set_days(0); assert await tick(at(12, D, 7, 0)) == []; stalled_episodes.set_days(30)
     # Scenario 18-2: 그날 끝나는 발송하지 않는 시간이 없는 요일이면(발송하지 않는 시간은 있음) 단독 발송은 없고, 그날 첫 리포트에 얹기만 한다
     reset_standalone([{"start_hour": 23, "start_minute": 0, "end_hour": 6, "end_minute": 0, "days": ["mon"]}])
-    assert report_dispatch.quiet_end_minutes(at(12, D).astimezone(KST).weekday()) == [] and stalled_episodes.standalone_due(at(12, D, 12, 0)) is False and await tick(at(12, D, 12, 0)) == []
+    assert report_dispatch.quiet_end_minutes(at(12, D).astimezone(KST).weekday()) == [] and stalled_episodes.SCHEDULE.standalone_due(at(12, D, 12, 0)) is False and await tick(at(12, D, 12, 0)) == []
     (m,) = await batch(at(12, D, 12, 5)); assert "삼십일째" in m
     # Scenario 19: 전송이 실패하면 알림 기록도 오늘 처리도 안 하고, 10분 뒤에 다시 시도한다(그 전엔 안 한다)
     reset_standalone(); seed()
     scheduler.report_job.discord_notify.send_webhook_notification = failing_send
-    assert await tick(at(12, D, 7, 0)) == [] and row(10)["stall_notified"] is False and not stalled_episodes.is_done(at(12, D, 7, 0))
+    assert await tick(at(12, D, 7, 0)) == [] and row(10)["stall_notified"] is False and not stalled_episodes.SCHEDULE.is_done(at(12, D, 7, 0))
     scheduler.report_job.discord_notify.send_webhook_notification = fake_send
     assert await tick(at(12, D, 7, 5)) == [], "10분 전에는 다시 안 한다"
     assert len(await tick(at(12, D, 7, 10))) == 1 and row(10)["stall_notified"] is True
@@ -202,7 +202,7 @@ async def standalone():
     reset_standalone()
     async def returns_false(session, text): return False
     scheduler.report_job.discord_notify.send_webhook_notification = returns_false
-    assert await tick(at(12, D, 7, 0)) == [] and row(10)["stall_notified"] is False and not stalled_episodes.is_done(at(12, D, 7, 0))
+    assert await tick(at(12, D, 7, 0)) == [] and row(10)["stall_notified"] is False and not stalled_episodes.SCHEDULE.is_done(at(12, D, 7, 0))
     scheduler.report_job.discord_notify.send_webhook_notification = fake_send
     assert len(await tick(at(12, D, 7, 10))) == 1
     print("6) 단독 발송 OK")

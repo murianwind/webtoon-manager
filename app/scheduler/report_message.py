@@ -88,6 +88,22 @@ def _stalled_lines(stalled: list[dict] | None) -> list[str]:
     ]
 
 
+def _event_section(events: list | None) -> list[str]:
+    """카카오 웹툰 이벤트 섹션(kakao_events.Event) — 처음 실행에 진행 중인 것을 전부 알려야 해서 개수 제한 없이 나열한다(긴 메시지는 웹훅 전송이 나눠 보낸다)."""
+    if not events:
+        return []
+    lines = []
+    for event in events:
+        name = event.title if event.event_title == event.title else f"{event.title} · {event.event_title}"
+        lines.append(f"• [{event.status}] {name} · {event.caption} [바로가기](<{event.url}>)")
+    return [f"🎁 카카오 웹툰 이벤트 ({len(lines)}):", *lines]
+
+
+def build_event_message(events: list) -> str:
+    """이벤트 알림만 따로 보낼 때의 메시지. 보낼 것이 없으면 빈 문자열."""
+    return "\n".join(_event_section(events))
+
+
 def _new_title_lines(
     new_titles: list[tuple[str, str]] | None, kakao_new_titles: list[tuple[int, str]] | None, app_public_base_url: str,
 ) -> list[str]:
@@ -137,6 +153,7 @@ def build_report_message(
     new_titles: list[tuple[str, str]] | None = None,
     kakao_new_titles: list[tuple[int, str]] | None = None,
     stalled: list[dict] | None = None,
+    events: list | None = None,
 ) -> str:
     """예전 hermes webtoon_checker.py의 메시지 구조(다운로드됨/실패)를 그대로 따른다: 제목 줄 → 받은 작품 → (있으면) 실패 → (있으면) 신규 웹툰 → (있으면) 새 에피소드.
     모든 링크는 <...>로 감싸서 디스코드가 미리보기(임베드)를 안 만들게 한다 — 링크가 여러 개 나열될 때 임베드가 줄줄이 생겨서 메시지가 너무 길어지는 문제가 있었다.
@@ -161,6 +178,8 @@ def build_report_message(
     stalled_lines = _stalled_lines(stalled)
     if stalled_lines:
         parts.extend(["", f"⏸️ 회차가 늘지 않는 카카오 웹툰 ({len(stalled_lines)}):", *_limited(stalled_lines)])
+    if events:
+        parts.extend(["", *_event_section(events)])
     return "\n".join(parts)
 
 

@@ -6,6 +6,7 @@
 Gateway 연결로 완결 감지 즉시 버튼 메시지를 보내고 클릭을 바로 처리한다.
 """
 
+import asyncio
 import logging
 
 import aiohttp
@@ -14,6 +15,9 @@ from app import discord_config
 from app.constants import DISCORD_MESSAGE_CHUNK_LIMIT
 
 log = logging.getLogger(__name__)
+
+RATE_LIMIT_RETRIES = 3  # 429(속도 제한)를 받은 조각을 다시 보내는 횟수
+_MAX_RETRY_WAIT_SECONDS = 30.0  # 디스코드가 아주 긴 시간을 알려 줘도 이만큼만 기다린다
 
 
 def _split_message(text: str, limit: int = DISCORD_MESSAGE_CHUNK_LIMIT) -> list[str]:
@@ -41,15 +45,34 @@ async def send_webhook_notification(session: aiohttp.ClientSession, message: str
         return False
     all_sent = True
     for chunk in _split_message(message):
+        if not await _post_chunk(session, webhook_url, chunk):
+            all_sent = False
+    return all_sent
+
+
+async def _post_chunk(session: aiohttp.ClientSession, webhook_url: str, chunk: str) -> bool:
+    """조각 하나를 보낸다. 속도 제한(429)이면 Retry-After만큼 기다렸다가 그 조각만 다시 보낸다(이미 나간 조각이 중복되지 않게)."""
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
         try:
             async with session.post(webhook_url, json={"content": chunk}) as resp:
-                if resp.status != 204:
-                    all_sent = False
+                if resp.status == 204:
+                    return True
+                if resp.status != 429 or attempt == RATE_LIMIT_RETRIES:
                     log.error("웹훅 전송 실패: %s %s", resp.status, await resp.text())
+                    return False
+                wait = _retry_after_seconds(resp)
         except Exception as e:
-            all_sent = False
             log.error("웹훅 전송 예외: %s", e)
-    return all_sent
+            return False
+        await asyncio.sleep(wait)
+    return False
+
+
+def _retry_after_seconds(resp) -> float:
+    try:
+        return min(float(resp.headers.get("Retry-After", 1)), _MAX_RETRY_WAIT_SECONDS)
+    except (AttributeError, TypeError, ValueError):
+        return 1.0
 
 
 async def send_test_webhook_message() -> tuple[bool, str]:

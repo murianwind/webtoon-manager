@@ -15,7 +15,7 @@ from app import (
     download_roots,
     repository,
 )
-from app import discord_config, download_pacing, kakao_page_download, list_alert, report_dispatch, stalled_episodes, viewer_scan, waitfree_sync
+from app import discord_config, download_pacing, kakao_events, kakao_page_download, list_alert, report_dispatch, stalled_episodes, viewer_scan, waitfree_sync
 from app import webtoon_server_client
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from app.config import get_settings
@@ -411,6 +411,22 @@ async def set_unregistered_new_episodes_setting(payload: UnregisteredNewEpisodes
         repository.set_setting, "report_unregistered_new_episodes_enabled", "1" if payload.enabled else "0"
     )
     return await get_unregistered_new_episodes_setting()
+
+
+class KakaoEventAlertSetting(BaseModel):
+    enabled: bool
+
+
+@router.get("/settings/kakao-event-alert", response_model=KakaoEventAlertSetting)
+async def get_kakao_event_alert_setting():
+    """카카오 웹툰 이벤트 알림 켜기/끄기(기본 켜짐)."""
+    return KakaoEventAlertSetting(enabled=await asyncio.to_thread(kakao_events.is_enabled))
+
+
+@router.post("/settings/kakao-event-alert", response_model=KakaoEventAlertSetting)
+async def set_kakao_event_alert_setting(payload: KakaoEventAlertSetting):
+    await asyncio.to_thread(kakao_events.set_enabled, payload.enabled)
+    return await get_kakao_event_alert_setting()
 
 
 class KakaoWebtoonsEnabledOut(BaseModel):
