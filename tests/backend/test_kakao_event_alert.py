@@ -189,3 +189,13 @@ for attached in (False, True):
     assert kakao_events.SCHEDULE.is_done(at(2, 9, 10))
 print("11) 일부 실패 OK")
 
+
+# Scenario: 작품 모음 하나가 계속 실패해도 하루 4번(처음 + 재시도 3번)까지만 확인하고 그날을 마감한다 — 다음 날 다시 확인한다
+reset(); sent.clear(); discord_notify.send_webhook_notification = discord_fake(sent)
+site = Site(); site.broken = {"page/landing/2"}; report_job.aiohttp.ClientSession = lambda *a, **k: site
+tried = []
+for minute in (0, 10, 20, 30, 40, 50):
+    before = len(site.calls); run(report_tick._event_step(at(2, 7, minute))); tried.append(len(site.calls) > before)
+assert tried == [True, True, True, True, False, False] and kakao_events.SCHEDULE.is_done(at(2, 8)) and len(sent) == 1, (tried, sent)
+before = len(site.calls); run(report_tick._event_step(at(3, 7))); assert len(site.calls) > before and not kakao_events.SCHEDULE.is_done(at(3, 7))
+print("12) 재확인 한도 OK")

@@ -125,12 +125,14 @@ async def send_event_alert(now: datetime | None = None) -> None:
 
 
 def _close_event_day(now: datetime, complete: bool, slot: str) -> None:
-    """빠짐없이 확인했으면 오늘은 끝, 못 받은 작품 모음이 있었으면 잠시 뒤 다시 확인한다(알린 것은 다시 안 나간다)."""
-    if complete:
-        kakao_events.SCHEDULE.mark_done(now)
-    else:
-        kakao_events.SCHEDULE.note_failure(now)
-        job_status.log_line(slot, f"카카오 웹툰 이벤트: 일부 작품 모음을 받지 못해 {daily_schedule.RETRY_MINUTES}분 뒤 다시 확인합니다")
+    """빠짐없이 확인했으면 오늘은 끝. 못 받은 작품 모음이 있었으면 잠시 뒤 다시 확인하고(알린 것은 다시 안 나간다), 하루 확인 횟수를 다 쓰면 마감한다."""
+    if not complete:
+        if kakao_events.note_incomplete(now):
+            kakao_events.SCHEDULE.note_failure(now)
+            job_status.log_line(slot, f"카카오 웹툰 이벤트: 일부 작품 모음을 받지 못해 {daily_schedule.RETRY_MINUTES}분 뒤 다시 확인합니다")
+            return
+        job_status.log_line(slot, "카카오 웹툰 이벤트: 일부 작품 모음을 계속 받지 못해 오늘은 그만 확인합니다")
+    kakao_events.SCHEDULE.mark_done(now)
 
 
 async def _collect_events_for_report(

@@ -519,6 +519,6 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 
 - **데이터**: `kakao_api.fetch_webtoon_events`(`view/v2/landing/event?category_uid=10`, 배너의 `scheme`), `fetch_landing_series_ids`(`view/v1/landing/series/list?reference=`). 둘 다 로그인 쿠키 없이 받는다.
 - **대조**(`app/kakao_events.py`): `scheme`이 `/landing/series/list`면 작품 번호로, `/webview/event?hash_uid=`면 배너 제목과 작품 제목(`title_key`)으로 맞춘다. 그 밖(리캡 등)은 무시한다.
-- **상태**(설정 `kakao_event_alert_state`): 보낸 키(`scheme|caption|series_id`)와 작품 모음 캐시(받은 날만 유효, 빈 목록은 저장 안 함). 전송에 성공한 뒤에만 `remember`한다. 일부 작품 모음을 못 받으면 `mark_done` 대신 `note_failure`.
+- **상태**(설정 `kakao_event_alert_state`): 보낸 키(`scheme|caption|series_id`)와 작품 모음 캐시(받은 날만 유효, 빈 목록은 저장 안 함). 전송에 성공한 뒤에만 `remember`한다. 일부 작품 모음을 못 받으면 `mark_done` 대신 `note_failure`(하루 `MAX_DAILY_TRIES`번까지).
 - **긴 메시지**: `discord_notify`는 429를 받은 조각만 `Retry-After`만큼 기다려 다시 보낸다.
 - **시점**: "하루 한 번" 규칙은 `app/daily_schedule.py`의 `DailySchedule`이 맡고 `stalled_episodes.SCHEDULE`/`kakao_events.SCHEDULE`이 같이 쓴다. 새 일일 알림도 이것을 쓴다.

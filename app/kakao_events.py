@@ -22,10 +22,11 @@ from app.kakao_filters import is_excluded_title
 SETTING_ENABLED = "kakao_event_alert_enabled"  # 꺼져 있으면 "0"(기본 켜짐)
 SETTING_STATE = "kakao_event_alert_state"  # {"sent": [알린 키], "series": {작품 모음 주소: [series_id]}, "series_day": 그 모음을 받은 날(한국시간)}
 MAX_SENT = 5000
+MAX_DAILY_TRIES = 4  # 작품 모음을 못 받았을 때 하루에 확인하는 횟수(처음 + 재확인)
 _SERIES_LIST_PATH = "/landing/series/list"
 _EVENT_PAGE_PATH = "/webview/event"
 
-_state = JsonSetting(SETTING_STATE, lambda: {"sent": [], "series": {}, "series_day": ""})
+_state = JsonSetting(SETTING_STATE, lambda: {"sent": [], "series": {}, "series_day": "", "incomplete_day": "", "incomplete_count": 0})
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,17 @@ SCHEDULE = DailySchedule(
     "kakao_event_alert_done_date", "kakao_event_alert_retry_at",
     lambda: is_enabled() and repository.get_setting("kakao_webtoons_enabled") == "1",
 )
+
+
+def note_incomplete(now: datetime) -> bool:
+    """이번 확인에서 못 받은 작품 모음이 있었다고 기록하고, 오늘 다시 확인해도 되는지 돌려준다(계속 실패하는 모음 때문에 하루 종일 되풀이하지 않게)."""
+    day = today(now).isoformat()
+
+    def _count(state: dict) -> None:
+        state["incomplete_count"] = state["incomplete_count"] + 1 if state["incomplete_day"] == day else 1
+        state["incomplete_day"] = day
+
+    return _state.edit(_count)["incomplete_count"] < MAX_DAILY_TRIES
 
 
 def _target_titles() -> dict[int, tuple[str, str]]:
