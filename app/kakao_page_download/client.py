@@ -117,10 +117,17 @@ class KakaoPageClient:
         if status is None:
             return None
         if status == 401:
+            log.warning("카카오페이지 로그인 풀림 판정: HTTP 401")
             return False
         if status != 200:
             return None
-        return bool(data and data.get("result_code") == 0 and (data.get("profile") or {}).get("uid"))
+        if data and data.get("result_code") == 0 and (data.get("profile") or {}).get("uid"):
+            return True
+        # 이유만 남긴다(쿠키 값/응답 본문은 남기지 않는다) — 진짜 로그아웃인지 일시적인 응답 이상인지 나중에 가릴 수 있게
+        code = data.get("result_code") if isinstance(data, dict) else None
+        has_profile = bool(isinstance(data, dict) and (data.get("profile") or {}).get("uid"))
+        log.warning("카카오페이지 로그인 풀림 판정: HTTP 200, result_code=%s, 프로필 %s", code, "있음" if has_profile else "없음")
+        return False
 
     async def list_episodes(self, series_id: int) -> tuple[dict, list[Episode]] | None:
         """(작품 정보, 회차 목록(번호 오름차순))를 돌려준다. 중간에 하나라도 실패하면 None — 일부만 본 목록으로

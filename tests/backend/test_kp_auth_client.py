@@ -117,6 +117,62 @@ print("4) 클라이언트 로그인 확인 OK")
 asyncio.run(t4())
 
 
+# ════════ 4b. 풀림 판정의 이유를 로그로 남기고, 두 번 연속 풀림일 때만 풀림으로 본다 ════════
+import logging
+class _Cap(logging.Handler):
+    def __init__(self): super().__init__(); self.lines = []
+    def emit(self, record): self.lines.append(record.getMessage())
+class Scripted:
+    """check_login 결과를 차례로 돌려주는 가짜 클라이언트."""
+    def __init__(self, *results): self.results, self.calls = list(results), 0
+    async def check_login(self): self.calls += 1; return self.results.pop(0)
+async def t4b():
+    cap = _Cap(); logging.getLogger().addHandler(cap)
+    secret = {"_kau": "SECRETVALUE-1", "_kpwtkn": "SECRETVALUE-2"}
+    try:
+        assert await kp.KakaoPageClient(FakeSession(lambda *a: FakeResp(401)), dict(secret), 10).check_login() is False
+        assert any("풀림" in l and "HTTP 401" in l for l in cap.lines), cap.lines                  # 401이라서 풀림으로 봤다는 이유가 남는다
+        cap.lines.clear()
+        assert await kp.KakaoPageClient(FakeSession(lambda *a: prof(False)), dict(secret), 10).check_login() is False
+        assert any("풀림" in l and "HTTP 200" in l and "result_code=401" in l for l in cap.lines), cap.lines
+        cap.lines.clear()
+        no_uid = FakeResp(200, {"result_code": 0, "profile": {}})
+        assert await kp.KakaoPageClient(FakeSession(lambda *a: no_uid), dict(secret), 10).check_login() is False
+        assert any("풀림" in l and "프로필 없음" in l for l in cap.lines), cap.lines
+        assert not any("SECRETVALUE" in l for l in cap.lines)                                       # 쿠키 값은 로그에 없다
+        cap.lines.clear()
+        assert await kp.KakaoPageClient(FakeSession(lambda *a: prof(True)), dict(secret), 10).check_login() is True
+        assert await kp.KakaoPageClient(FakeSession(lambda *a: FakeResp(500)), dict(secret), 10).check_login() is None
+        assert not any("풀림" in l for l in cap.lines), cap.lines                                    # 정상/모름일 때는 풀림 로그를 남기지 않는다
+    finally:
+        logging.getLogger().removeHandler(cap)
+
+    slept = []
+    async def rec_sleep(x): slept.append(x)
+    asyncio.sleep = rec_sleep
+    auth.LOGIN_RECHECK_DELAY_SECONDS = 7
+    try:
+        for results, expected, calls, naps in [
+            ((True,), True, 1, []), ((None,), None, 1, []),           # 풀림이 아니면 다시 확인하지 않는다
+            ((False, True), True, 2, [7]),                              # 일시적이었다 — 로그인됨
+            ((False, False), False, 2, [7]),                            # 두 번 연속 풀림
+            ((False, None), None, 2, [7]),                              # 두 번째가 모름이면 풀림으로 단정하지 않는다
+        ]:
+            slept.clear(); client = Scripted(*results)
+            assert await auth.check_login_confirmed(client) is expected, results
+            assert client.calls == calls and slept == naps, (results, client.calls, slept)
+    finally:
+        asyncio.sleep = _nosleep
+        auth.LOGIN_RECHECK_DELAY_SECONDS = 30
+    assert auth.LOGIN_RECHECK_DELAY_SECONDS == 30
+asyncio.run(t4b())
+# 알림을 보내는 모든 곳(스케줄러/수동 다운로드/분석/로그인 확인)이 한 번 더 확인하는 check_login_confirmed를 쓴다 — client.check_login()을 직접 부르는 곳이 없어야 한다
+from pathlib import Path
+direct = [str(f) for f in Path(auth.__file__).parent.rglob("*.py") if ".check_login()" in f.read_text(encoding="utf-8") and f.name not in ("kakao_page_auth.py",)]
+assert direct == [], f"check_login()을 직접 부르는 곳: {direct} — check_login_confirmed(client)를 쓴다"
+print("4b) 풀림 이유 로그 + 두 번 연속 풀림 확인 OK")
+
+
 # ════════ 1-2. _karmt는 선택 쿠키 ════════
 assert "_karmt" not in auth.REQUIRED_COOKIES and "_karmt" in auth.OPTIONAL_COOKIES and len(auth.REQUIRED_COOKIES) == 5
 no_karmt = auth.parse_cookie_export(cookie_export())                                      # 필수 5개만 있어도 통과

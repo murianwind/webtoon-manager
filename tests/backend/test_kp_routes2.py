@@ -12,6 +12,7 @@ from app.config import get_settings
 db.get_connection()
 import app.main as m
 
+auth.LOGIN_RECHECK_DELAY_SECONDS = 0   # 풀림이면 한 번 더 확인하는 대기(기본 30초)는 테스트에서 줄인다
 S = {"profile": "ok", "eps": None, "fail_list": False, "fail_images": False, "search": []}
 SERIES = "닥터 최태수"
 class FakeResp:
@@ -27,6 +28,7 @@ def ep(order, title, free=True, rent=False, hidden=False):
 def default_eps(): return [ep(1, "프롤로그"), ep(2, f"{SERIES} 1화"), ep(3, f"{SERIES} 2화"), ep(4, f"{SERIES} 3화", free=False, rent=True), ep(5, f"{SERIES} 4화", free=False)]
 def handler(method, url, params, data):
     if url.endswith("/user/get_profile"):
+        if S["profile"] == "out_once": S["profile"] = "ok"; return FakeResp(200, {"result_code": 401})   # 첫 확인만 풀림으로 나오는 일시적 응답 이상
         return FakeResp(200, {"result_code": 0, "profile": {"uid": 1}}) if S["profile"] == "ok" else (FakeResp(200, {"result_code": 401}) if S["profile"] == "out" else FakeResp(403))
     if "product/list" in url:
         if S["fail_list"]: return FakeResp(500)
@@ -166,6 +168,12 @@ async def main():
         S["profile"] = "out"
         r = (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).json()
         assert r["logged_in"] is False and len(alerts) == 1 and "만료" in alerts[0]
+        alerts.clear(); S["profile"] = "out_once"
+        assert (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).json()["logged_in"] is True and alerts == []                # 한 번만 풀림으로 나오면 알리지 않는다
+        r = (await c.post("/api/settings/kakao-page-login/check")).json(); assert r["logged_in"] is True and alerts == []
+        S["profile"] = "out_once"; r = (await c.post("/api/settings/kakao-page-login/check")).json(); assert r["logged_in"] is True and alerts == []   # 설정 화면의 로그인 확인도 같다
+        S["profile"] = "out"
+        r = (await c.post("/api/settings/kakao-page-login/check")).json(); assert r["logged_in"] is False and len(alerts) == 1                    # 두 번 연속 풀림이면 알린다
         S["profile"] = "blocked"; assert (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).json()["logged_in"] is None
         S["profile"] = "ok"; S["fail_list"] = True
         assert (await c.get("/api/kakao-manual/analyze", params={"series_id": 111})).status_code == 502

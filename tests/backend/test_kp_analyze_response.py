@@ -14,6 +14,7 @@ import httpx
 
 from app import db, repository
 from app import kakao_page_auth as auth
+auth.LOGIN_RECHECK_DELAY_SECONDS = 0   # 풀림이면 한 번 더 확인하는 대기(기본 30초)는 테스트에서 줄인다
 from app import kakao_page_download as kp
 from fake_kakao_rental_site import SITE, FakeSession, Site, item
 db.get_connection()

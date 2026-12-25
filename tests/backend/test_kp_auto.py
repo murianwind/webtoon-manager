@@ -51,6 +51,7 @@ async def _nosleep(x): await _orig(0)
 asyncio.sleep = _nosleep; asyncio.sleep = _nosleep
 alerts = []
 async def fake_send(session, message): alerts.append(message)
+auth.LOGIN_RECHECK_DELAY_SECONDS = 0   # 풀림이면 한 번 더 확인하는 대기(기본 30초)는 테스트에서 줄인다
 auth.discord_notify.send_webhook_notification = fake_send
 auth.discord_config.set_webhook_url("https://discord.com/api/webhooks/1/test")   # 실제처럼 웹훅이 있어야 쿠키 알림이 나간다(없으면 보내지도 기록하지도 않음)
 kakao_cover.fetch_official_cover_bytes = lambda sid, **k: b"\xff\xd8\xffcover"

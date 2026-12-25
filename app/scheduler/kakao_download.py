@@ -179,7 +179,7 @@ async def _download_kakao_subscriptions(
             if client is None:
                 job_status.log_download("카카오페이지 로그인 쿠키가 없어서 건너뜁니다(설정에서 쿠키를 저장해주세요)")
                 return []
-            logged_in = await client.check_login()
+            logged_in = await kakao_page_auth.check_login_confirmed(client)
             status = kakao_page_auth.cookie_status(kakao_page_auth.load_cookies())
             await kakao_page_auth.notify_if_needed(session, logged_in, status["days_left"])
             if logged_in is False:

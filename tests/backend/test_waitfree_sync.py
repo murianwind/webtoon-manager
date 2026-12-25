@@ -64,6 +64,7 @@ real_session = aiohttp.ClientSession
 aiohttp.ClientSession = FakeSession
 kp.client_from_saved_cookies = lambda session, timeout: LoginClient()
 kp.persist_refreshed_cookies = lambda client: None
+kakao_download.kakao_page_auth.LOGIN_RECHECK_DELAY_SECONDS = 0   # 풀림이면 한 번 더 확인하는 대기(기본 30초)는 테스트에서 줄인다
 kakao_download.kakao_page_auth.cookie_status = lambda c: {"days_left": 30}
 kakao_download.kakao_page_auth.load_cookies = lambda **k: {}
 async def noop(*a, **k): return None
