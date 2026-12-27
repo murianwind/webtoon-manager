@@ -126,4 +126,21 @@ assert [w.is_finished for w in run(api.list_kakao_webtoons(repository.STATUS_ACT
 repository.set_kakao_webtoon_status(102, repository.STATUS_UNSUBSCRIBED)
 rows = {r["title_id"]: r for r in run(api.browse_kakao_list())["items"]}
 assert rows[102]["is_finished"] is True and rows[102]["weekdays"] == []
+
+# ── 저장된 완결 표시는 다시 구독할 때 지운다(새 시즌). 이미 구독 중인 작품을 또 구독해도 알림 기록은 그대로 ──
+async def no_about(series_id):
+    return None
+
+
+api._kakao_about = no_about
+payload = api.KakaoWebtoonEntryIn(title="나")
+repository.set_kakao_finished(102, True)
+kakao_status.save(102, on_issue="Y", http=200)
+run(api.subscribe_kakao_webtoon(102, payload))
+rows = {r["title_id"]: r for r in run(api.browse_kakao_list())["items"]}
+assert rows[102]["is_finished"] is False and rows[102]["weekdays"] == ["tue"], rows[102]
+repository.set_kakao_finished(102, True)
+repository.set_kakao_finish_notified(102)
+run(api.subscribe_kakao_webtoon(102, payload))
+assert repository.get_kakao_webtoon(102)["is_finished"] and repository.get_kakao_webtoon(102)["finish_notified"]
 print("ok")

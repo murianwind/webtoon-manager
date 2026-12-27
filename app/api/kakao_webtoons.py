@@ -277,6 +277,10 @@ async def subscribe_kakao_webtoon(title_id: int, payload: KakaoWebtoonEntryIn):
             repository.upsert_new_kakao_webtoon, title_id, payload.title, payload.thumbnail_url,
             repository.STATUS_ACTIVE, payload.author_summary,
         )
+    before = await asyncio.to_thread(repository.get_kakao_webtoon, title_id)
+    if before["status"] != repository.STATUS_ACTIVE:
+        # 다시 구독하면 저장된 완결 표시를 지운다(새 시즌으로 돌아왔을 수 있다 — 완결이면 다음 다운로드가 다시 기록한다)
+        await asyncio.to_thread(repository.set_kakao_finished, title_id, False)
     await asyncio.to_thread(repository.set_kakao_webtoon_status, title_id, repository.STATUS_ACTIVE)
     await asyncio.to_thread(repository.refresh_kakao_webtoon_author_summary, title_id, payload.author_summary)
     about = await _kakao_about(title_id)
