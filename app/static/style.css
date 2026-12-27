@@ -21,6 +21,7 @@
   --paused-bg: #eef0ff; --paused-fg: #4a4ad6;
   --info-bg: #e6f0ff; --info-fg: #1a5fd6;
   --sched-bg: #eef2ff; --sched-fg: #3949ab;
+  --wait-bg: #e6f6f4; --wait-fg: #00796b;
   --manual-bg: #fff4e5; --manual-fg: #b26a00;
   --fav-border: #b6e4c9; --fav-bg: #eaf8f0; --fav-fg: #0b6b36; --fav-hover-bg: #d3f0e0; --fav-remove-fg: #4f8f6b;
   --day-chip-bg: #e8f8ef;
@@ -53,6 +54,7 @@
     --paused-bg: #24244a; --paused-fg: #9d9dff;
     --info-bg: #14284d; --info-fg: #7fb0ff;
     --sched-bg: #1f2347; --sched-fg: #9fa8ff;
+    --wait-bg: #0f2f2b; --wait-fg: #5eead4;
     --manual-bg: #3a2a10; --manual-fg: #f0b04a;
     --fav-border: #245c3a; --fav-bg: #12301f; --fav-fg: #6ee7a0; --fav-hover-bg: #1a4a2e; --fav-remove-fg: #4ea173;
     --day-chip-bg: #12301f;
@@ -980,6 +982,7 @@ input[type="checkbox"]:focus-visible {
 .badge.job-history-trigger { margin-right: 6px; }
 .badge.trigger-scheduled { background: var(--sched-bg); color: var(--sched-fg); }
 .badge.trigger-manual { background: var(--manual-bg); color: var(--manual-fg); }
+.badge.trigger-waitfree { background: var(--wait-bg); color: var(--wait-fg); }
 .job-history-delete-btn {
   font-size: 11px;
   padding: 3px 8px;

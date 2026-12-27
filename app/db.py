@@ -156,7 +156,7 @@ CREATE TABLE IF NOT EXISTS job_history (
     finished_at TEXT NOT NULL,
     status TEXT NOT NULL,         -- success | error
     log TEXT NOT NULL DEFAULT '[]',  -- JSON 배열 (그 실행의 로그 라인들)
-    trigger_type TEXT NOT NULL DEFAULT ''  -- scheduled(정기) | manual(수동) | ''(구분 없음 — 구분을 남기기 전의 기록 등)
+    trigger_type TEXT NOT NULL DEFAULT ''  -- scheduled(정기) | waitfree(기다무) | manual(수동) | ''(구분 없음 — 구분을 남기기 전의 기록 등)
 );
 CREATE INDEX IF NOT EXISTS idx_job_history_job_name ON job_history(job_name, started_at DESC);
 

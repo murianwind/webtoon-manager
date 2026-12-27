@@ -33,7 +33,7 @@ async def run_waitfree_due_job(now: datetime | None = None) -> None:
 async def _download_due(due: list[dict], now: datetime) -> None:
     """충전 시각이 된 작품(due)을 받고 다음 확인 시각을 정한다 — 락을 잡은 채로 부른다."""
     settings = get_settings()
-    job_status.start("download")
+    job_status.start("download", job_status.TRIGGER_WAITFREE)
     job_status.log_line("download", f"기다무 충전 시각이 된 작품 {len(due)}개를 받습니다: " + ", ".join(w["title"] for w in due))
     had_error = False
     outcomes: list = []

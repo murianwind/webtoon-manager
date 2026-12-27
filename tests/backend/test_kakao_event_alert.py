@@ -105,7 +105,7 @@ repository.set_setting(kakao_events.SETTING_ENABLED, "0"); assert not kakao_even
 repository.set_setting(kakao_events.SETTING_ENABLED, None); repository.set_setting("kakao_webtoons_enabled", "0"); assert not kakao_events.SCHEDULE.standalone_due(at(2, 7))
 print("4) 발송 시점 OK")
 
-# Scenario: 1분 확인이 시각이 되면 모두 보내고, 다음 날에는 새 이벤트가 없으면 조용하다
+# Scenario: 1분 확인이 시각이 되면 모두 보내고, 다음 날에 새 이벤트가 없으면 "없다"고 한 번 알린다(사용자 요청)
 sent = []; discord_notify.send_webhook_notification = discord_fake(sent)
 reset(); site = Site(); report_job.aiohttp.ClientSession = lambda *a, **k: site
 run(report_tick._event_step(at(2, 7)))
@@ -113,7 +113,7 @@ assert len(sent) == 1 and "카카오 웹툰 이벤트 (3)" in sent[0], sent
 assert "• [구독중] 구독작 · 구독작 기획전 · 완결 기념! [바로가기](<https://page.kakao.com/landing/series/list/page/landing/1/>)" in sent[0], sent[0]
 assert "• [미구독] 미구독작 · 3다무! [바로가기]" in sent[0], "이벤트 제목이 작품명과 같으면 한 번만"
 run(report_tick._event_step(at(2, 8))); run(report_tick._event_step(at(3, 7)))
-assert len(sent) == 1 and kakao_events.SCHEDULE.is_done(at(3, 8))
+assert len(sent) == 2 and "새 이벤트가 없습니다" in sent[-1] and kakao_events.SCHEDULE.is_done(at(3, 8)), sent
 print("5) 단독 발송 OK")
 
 # Scenario: 전송이 실패하면 기록하지 않고 10분 뒤 다시 보낸다
@@ -144,7 +144,7 @@ run(report_job.send_batch_report("2026-11-02T00:00:00+00:00", now=at(2, 9)))
 assert len(sent) == 1 and "받은 작품" in sent[0] and "카카오 웹툰 이벤트 (3)" in sent[0] and kakao_events.SCHEDULE.is_done(at(2, 9)), sent
 reset(); sent.clear(); broken = Site(); broken.list_status = 404; report_job.aiohttp.ClientSession = lambda *a, **k: broken
 run(report_job.send_batch_report("2026-11-02T00:00:00+00:00", now=at(2, 9)))
-assert len(sent) == 1 and "이벤트" not in sent[0] and not kakao_events.SCHEDULE.is_done(at(2, 9))
+assert len(sent) == 2 and "이벤트 알림 실패" in sent[0] and "받은 작품" in sent[1] and "이벤트" not in sent[1] and not kakao_events.SCHEDULE.is_done(at(2, 9)), sent  # 조회 실패는 따로 알린다
 print("8) 리포트에 얹기 OK")
 
 # Scenario: 테스트 발송은 이미 알린 이벤트도 보여 주고 기록을 건드리지 않는다 — 단, 카카오 관리가 꺼져 있으면 테스트 발송에도 넣지 않는다
@@ -196,6 +196,6 @@ site = Site(); site.broken = {"page/landing/2"}; report_job.aiohttp.ClientSessio
 tried = []
 for minute in (0, 10, 20, 30, 40, 50):
     before = len(site.calls); run(report_tick._event_step(at(2, 7, minute))); tried.append(len(site.calls) > before)
-assert tried == [True, True, True, True, False, False] and kakao_events.SCHEDULE.is_done(at(2, 8)) and len(sent) == 1, (tried, sent)
+assert tried == [True, True, True, True, False, False] and kakao_events.SCHEDULE.is_done(at(2, 8)) and len(sent) == 1, (tried, sent)  # 실패 안내는 그날 앞에서 이미 한 번 보냈다
 before = len(site.calls); run(report_tick._event_step(at(3, 7))); assert len(site.calls) > before and not kakao_events.SCHEDULE.is_done(at(3, 7))
 print("12) 재확인 한도 OK")

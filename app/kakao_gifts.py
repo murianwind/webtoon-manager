@@ -13,7 +13,7 @@ _DELAY_SECONDS = 1  # 받기 요청 사이 간격
 @dataclass(frozen=True)
 class ClaimResult:
     claimed: list[TodayGift]
-    failed: int  # 받으려 했지만 받지 못한 선물 수
+    problems: list[str]  # 받으려 했지만 받지 못한 선물("제목: 사유")
 
 
 def is_enabled() -> bool:
@@ -34,7 +34,7 @@ async def claim_for_subscribed(client: KakaoPageClient, session, series_ids: set
     if gifts is None:
         job_status.log_download(f"카카오 선물함 목록을 받지 못해 선물 받기를 건너뜁니다({client.gift_list_problem})")
         return None
-    claimed = []
+    claimed, problems = [], []
     wanted = [g for g in gifts if g.series_id in series_ids]
     for gift in wanted:
         ok, reason = await client.claim_gift(gift)
@@ -43,7 +43,8 @@ async def claim_for_subscribed(client: KakaoPageClient, session, series_ids: set
             job_status.log_download(f"[{gift.title}] 선물 {gift.count}장을 받았습니다")
         else:
             job_status.log_download(f"[{gift.title}] {reason}")
+            problems.append(f"{gift.title}: {reason}")
         await asyncio.sleep(_DELAY_SECONDS)
     if claimed and not await discord_notify.send_webhook_notification(session, _message(claimed)):
         job_status.log_download("선물 받기 알림을 보내지 못했습니다(웹훅 없음/전송 실패)")
-    return ClaimResult(claimed, len(wanted) - len(claimed))
+    return ClaimResult(claimed, problems)

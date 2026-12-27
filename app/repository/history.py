@@ -17,7 +17,8 @@ _JOB_HISTORY_KEEP_PER_JOB = 30
 # 실행 방식 구분 — 정기(스케줄)로 돈 실행, 사용자가 눌러서 한 수동 실행. 구분을 모르는 기록(옛 기록 등)은 빈 문자열.
 JOB_TRIGGER_SCHEDULED = "scheduled"
 JOB_TRIGGER_MANUAL = "manual"
-JOB_TRIGGERS = (JOB_TRIGGER_SCHEDULED, JOB_TRIGGER_MANUAL)
+JOB_TRIGGER_WAITFREE = "waitfree"  # 기다무 충전 시각 다운로드(실행 이력)
+JOB_TRIGGERS = (JOB_TRIGGER_SCHEDULED, JOB_TRIGGER_MANUAL, JOB_TRIGGER_WAITFREE)
 
 
 def _check_trigger(trigger_type: str | None, allow_empty: bool) -> None:

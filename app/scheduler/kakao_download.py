@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import aiohttp
 
-from app import discord_bot, discord_notify, download_pacing, download_roots, job_status, kakao_gifts, kakao_page_auth, kakao_page_download, repository, stalled_episodes, waitfree_sync
+from app import discord_bot, discord_notify, download_pacing, download_roots, job_status, kakao_gifts, kakao_notices, kakao_page_auth, kakao_page_download, repository, stalled_episodes, waitfree_sync
 
 log = logging.getLogger(__name__)
 
@@ -153,28 +153,34 @@ def _kakao_download_summary(total: int, results: list, use_rental_tickets: bool)
 
 
 async def open_logged_in_client(session, settings):
-    """저장한 쿠키로 로그인된 클라이언트. 쿠키가 없거나 로그인이 풀려 있으면 이유를 다운로드 로그에 남기고 None(풀림·만료 임박은 디스코드로도 알린다)."""
+    """(로그인된 클라이언트, "") — 쿠키가 없거나 로그인이 풀려 있으면 (None, 이유). 이유는 다운로드 로그에도 남긴다(풀림·만료 임박은 디스코드로도 알린다)."""
     client = kakao_page_download.client_from_saved_cookies(session, settings.request_timeout_seconds)
     if client is None:
-        job_status.log_download("카카오페이지 로그인 쿠키가 없어서 건너뜁니다(설정에서 쿠키를 저장해주세요)")
-        return None
+        problem = "카카오페이지 로그인 쿠키가 없어서 건너뜁니다(설정에서 쿠키를 저장해주세요)"
+        job_status.log_download(problem)
+        return None, problem
     logged_in = await kakao_page_auth.check_login_confirmed(client)
     status = kakao_page_auth.cookie_status(kakao_page_auth.load_cookies())
     await kakao_page_auth.notify_if_needed(session, logged_in, status["days_left"])
     if logged_in is False:
-        job_status.log_download("카카오페이지 로그인이 풀려 있어서 건너뜁니다(쿠키를 다시 붙여넣어 주세요)")
-        return None
-    return client
+        problem = "카카오페이지 로그인이 풀려 있어서 건너뜁니다(쿠키를 다시 붙여넣어 주세요)"
+        job_status.log_download(problem)
+        return None, problem
+    return client, ""
 
 
-async def _claim_gifts(client, session) -> None:
-    """구독 중인 작품의 선물을 받는다. 선물 받기가 실패해도 다운로드는 그대로 진행한다."""
+async def claim_gifts_for_active(client, session) -> kakao_notices.Outcome:
+    """구독 중인 작품의 선물을 받고 결과를 돌려준다. 예외도 실패 결과로 돌려준다(부른 쪽의 다운로드는 그대로 진행한다)."""
     active = {w["title_id"] for w in repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE)}
     try:
-        await kakao_gifts.claim_for_subscribed(client, session, active)
+        result = await kakao_gifts.claim_for_subscribed(client, session, active)
     except Exception as e:
         log.error("카카오페이지 선물 받기 중 예외: %s", e)
         job_status.log_download(f"카카오 선물 받기 중 오류: {e}")
+        return kakao_notices.gift_failure(str(e))
+    if result is None:
+        return kakao_notices.gift_failure(f"선물함 목록을 받지 못했습니다({client.gift_list_problem})")
+    return kakao_notices.gift_outcome(result.claimed, result.problems)
 
 
 async def _download_kakao_subscriptions(
@@ -205,12 +211,16 @@ async def _download_kakao_subscriptions(
         root = download_roots.kakao_root(settings)
         job_status.log_download(f"카카오페이지 다운로드 시작 — 구독 중인 웹툰 {len(subscribed)}개 (저장 폴더: {root})")
         async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
-            client = await open_logged_in_client(session, settings)
+            client, problem = await open_logged_in_client(session, settings)
+            gift_trigger = job_status.current_trigger(job_status.download_slot_name())  # 정기인지 기다무인지는 지금 도는 다운로드를 따른다
             if client is None:
+                if claim_gifts:
+                    await kakao_notices.record_automatic(session, kakao_notices.GIFT, kakao_notices.gift_failure(problem), gift_trigger)
                 return []
 
             if claim_gifts:
-                await _claim_gifts(client, session)
+                outcome = await claim_gifts_for_active(client, session)
+                await kakao_notices.record_automatic(session, kakao_notices.GIFT, outcome, gift_trigger)
                 kakao_page_download.persist_refreshed_cookies(client)
             if not subscribed:
                 return []

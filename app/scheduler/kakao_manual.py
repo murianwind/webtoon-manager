@@ -8,10 +8,10 @@ from datetime import datetime, timezone
 
 import aiohttp
 
-from app import discord_config, job_status, kakao_gifts, kakao_page_download, repository
+from app import discord_config, job_status, kakao_notices, kakao_page_download, repository
 from app.config import get_settings
 from app.scheduler import report_job
-from app.scheduler.kakao_download import open_logged_in_client
+from app.scheduler.kakao_download import claim_gifts_for_active, open_logged_in_client
 from app.scheduler.split_job import JobBusy, run_guarded
 
 GIFT_SLOT = "kakao_gift"
@@ -57,24 +57,18 @@ async def start_event_alert() -> asyncio.Task:
 
 
 async def _claim_gifts(slot: str) -> None:
-    """구독 중인 작품의 선물을 받는다."""
+    """구독 중인 작품의 선물을 받는다. 받은 작품별 줄은 받는 도중에 남으므로 여기서는 요약 줄만 더한다."""
     with job_status.download_slot(slot):  # 로그인 확인·선물 받기가 남기는 다운로드 로그를 이 칸으로 모은다
-        active = {w["title_id"] for w in repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE)}
         async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
-            client = await open_logged_in_client(session, get_settings())
+            client, problem = await open_logged_in_client(session, get_settings())
             if client is None:
-                job_status.finish(slot, success=False)
-                return
-            result = await kakao_gifts.claim_for_subscribed(client, session, active)
-            kakao_page_download.persist_refreshed_cookies(client)
-    if result is None:
-        job_status.finish(slot, success=False)
-        return
-    if result.claimed or result.failed:
-        job_status.log_line(slot, f"선물 받기 완료 — 받음 {len(result.claimed)}건 / 실패 {result.failed}건")
-    else:
-        job_status.log_line(slot, "구독 중인 작품에 받을 선물이 없습니다")
-    job_status.finish(slot, success=not result.failed)
+                outcome = kakao_notices.gift_failure(problem)
+            else:
+                outcome = await claim_gifts_for_active(client, session)
+                kakao_page_download.persist_refreshed_cookies(client)
+            await kakao_notices.tell(session, kakao_notices.GIFT, outcome, manual=True)
+    job_status.log_line(slot, outcome.lines[-1])
+    job_status.finish(slot, success=outcome.success)
 
 
 async def _send_events(slot: str) -> None:
@@ -83,6 +77,18 @@ async def _send_events(slot: str) -> None:
         job_status.log_line(slot, "디스코드 웹훅이 설정되지 않아 보낼 수 없습니다")
         job_status.finish(slot, success=False)
         return
-    if not await report_job.send_new_events(datetime.now(timezone.utc), slot):
+    try:
+        count, complete = await report_job.send_new_events(datetime.now(timezone.utc), slot)
+    except Exception as e:
+        await _tell_event(kakao_notices.event_failure(str(e)))
+        raise  # run_guarded가 오류 줄을 남기고 실패로 마무리한다
+    if not complete:
         job_status.log_line(slot, "일부 작품 모음을 받지 못했습니다 — 잠시 뒤 다시 눌러 주세요")
-    job_status.finish(slot, success=True)
+    outcome = kakao_notices.event_outcome(count, complete)
+    await _tell_event(outcome)
+    job_status.finish(slot, success=outcome.success)
+
+
+async def _tell_event(outcome: kakao_notices.Outcome) -> None:
+    async with aiohttp.ClientSession() as session:
+        await kakao_notices.tell(session, kakao_notices.EVENT, outcome, manual=True)

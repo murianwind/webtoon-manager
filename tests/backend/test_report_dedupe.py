@@ -7,6 +7,9 @@ from datetime import datetime, timedelta, timezone
 from fakes import run_manual_report
 from app import db, repository, scheduler, job_status, discord_notify
 db.get_connection()
+from app import kakao_events, kakao_gifts
+kakao_events.set_enabled(False)  # 카카오 이벤트·선물 안내는 이 테스트의 관심사가 아니다(메시지 수에 섞이지 않게)
+kakao_gifts.set_enabled(False)
 # 이 테스트는 리포트에 담기는 섹션의 내용/반복 여부를 본다 — 언제 얹히는지(하루 한 번)는 test_list_alert.py/test_list_alert_flow.py가 본다. 그래서 매 묶음에 얹히게 둔다.
 from app import list_alert
 list_alert.should_attach = lambda now: True

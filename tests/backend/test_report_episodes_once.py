@@ -5,6 +5,9 @@ from datetime import datetime, timedelta, timezone
 from app import db, repository, scheduler, job_status, discord_notify, report_seen
 from fakes import discord_fake, run_manual_report
 db.get_connection()
+from app import kakao_events, kakao_gifts
+kakao_events.set_enabled(False)  # 카카오 이벤트·선물 안내는 이 테스트의 관심사가 아니다(메시지 수에 섞이지 않게)
+kakao_gifts.set_enabled(False)
 
 sent = []
 fake_send = discord_fake(sent, result=None)

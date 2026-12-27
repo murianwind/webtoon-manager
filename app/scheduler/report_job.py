@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 
-from app import daily_schedule, discord_notify, job_status, kakao_events, list_alert, report_dispatch, report_seen, repository, stalled_episodes, webtoon_server_client
+from app import daily_schedule, discord_notify, job_status, kakao_events, kakao_notices, list_alert, report_dispatch, report_seen, repository, stalled_episodes, webtoon_server_client
 
 
 from app.config import get_settings
@@ -107,18 +107,26 @@ async def send_event_alert(now: datetime | None = None) -> None:
     now = now or datetime.now(timezone.utc)
     job_status.start("report")
     try:
-        complete = await send_new_events(now, "report")
+        count, complete = await send_new_events(now, "report")
+        await _record_events(kakao_notices.event_outcome(count, complete), now)
         _close_event_day(now, complete, "report")
         job_status.finish("report", success=True)
     except Exception as e:
         log.error("카카오 웹툰 이벤트 알림 발송 중 예외: %s", e)
         kakao_events.SCHEDULE.note_failure(now)
         job_status.log_line("report", f"오류: {e}")
+        await _record_events(kakao_notices.event_failure(str(e)), now)
         job_status.finish("report", success=False)
 
 
-async def send_new_events(now: datetime, slot: str) -> bool:
-    """아직 안 알린 이벤트를 보내고 알린 것으로 기록한다. 빠짐없이 확인했으면 True. 조회나 전송이 실패하면 예외."""
+async def _record_events(outcome: kakao_notices.Outcome, now: datetime) -> None:
+    """자동 이벤트 알림 한 번의 결과를 "카카오 이벤트 알림" 이력으로 남긴다(리포트 이력과 따로)."""
+    async with aiohttp.ClientSession() as session:
+        await kakao_notices.record_automatic(session, kakao_notices.EVENT, outcome, repository.JOB_TRIGGER_SCHEDULED, now)
+
+
+async def send_new_events(now: datetime, slot: str) -> tuple[int, bool]:
+    """아직 안 알린 이벤트를 보내고 알린 것으로 기록한다. (보낸 수, 빠짐없이 확인했는가). 조회나 전송이 실패하면 예외."""
     async with aiohttp.ClientSession() as session:
         events, complete = await kakao_events.collect(session, get_settings().request_timeout_seconds, now=now)
         if not events:
@@ -127,7 +135,7 @@ async def send_new_events(now: datetime, slot: str) -> bool:
             await _send_or_raise(session, build_event_message(events))
             kakao_events.remember(events)
             job_status.log_line(slot, f"카카오 웹툰 이벤트 알림 발송 완료 ({len(events)}건)")
-    return complete
+    return len(events), complete
 
 
 def _close_event_day(now: datetime, complete: bool, slot: str) -> None:
@@ -150,6 +158,8 @@ async def _collect_events_for_report(
     except Exception as e:
         log.error("카카오 웹툰 이벤트 확인 실패(리포트는 계속): %s", e)
         job_status.log_line(slot, f"카카오 웹툰 이벤트 확인 실패: {e}")
+        if not test:
+            await _record_events(kakao_notices.event_failure(str(e)), now)
         return None, False
 
 
@@ -241,6 +251,7 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
     attach_stalled = test or stalled_episodes.SCHEDULE.should_attach(now)  # 회차가 늘지 않는 작품 알림도 같은 식(각자 하루 한 번)
     attach_events = (test and kakao_events.SCHEDULE.is_enabled()) or kakao_events.SCHEDULE.should_attach(now)  # 카카오 웹툰 이벤트도 같은 식
     delivered = False  # 메시지가 실제로 나갔는가
+    events = None  # 리포트에 얹은 카카오 웹툰 이벤트(확인하지 않았으면 None)
 
     try:
         async with aiohttp.ClientSession() as session:
@@ -275,6 +286,7 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
                     stalled_episodes.SCHEDULE.mark_done(now)
                 if events is not None:
                     kakao_events.remember(events)
+                    await _record_events(kakao_notices.event_outcome(len(events), events_complete, "다운로드 리포트에 실어 보냈습니다"), now)
                     _close_event_day(now, events_complete, slot)
 
         if not test:
@@ -285,5 +297,7 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
     except Exception as e:
         log.error("리포트 발송 중 예외: %s", e)
         job_status.log_line(slot, f"오류: {e}")
+        if events and not test and not delivered:
+            await _record_events(kakao_notices.event_failure(str(e)), now)
         job_status.finish(slot, success=False)
         return delivered

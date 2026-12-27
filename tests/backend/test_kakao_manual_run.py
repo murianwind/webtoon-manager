@@ -128,7 +128,8 @@ assert state("kakao_event")[0] == "success" and len(sent) == 1 and "구독작" i
 assert kakao_events._state.load()["sent"] == ["k1"]
 current["events"] = ([], False)
 press(kakao_manual.start_event_alert)
-assert sent == [] and "새 이벤트가 없습니다" in state("kakao_event")[1] and "일부" in state("kakao_event")[1], state("kakao_event")
+assert state("kakao_event")[0] == "error" and "새 이벤트가 없습니다" in state("kakao_event")[1] and "일부" in state("kakao_event")[1], state("kakao_event")  # 다 확인하지 못했고 보낸 것도 없으면 실패
+assert len(sent) == 1 and "실패" in sent[0], sent
 print("5) 이벤트 OK")
 
 # Scenario: 웹훅이 없으면 보내지 않고 이유를 남긴다
