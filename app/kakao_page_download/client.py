@@ -15,6 +15,8 @@ from app.kakao_page_download.image_decrypt import DecryptError, decrypt_image
 
 from app.kakao_page_download.models import (
     ABOUT_URL,
+    NOTICE_URL,
+    _NOTICE_PAGES,
     OVERVIEW_URL,
     Episode,
     PRODUCT_LIST_URL,
@@ -161,6 +163,20 @@ class KakaoPageClient:
             await asyncio.sleep(_PAGE_INTERVAL_SECONDS)
         series_item["_excluded_video_count"] = len(excluded_orders)  # 동영상/체험판이라 목록에서 뺀 회차 수(분석 화면의 "사이트 회차 수" 비교용)
         return series_item, _renumber_after_exclusion(episodes, excluded_orders)
+
+    async def fetch_notices(self, series_id: int) -> list[dict] | None:
+        """작품 "소식"의 공지 목록(앞의 2쪽까지). 하나라도 조회에 실패하면 None."""
+        notices: list[dict] = []
+        for page in range(_NOTICE_PAGES):
+            status, data = await self._request_json("GET", NOTICE_URL, params={"series_id": series_id, "page": page}, label=f"소식 series_id={series_id}")
+            if status != 200 or not isinstance(data, dict):
+                return None
+            result = data.get("result") or data
+            top = result.get("top_notice")
+            notices.extend(n for n in [*(result.get("notice_list") or []), top] if n)
+            if result.get("is_end", True):
+                break
+        return notices
 
     async def ticket_info(self, series_id: int) -> TicketInfo | None:
         """이 작품의 대여권/소장권 수와 기다무 상태. 못 받으면 None(기다무를 못 쓰는 것으로 다룬다)."""

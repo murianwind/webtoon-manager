@@ -151,7 +151,7 @@ function renderWaitfreeSchedule() {
     const li = document.createElement("li");
     const seconds = Math.round((new Date(item.due_at).getTime() - Date.now()) / 1000);
     const period = item.period_minutes ? `${formatWaitfreePeriod(item.period_minutes)} 기다무` : ""; // 주기를 모르면 표시하지 않는다
-    li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title"><a href="${escapeHtml(kakaoContentUrl(item.title_id))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a>${period ? ` <span class="waitfree-period">${escapeHtml(period)}</span>` : ""}</span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
+    li.innerHTML = `<span class="waitfree-time">${escapeHtml(formatKstShort(item.due_at))}</span><span class="waitfree-title"><a href="${escapeHtml(kakaoContentUrl(item.title_id))}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a>${period ? ` <span class="waitfree-period">${escapeHtml(period)}</span>` : ""}${item.is_finished ? ' <span class="badge finished">완결</span>' : ""}</span><span class="waitfree-left">${escapeHtml(waitfreeRemainingText(seconds))}</span>${waitfreeExtraText(item) ? `<span class="waitfree-extra">${escapeHtml(waitfreeExtraText(item))}</span>` : ""}`;
     list.appendChild(li);
   }
   document.getElementById("waitfree-schedule-empty").classList.toggle("hidden", waitfreeItems.length > 0);

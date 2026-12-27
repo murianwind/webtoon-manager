@@ -252,6 +252,11 @@ README(사용자 설명서)에서 뺀 내부 동작 설명입니다. 코드를 �
 - **네이버**는 "여기까지 받음"(`last_downloaded_no`) 한 번호를 DB에 저장하고 스케줄러가 `max(DB, 폴더)`를 쓰므로 원래 폴더 상태와 상관없이 유지됩니다.
 - **화면**: 분석 요약에 `폴더는 비어 있지만 받은 회차 기록(N개)이 있어서, 기록에 없는 회차만 받습니다. 새 회차를 받을 때 폴더를 만듭니다.`가 나옵니다(`kakaoManualSummaryHtml`의 `recorded_only`). 테스트: `tests/backend/test_kp_record_empty_folder.py`, `tests/js/test_kakao_recorded_only_summary.js`, 그리고 `test_kp_record.py`의 1-4/3-3.
 
+## 소식 공지로 카카오 완결 확인 (`app/kakao_completion.py`)
+- 작품 정보(`on_issue`)나 요일 목록에 완결이 반영되지 않는 작품이 있어(실제 예: 던전 리셋, 소마신화전기 완전판) 소식 API(`/api/gateway/api/v1/content/notice`, 로그인 불필요, 앞의 2쪽)의 공지 **제목**을 최신 것부터 봅니다. 시즌·파트·몇 부 완결과 "완결 예정"은 제외하고, 더 새로운 "새 시즌/재개" 공지가 있으면 완결이 아닙니다. 공지 제목 표기가 달라지면 놓칠 수 있습니다.
+- 목록을 온전히 새로 받은 뒤 백그라운드로 확인합니다(제외됨 제외, 작품마다 일주일에 한 번, 실패하면 이전 결과 유지·하루 뒤 재시도). 저장: 설정 `kakao_notice_completion`.
+- 반영: 전체 목록/구독해제에서 "완결" 표시와 "기타" 분류, 기다무 다운로드 예정 목록의 "완결" 표시, 구독 중 작품은 받을 회차를 다 받았을 때 기존 완결 알림(`is_completed_and_done`). 완결로 판정되면 기존 완결 작품과 같이 동작합니다(제외됨 화면에서 가려짐, 구독해제 시 완결 이동 설정 적용, 정체 알림 대상에서 빠짐). 테스트: `tests/backend/test_kakao_notice_completion.py`, `tests/js/test_waitfree_sort.js`.
+
 ## 기다무 충전 시각에 맞춰 자동 다운로드 (카카오, 옵션)
 - 실패 간격: `waitfree_job`은 `result.error`뿐 아니라 `result.failed`(이미지 받기 실패)도 실패로 보고, 작품별 연속 실패 횟수(`waitfree_sync.record_failure`/`clear_failures`, 메모리 — 재시작하면 초기화)로 `waitfree_sync.error_delay_minutes`(30·60·120… 최대 `MAX_ERROR_MINUTES`) 뒤로 미룹니다. 횟수는 기다무 작업뿐 아니라 정기 다운로드(`_record_kakao_batch`)나 수동 다운로드(`_run_kakao_manual_download`)로 받기에 성공해도 지웁니다. 실패했어도 그 실행이 충전 시각을 지웠으면(기다무로 열 잠긴 회차가 없음, `waitfree_next_at`이 None) 다시 채우지 않습니다. 정기 실행에서 같은 회차가 같은 이유로 실패하면 `kakao_download._record_kakao_batch`가 이력을 다시 남기지 않습니다(`_last_record_is_same_failure`). 테스트: `test_waitfree_failure_backoff.py`.
 
