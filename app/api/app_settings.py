@@ -266,6 +266,7 @@ class WaitfreeSyncOut(BaseModel):
 class WaitfreeScheduleItem(BaseModel):
     title_id: int
     title: str
+    is_finished: bool = False  # 완결(작품 정보 또는 소식 공지)
     next_at: str  # 서버가 알려 준 다음 충전 시각(UTC ISO)
     due_at: str  # 이 작품을 받기 시작하는 시각 = 충전 시각 + 작품마다 정해진 30~120초(UTC ISO)
     waitfree_left: int | None = None  # 기다무로 열어야 하는 남은 회차 수(아직 다운로드로 세지 않았으면 None)

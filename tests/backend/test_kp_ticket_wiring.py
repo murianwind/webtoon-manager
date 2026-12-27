@@ -32,7 +32,7 @@ def handler(method, url, params, data):
         waitfree, spec = ITEMS[params["series_id"]]
         items = [{"cursor_index": o, "item": {"product_id": o, "title": f"작품 {sub}", "is_free": free, "order_value": o, "page_count": 2, "hidden": False, "slide_type": "SD03",
                   "waitfree_blocked": blocked, "service_property": {"purchase_info": {"purchase_type": "not_purchased"}}}} for o, sub, free, blocked in spec]
-        return R(data={"result": {"series_item": {"title": "작품" if params["series_id"] != 5 else "연재작품", "on_issue": "N" if params["series_id"] in FINISHED else "P" if params["series_id"] in HIATUS else "Y", "on_sale_count": 2, "is_waitfree": waitfree}, "list": items, "has_next": False}})
+        return R(data={"result": {"series_item": {"title": {5: "연재작품", 6: "공지완결작"}.get(params["series_id"], "작품"), "on_issue": "N" if params["series_id"] in FINISHED else "P" if params["series_id"] in HIATUS else "Y", "on_sale_count": 2, "is_waitfree": waitfree}, "list": items, "has_next": False}})
     if url.endswith("/ticket/my"): return R(data={"result_code": 0, "result": {"waitfree": {"charged_complete": False, "charged_at": "2099-01-01T00:00:00+09:00"}, "my": {}}})
     if "content/about" in url: return R(data={"result_code": 0, "result": {"author_list": []}})
     if "viewer/data" in url:
@@ -111,6 +111,16 @@ async def main():
     assert repository.get_kakao_webtoon(3)["episode_count_since"] == "2026-01-01", "연재 중(3번): 기준일 유지"
     assert repository.get_kakao_webtoon(4)["episode_count_since"] == today, "휴재(4번): 오늘로"
     print("5) 연재 여부 반영 OK")
+
+    # Scenario 6: 작품 정보는 연재 중이지만 소식 공지로 완결인 작품도 대여권 필요를 알린다
+    repository.upsert_new_kakao_webtoon(6, "작품", status=repository.STATUS_ACTIVE)
+    ITEMS[6] = (False, [(1, "1화", True, False), (2, "2화", False, False)])
+    repository.set_setting("kakao_notice_completion", json.dumps({"6": {"completed": True, "at": time.time(), "failed": False}}))
+    before = len(sent)
+    await scheduler._download_kakao_subscriptions(settings, [])
+    assert repository.get_kakao_webtoon(6)["ticket_notified_no"] == 2 and any("대여권" in m for m in sent[before:]), sent[before:]
+    assert not any("더 이상" in m for m in sent[before:]), sent[before:]
+    print("6) 공지 완결 작품의 대여권 알림 OK")
 
 asyncio.run(main())
 print("ALL OK")

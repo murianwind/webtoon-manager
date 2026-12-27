@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
 from app import (
+    kakao_completion,
     kakao_status,
     kakao_page_download,
     repository,
@@ -136,6 +137,10 @@ async def browse_kakao_list(refresh: bool = False):
     refreshing = kakao_catalog.is_refreshing()
     tracked_map = await asyncio.to_thread(repository.get_kakao_webtoons_map)
 
+    completed = kakao_completion.completed_ids()
+    # 작품 정보 조회 결과는 구독 중이 아닌 작품만 갱신하므로, 구독 중인 작품에는 쓰지 않는다(새 시즌으로 돌아온 작품이 옛 "N"으로 남는다)
+    active_ids = {title_id for title_id, row in tracked_map.items() if row["status"] == repository.STATUS_ACTIVE}
+    completed |= {int(k) for k, v in kakao_status.get_lookup().items() if v.get("on_issue") == "N"} - active_ids
     seen_ids: set[int] = set()
     result = []
     author_updates: dict[int, str] = {}
@@ -156,6 +161,7 @@ async def browse_kakao_list(refresh: bool = False):
                 "is_paused": item["is_paused"], "has_new_episode": item["has_update"], "weekdays": item.get("weekdays", []),
                 "status": tracked["status"] if tracked else None,
                 "ever_subscribed": tracked["ever_subscribed"] if tracked else False,
+                "is_finished": bool(tracked and tracked["is_finished"]) or item["title_id"] in completed,
             }
         )
     for title_id, summary in author_updates.items():
@@ -173,8 +179,12 @@ async def browse_kakao_list(refresh: bool = False):
                 "title_id": wt["title_id"], "title": wt["title"], "thumbnail_url": wt["thumbnail_url"], "is_adult": False,
                 "author_summary": wt["author_summary"], "is_new": False, "is_paused": False, "has_new_episode": False, "weekdays": [],
                 "status": wt["status"], "ever_subscribed": wt["ever_subscribed"],
+                "is_finished": wt["is_finished"] or wt["title_id"] in completed,
             }
         )
+    for entry in result:
+        if entry["is_finished"]:
+            entry["weekdays"] = []  # 완결 작품은 요일 탭이 아니라 "기타"
     version = hashlib.sha256(json.dumps(result, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
     return {
         "items": result, "version": version, "refreshing": refreshing,
@@ -205,7 +215,9 @@ async def list_kakao_webtoons(status: str | None = None):
     kakao_catalog.ensure_fresh()
     catalog_by_id = {item["title_id"]: item for item in kakao_catalog.snapshot()[0]}
 
-    hidden_ids = kakao_status.hidden_ids()
+    notice_completed = kakao_completion.completed_ids()
+    looked_up = set() if status == repository.STATUS_ACTIVE else kakao_status.hidden_ids()  # 구독 중인 작품의 조회 결과는 옛것일 수 있다
+    hidden_ids = looked_up | notice_completed
     result = []
     for r in rows:
         catalog_item = catalog_by_id.get(r["title_id"])
@@ -230,7 +242,10 @@ async def list_kakao_webtoons(status: str | None = None):
             if days:
                 extra = {"weekdays": days}
         # 완결이거나 서비스가 끝난 작품은 is_finished로 알려 화면(제외됨/구독해제)이 가리게 한다 — 받지 않는 작품은 DB 완결 표시가 비어 있어서 상태 확인 결과(kakao_status)를 합친다
-        result.append(KakaoWebtoonOut(**{**r, **extra, "is_finished": bool(r["is_finished"]) or r["title_id"] in hidden_ids}))
+        finished = bool(r["is_finished"]) or r["title_id"] in hidden_ids
+        if r["is_finished"] or r["title_id"] in notice_completed:
+            extra["weekdays"] = []  # 완결 작품은 "기타"
+        result.append(KakaoWebtoonOut(**{**r, **extra, "is_finished": finished}))
     return result
 
 
@@ -262,6 +277,10 @@ async def subscribe_kakao_webtoon(title_id: int, payload: KakaoWebtoonEntryIn):
             repository.upsert_new_kakao_webtoon, title_id, payload.title, payload.thumbnail_url,
             repository.STATUS_ACTIVE, payload.author_summary,
         )
+    before = await asyncio.to_thread(repository.get_kakao_webtoon, title_id)
+    if before["status"] != repository.STATUS_ACTIVE:
+        # 다시 구독하면 저장된 완결 표시를 지운다(새 시즌으로 돌아왔을 수 있다 — 완결이면 다음 다운로드가 다시 기록한다)
+        await asyncio.to_thread(repository.set_kakao_finished, title_id, False)
     await asyncio.to_thread(repository.set_kakao_webtoon_status, title_id, repository.STATUS_ACTIVE)
     await asyncio.to_thread(repository.refresh_kakao_webtoon_author_summary, title_id, payload.author_summary)
     about = await _kakao_about(title_id)

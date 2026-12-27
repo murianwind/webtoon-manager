@@ -54,6 +54,8 @@ TODAY_GIFT_WEBTOON_CATEGORY = 10
 
 
 ABOUT_URL = f"{_API}/v1/content/about"
+NOTICE_URL = f"{_API}/v1/content/notice"  # 작품 "소식"의 공지 목록
+_NOTICE_PAGES = 2
 OVERVIEW_URL = f"{_API}/v1/content/overview"  # 작품 개요 — content.pub_period가 연재 요일("월, 목")
 
 

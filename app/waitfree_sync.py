@@ -12,7 +12,7 @@
 import zlib
 from datetime import datetime, timedelta, timezone
 
-from app import repository
+from app import kakao_completion, repository
 
 SETTING_KEY = "waitfree_sync_enabled"
 RETRY_MINUTES = 10  # 받았는데 충전 시각이 그대로(안 움직임)일 때 다시 확인할 때까지
@@ -114,8 +114,10 @@ def last_waitfree_at(webtoon: dict) -> datetime | None:
 
 def schedule_view() -> list[dict]:
     """화면용 — 구독 중이고 충전 시각을 아는 작품을 다운로드 예정 시각 순으로. 남은 기다무/대여권 회차 수, 기다무 충전 주기(분, 모르면 0)와 마지막 기다무 회차를 받는 시각(모르면 None)도 같이."""
+    completed = kakao_completion.completed_ids()
     items = [
         {
+            "is_finished": bool(w["is_finished"]) or w["title_id"] in completed,
             "title_id": w["title_id"], "title": w["title"], "next_at": w["waitfree_next_at"], "due_at": due_at(w["title_id"], w["waitfree_next_at"]).isoformat(),
             "waitfree_left": w["waitfree_left"], "rental_left": w["rental_left"], "period_minutes": w["waitfree_period_minutes"] or 0, "last_at": (last_at.isoformat() if (last_at := last_waitfree_at(w)) else None),
         }

@@ -22,7 +22,7 @@ import time
 
 import aiohttp
 
-from app import kakao_api, repository
+from app import kakao_api, kakao_completion, repository
 from app.config import get_settings
 from app.file_utils import title_key
 from app.kakao_filters import is_excluded_title
@@ -100,6 +100,7 @@ async def refresh() -> bool:
                 await migrate_legacy_once(items)
             except Exception as e:
                 log.warning("예전 카카오 기록 자동 변환 중 예외 — 다음 갱신 때 다시 시도합니다: %s", e)
+            kakao_completion.start_refresh(items)  # 소식 공지로 완결 확인(작품마다 일주일에 한 번, 백그라운드)
         return True
 
 

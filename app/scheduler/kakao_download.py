@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import aiohttp
 
-from app import discord_bot, discord_notify, download_pacing, download_roots, job_status, kakao_gifts, kakao_notices, kakao_page_auth, kakao_page_download, repository, stalled_episodes, waitfree_sync
+from app import discord_bot, discord_notify, download_pacing, download_roots, job_status, kakao_completion, kakao_gifts, kakao_notices, kakao_page_auth, kakao_page_download, repository, stalled_episodes, waitfree_sync
 
 log = logging.getLogger(__name__)
 
@@ -238,6 +238,7 @@ async def _download_kakao_subscriptions(
                     continue
                 # 완결이고 받을 회차를 다 받았으면 완결 확인 대상으로 기록한다(완결인데 받을 게 남았으면 아직 알리지 않는다).
                 # 연재 중으로 돌아왔으면 기록을 되돌려 다음 완결 때 다시 알린다.
+                apply_notice_completion(result, webtoon["title_id"])
                 if result.error is None:
                     repository.set_kakao_finished(webtoon["title_id"], result.finished and result.nothing_left)
                     stalled_episodes.track(webtoon["title_id"], result.episode_count, result.serving, datetime.now(timezone.utc))
@@ -247,6 +248,12 @@ async def _download_kakao_subscriptions(
             job_status.log_download(_kakao_download_summary(len(subscribed), results, use_rental_tickets))
         await _notify_kakao_newly_finished()
     return list(zip(subscribed, results))
+
+
+def apply_notice_completion(result, series_id: int) -> None:
+    """소식 공지로 완결을 안 작품은 작품 정보에 완결이 없어도 완결로 다룬다(완결·대여권 알림, 최신화 알림, 정체 알림이 모두 같은 기준을 쓴다)."""
+    if series_id in kakao_completion.completed_ids():
+        result.finished, result.serving = True, False
 
 
 async def _notify_kakao_newly_finished() -> None:
