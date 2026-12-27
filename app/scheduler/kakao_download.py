@@ -169,11 +169,11 @@ async def open_logged_in_client(session, settings):
     return client, ""
 
 
-async def claim_gifts_for_active(client, session) -> kakao_notices.Outcome:
+async def claim_gifts_for_active(client) -> kakao_notices.Outcome:
     """구독 중인 작품의 선물을 받고 결과를 돌려준다. 예외도 실패 결과로 돌려준다(부른 쪽의 다운로드는 그대로 진행한다)."""
     active = {w["title_id"] for w in repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE)}
     try:
-        result = await kakao_gifts.claim_for_subscribed(client, session, active)
+        result = await kakao_gifts.claim_for_subscribed(client, active)
     except Exception as e:
         log.error("카카오페이지 선물 받기 중 예외: %s", e)
         job_status.log_download(f"카카오 선물 받기 중 오류: {e}")
@@ -219,7 +219,7 @@ async def _download_kakao_subscriptions(
                 return []
 
             if claim_gifts:
-                outcome = await claim_gifts_for_active(client, session)
+                outcome = await claim_gifts_for_active(client)
                 await kakao_notices.record_automatic(session, kakao_notices.GIFT, outcome, gift_trigger)
                 kakao_page_download.persist_refreshed_cookies(client)
             if not subscribed:

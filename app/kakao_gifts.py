@@ -1,8 +1,8 @@
-"""카카오페이지 선물함 자동 받기 — 구독중인 작품의 선물만 받고, 받은 것을 모아 디스코드로 알린다. 설정에서 끌 수 있다(기본 켜짐)."""
+"""카카오페이지 선물함 자동 받기 — 구독중인 작품의 선물만 받고, 설정에서 끌 수 있다(기본 켜짐). 디스코드 알림은 kakao_notices가 보낸다."""
 import asyncio
 from dataclasses import dataclass
 
-from app import discord_notify, job_status, repository
+from app import job_status, repository
 from app.kakao_page_download import KakaoPageClient
 from app.kakao_page_download.models import TodayGift
 
@@ -24,11 +24,7 @@ def set_enabled(enabled: bool) -> None:
     repository.set_setting(SETTING_ENABLED, "1" if enabled else "0")
 
 
-def _message(claimed: list[TodayGift]) -> str:
-    return "\n".join([f"🎁 카카오 선물 {len(claimed)}건을 받았습니다:"] + [f"• {gift.title} · {gift.count}장" for gift in claimed])
-
-
-async def claim_for_subscribed(client: KakaoPageClient, session, series_ids: set[int]) -> ClaimResult | None:
+async def claim_for_subscribed(client: KakaoPageClient, series_ids: set[int]) -> ClaimResult | None:
     """series_ids(구독중 작품)의 안 받은 선물을 받는다. 선물함 목록을 못 받았으면 None."""
     gifts = await client.today_gifts()
     if gifts is None:
@@ -45,6 +41,4 @@ async def claim_for_subscribed(client: KakaoPageClient, session, series_ids: set
             job_status.log_download(f"[{gift.title}] {reason}")
             problems.append(f"{gift.title}: {reason}")
         await asyncio.sleep(_DELAY_SECONDS)
-    if claimed and not await discord_notify.send_webhook_notification(session, _message(claimed)):
-        job_status.log_download("선물 받기 알림을 보내지 못했습니다(웹훅 없음/전송 실패)")
     return ClaimResult(claimed, problems)

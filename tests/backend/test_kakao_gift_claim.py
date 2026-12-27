@@ -1,7 +1,7 @@
 """카카오페이지 선물함 자동 받기 — 자동 다운로드 직전에 구독중인 작품의 선물만 받는다(app/kakao_gifts.py)."""
 import asyncio
 
-from app import db, discord_config, discord_notify, kakao_gifts, kakao_page_auth, kakao_page_download, repository
+from app import db, discord_config, discord_notify, kakao_gifts, kakao_notices, kakao_page_auth, kakao_page_download, repository
 from app.config import get_settings
 from app.kakao_page_download import client as client_module
 from app.scheduler import kakao_download
@@ -58,7 +58,7 @@ kakao_gifts._DELAY_SECONDS = 0
 
 def claim(site, series_ids=frozenset({101, 102})):
     sent.clear(); logs.clear()
-    result = run(kakao_gifts.claim_for_subscribed(client_for(site), None, set(series_ids)))
+    result = run(kakao_gifts.claim_for_subscribed(client_for(site), set(series_ids)))
     return None if result is None else result.claimed
 
 
@@ -74,7 +74,9 @@ print("0) 실제 응답 모양 OK")
 site = Site([gift(1, 101, "구독작", 2), gift(2, 999, "남의작"), gift(3, 102, "둘째작"), gift(4, 101, "구독작", received=True)])
 assert [g.uid for g in claim(site)] == [1, 3]
 assert site.posts == [{"uid": 1, "series_id": 101, "type": "TODAY_GIFT"}, {"uid": 3, "series_id": 102, "type": "TODAY_GIFT"}], site.posts
-assert len(sent) == 1 and "2건" in sent[0] and "구독작 · 2장" in sent[0] and "둘째작 · 1장" in sent[0] and "남의작" not in sent[0], sent
+assert sent == [], "알림은 kakao_notices가 보낸다(발송하지 않는 시간을 따른다)"
+message = kakao_notices.gift_message(kakao_notices.gift_outcome([kakao_gifts.TodayGift(1, 101, "구독작", 2), kakao_gifts.TodayGift(3, 102, "둘째작", 1)], []).gifts)
+assert "2건" in message and "구독작 · 2장" in message and "둘째작 · 1장" in message, message
 print("1) 구독작만 받기 OK")
 
 # Scenario: 받을 선물이 없으면 받기 요청도 알림도 없다
@@ -85,7 +87,7 @@ print("2) 없음 OK")
 # Scenario: 거절된 선물은 알리지 않고 이유를 남기며, 나머지는 계속 받는다(다시 보내지 않는다)
 site = Site([gift(1, 101, "구독작"), gift(3, 102, "둘째작")], answers={1: {"result_code": -1, "message": "기간 만료"}}, applies={1: False})
 assert [g.uid for g in claim(site)] == [3]
-assert len(site.posts) == 2 and "구독작" not in sent[0], (site.posts, sent)
+assert len(site.posts) == 2 and sent == [], (site.posts, sent)
 assert any("구독작" in line and "기간 만료" in line for line in logs), logs
 print("3) 거절 OK")
 
@@ -130,7 +132,7 @@ async def fake_title(client, settings, webtoon, *args, **kwargs):
     return None
 
 
-async def fake_claim(client, session, series_ids):
+async def fake_claim(client, series_ids):
     order.append(f"claim {sorted(series_ids)}")
     return kakao_gifts.ClaimResult([], [])
 
@@ -168,7 +170,7 @@ print("7) 충전 대기 OK")
 
 
 # Scenario: 선물 받기에서 예외가 나도 다운로드는 진행한다
-async def broken_claim(client, session, series_ids):
+async def broken_claim(client, series_ids):
     raise RuntimeError("boom")
 
 

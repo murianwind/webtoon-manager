@@ -64,7 +64,7 @@ async def _claim_gifts(slot: str) -> None:
             if client is None:
                 outcome = kakao_notices.gift_failure(problem)
             else:
-                outcome = await claim_gifts_for_active(client, session)
+                outcome = await claim_gifts_for_active(client)
                 kakao_page_download.persist_refreshed_cookies(client)
             await kakao_notices.tell(session, kakao_notices.GIFT, outcome, manual=True)
     job_status.log_line(slot, outcome.lines[-1])
