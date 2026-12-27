@@ -118,7 +118,7 @@ async def _notify_kakao_ticket_needed(session, webtoon: dict, result) -> None:
     """완결작에서 기다무/무료 전환으로 받을 회차를 다 받고 대여권 회차만 남으면 디스코드로 알린다(연재 중인 작품은 새 회차가 계속 나오므로 알리지 않는다).
     남은 첫 회차가 같으면 한 번만 알리고(알린 번호를 기록), 웹훅이 없거나 전송이 실패하면 기록하지 않아 다음 실행 때 다시 시도한다."""
     episodes = result.rental_only_remaining if result.finished else []
-    if not episodes or webtoon.get("ticket_notified_no") == episodes[0].number:
+    if not episodes or webtoon.get("rental_notified_no") == episodes[0].number:
         return
     message = rental_remaining_message(result.title or webtoon["title"], episodes)
     if await discord_notify.send_webhook_notification(session, message):

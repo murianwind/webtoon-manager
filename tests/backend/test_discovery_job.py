@@ -84,6 +84,7 @@ prompts = []
 async def fake_prompt(title_id, title):
     prompts.append(title_id)
     if title_id == "n2": raise RuntimeError("디스코드 거부")
+    return True
 discord_bot.send_completion_prompt = fake_prompt
 async def all_free(*a, **k): return [EpisodeInfo(1, "1화", False)]                                                              # 받을 회차는 다 받은 상태
 naver_api.fetch_all_episodes = all_free

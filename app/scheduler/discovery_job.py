@@ -56,7 +56,8 @@ async def _notify_newly_finished(slot: str = "discovery") -> None:
                 if locked is None:
                     continue
                 note = {"note": f"남은 유료 회차 {locked}화는 받을 수 없습니다."} if locked else {}
-                await discord_bot.send_completion_prompt(wt.title_id, wt.title, **note)
+                if not await discord_bot.send_completion_prompt(wt.title_id, wt.title, **note):
+                    continue  # 봇이 준비되지 않았거나 전송 실패 — 기록하지 않고 다음에 다시 보낸다
                 repository.set_finish_notified(wt.title_id)
                 sent += 1
             except Exception as e:

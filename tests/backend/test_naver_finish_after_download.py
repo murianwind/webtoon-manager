@@ -46,4 +46,17 @@ assert repository.get("1").finish_notified and not repository.get("3").finish_no
 
 run(discovery_job._notify_newly_finished())
 assert len(sent) == 2
+
+
+async def bot_not_ready(title_id, title, platform="naver", note=""):
+    return False
+
+
+discord_bot.send_completion_prompt = bot_not_ready
+repository.upsert_new(title_id="5", title="작품5", added_source=repository.SOURCE_MANUAL)
+repository.mark_finished("5")
+EPISODES["5"] = EPISODES["1"]
+repository.update_last_downloaded_no("5", 3)
+run(discovery_job._notify_newly_finished())
+assert not repository.get("5").finish_notified                            # 전송에 실패하면 기록하지 않아 다음에 다시 보낸다
 print("ok")

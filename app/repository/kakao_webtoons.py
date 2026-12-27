@@ -41,7 +41,7 @@ def _row_to_kakao_webtoon(row) -> dict:
         "author_summary": row["author_summary"], "writer_names": json.loads(row["writer_names"] or "[]"), "origin_names": json.loads(row["origin_names"] or "[]"),
         "is_finished": bool(row["is_finished"]),
         "finish_notified": bool(row["finish_notified"]), "finish_ack": bool(row["finish_ack"]),
-        "ticket_notified_no": row["ticket_notified_no"], "caught_up_notified_no": row["caught_up_notified_no"],
+        "rental_notified_no": row["rental_notified_no"], "caught_up_notified_no": row["caught_up_notified_no"],
         "new_episode_seen_no": row["new_episode_seen_no"], "waitfree_next_at": row["waitfree_next_at"],
         "waitfree_left": row["waitfree_left"], "rental_left": row["rental_left"], "waitfree_period_minutes": row["waitfree_period_minutes"],
         "episode_count_seen": row["episode_count_seen"], "episode_count_since": row["episode_count_since"], "stall_notified": bool(row["stall_notified"]),
@@ -143,9 +143,9 @@ def set_kakao_finish_notified(title_id: int) -> None:
 
 
 def set_kakao_ticket_notified(title_id: int, number: int) -> None:
-    """"대여권 충전이 필요합니다" 알림을 보낸 회차 번호를 기록한다(같은 회차는 다시 알리지 않으려고)."""
+    """"완결, 대여권 회차 남음" 알림을 보낸 첫 회차 번호를 기록한다(같은 첫 회차는 다시 알리지 않으려고)."""
     with write_transaction() as conn:
-        conn.execute("UPDATE kakao_webtoons SET ticket_notified_no = ?, updated_at = ? WHERE title_id = ?", (number, _now(), title_id))
+        conn.execute("UPDATE kakao_webtoons SET rental_notified_no = ?, updated_at = ? WHERE title_id = ?", (number, _now(), title_id))
 
 
 def set_kakao_caught_up_notified(title_id: int, number: int) -> None:

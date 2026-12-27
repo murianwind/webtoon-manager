@@ -235,8 +235,10 @@ class RunResult:
     @property
     def rental_only_remaining(self) -> "list[Episode]":
         """기다무/무료 전환으로 받을 회차는 다 받고 대여권이 필요한 회차만 남았을 때 그 회차들(아니면 빈 목록). 오류/실패가 있거나 받을 수 있는 회차가 남았으면
-        아직 판단하지 않는다. 숨김 회차는 받을 방법이 없으므로 세지 않는다."""
+        아직 판단하지 않는다. 숨김 회차는 받을 방법이 없으므로 세지 않는다. 대여권 자동 사용 중이고 대여권이 남아 있으면 다음 실행에서 이어 받으므로 빈 목록이다."""
         if self.error is not None or self.failed is not None:
+            return []
+        if self.rental_skip_mode and self.rental_remaining:
             return []
         opened = self._opened_numbers()
         if len(self.downloaded) - len(opened) < len(self.plan.to_download):
