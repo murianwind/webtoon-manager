@@ -77,7 +77,7 @@ async def main():
     # Scenario 1: 한 번 돌리면 해당하는 작품만 알림이 간다
     await scheduler._download_kakao_subscriptions(settings, [])
     ticket_msgs = [m for m in sent if "대여권" in m]; caught_msgs = [m for m in sent if "더 이상" in m]
-    assert len(sent) == 3 and len(ticket_msgs) == 2 and all(m == "[작품] 다음 회차 (2번 '2화')부터는 대여권 충전이 필요합니다." for m in ticket_msgs), sent
+    assert len(sent) == 3 and len(ticket_msgs) == 2 and all(m == "[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 1화 남아 있습니다. (2번)" for m in ticket_msgs), sent
     assert caught_msgs == ["[작품] 더 이상 받을 회차가 없습니다. (마지막 2번 '2화')"], caught_msgs
     assert repository.get_kakao_webtoon(4)["caught_up_notified_no"] == 2
     assert repository.get_kakao_webtoon(1)["ticket_notified_no"] == 2 and repository.get_kakao_webtoon(2)["ticket_notified_no"] == 2
@@ -93,7 +93,7 @@ async def main():
     # Scenario 3: 연재 중이던 작품이 완결로 바뀌면 그때 알린다(기록이 없었으므로)
     FINISHED.add(5)
     await scheduler._download_kakao_subscriptions(settings, [])
-    assert sent[3:] == ["[연재작품] 다음 회차 (2번 '작품 2화')부터는 대여권 충전이 필요합니다."] and repository.get_kakao_webtoon(5)["ticket_notified_no"] == 2, sent
+    assert sent[3:] == ["[연재작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 1화 남아 있습니다. (2번)"] and repository.get_kakao_webtoon(5)["ticket_notified_no"] == 2, sent
     print("3) 완결로 바뀌면 알림 OK")
 
     # Scenario 4: 다운로드할 때마다 작품의 회차 수(on_sale_count)를 기록한다 — 회차가 늘지 않는 작품 알림의 재료(기록은 오늘 날짜, 아직 알리지 않은 상태)

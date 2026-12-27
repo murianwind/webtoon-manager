@@ -91,7 +91,7 @@ async def auto_flow():
     SITE["site"] = site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True), item(4, blocked=True)], rental=2, on_issue="N")
     await scheduler._download_kakao_subscriptions(settings, [])
     assert use_posts(site) == [] and site.rental == 2
-    assert sent == ["[작품] 다음 회차 (2번 '2화')부터는 대여권 충전이 필요합니다."], sent
+    assert sent == ["[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 3화 남아 있습니다. (2번~4번)"], sent
     assert summary() == "카카오페이지 다운로드 요약 — 작품 1개 / 받음 1회차 / 대여권이 필요해 멈춘 작품 1개 / 기다무 충전을 기다리는 작품 0개 / 오류 0개", summary()
     print("3) 설정 꺼짐: 대여권을 쓰지 않음 OK")
 
@@ -101,7 +101,7 @@ async def auto_flow():
     site.opened.clear()
     await scheduler._download_kakao_subscriptions(settings, [])
     assert [p[1] for p in use_posts(site)] == [{"product_id": 5002, "ticket_type": "RT01"}, {"product_id": 5003, "ticket_type": "RT01"}], site.posts
-    assert sent == ["[작품] 대여권 2장을 사용했습니다 (2번, 3번). 남은 대여권 0장", "[작품] 다음 회차 (4번 '4화')부터는 대여권 충전이 필요합니다."], sent
+    assert sent == ["[작품] 대여권 2장을 사용했습니다 (2번, 3번). 남은 대여권 0장", "[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 1화 남아 있습니다. (4번)"], sent
     assert summary() == "카카오페이지 다운로드 요약 — 작품 1개 / 받음 2회차 / 대여권 2장 사용 / 대여권이 필요해 멈춘 작품 1개 / 기다무 충전을 기다리는 작품 0개 / 오류 0개", summary()
     print("4) 설정 켜짐: 보유 수까지 사용 + 사용 알림 + 충전 필요 알림 + 요약 OK")
 

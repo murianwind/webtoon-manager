@@ -109,16 +109,21 @@ async def _notify_kakao_rental_used(session, webtoon: dict, result) -> None:
         job_status.log_download(f"[{webtoon['title']}] 대여권 사용 알림을 보내지 못했습니다(웹훅 없음/전송 실패)")
 
 
+def rental_remaining_message(title: str, episodes: list) -> str:
+    numbers = f"{episodes[0].number}번" if len(episodes) == 1 else f"{episodes[0].number}번~{episodes[-1].number}번"
+    return f"[{title}] 완결되었습니다. 대여권으로 받아야 하는 회차가 {len(episodes)}화 남아 있습니다. ({numbers})"
+
+
 async def _notify_kakao_ticket_needed(session, webtoon: dict, result) -> None:
-    """완결된 작품의 다음 회차가 대여권이 필요해서 더 못 받으면 디스코드로 알린다(연재 중인 작품은 새 회차가 계속 나오므로 알리지 않는다).
-    같은 회차는 한 번만 알리고(알린 번호를 기록), 웹훅이 없거나 전송이 실패하면 기록하지 않아 다음 실행 때 다시 시도한다."""
-    needed = result.ticket_needed
-    if not result.finished or needed is None or webtoon.get("ticket_notified_no") == needed.number:
+    """완결작에서 기다무/무료 전환으로 받을 회차를 다 받고 대여권 회차만 남으면 디스코드로 알린다(연재 중인 작품은 새 회차가 계속 나오므로 알리지 않는다).
+    남은 첫 회차가 같으면 한 번만 알리고(알린 번호를 기록), 웹훅이 없거나 전송이 실패하면 기록하지 않아 다음 실행 때 다시 시도한다."""
+    episodes = result.rental_only_remaining if result.finished else []
+    if not episodes or webtoon.get("ticket_notified_no") == episodes[0].number:
         return
-    message = f"[{result.title or webtoon['title']}] 다음 회차 ({needed.number}번 '{needed.subtitle}')부터는 대여권 충전이 필요합니다."
+    message = rental_remaining_message(result.title or webtoon["title"], episodes)
     if await discord_notify.send_webhook_notification(session, message):
-        repository.set_kakao_ticket_notified(webtoon["title_id"], needed.number)
-        job_status.log_download(f"[{webtoon['title']}] 대여권 필요 알림 전송 ({needed.number}번 회차)")
+        repository.set_kakao_ticket_notified(webtoon["title_id"], episodes[0].number)
+        job_status.log_download(f"[{webtoon['title']}] 대여권 회차 남음 알림 전송 ({len(episodes)}화)")
 
 
 async def _notify_kakao_caught_up(session, webtoon: dict, result) -> None:

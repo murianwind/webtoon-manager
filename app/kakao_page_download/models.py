@@ -233,6 +233,18 @@ class RunResult:
         return remaining[0] if self._needs_ticket(remaining[0]) else None
 
     @property
+    def rental_only_remaining(self) -> "list[Episode]":
+        """기다무/무료 전환으로 받을 회차는 다 받고 대여권이 필요한 회차만 남았을 때 그 회차들(아니면 빈 목록). 오류/실패가 있거나 받을 수 있는 회차가 남았으면
+        아직 판단하지 않는다. 숨김 회차는 받을 방법이 없으므로 세지 않는다."""
+        if self.error is not None or self.failed is not None:
+            return []
+        opened = self._opened_numbers()
+        if len(self.downloaded) - len(opened) < len(self.plan.to_download):
+            return []
+        remaining = [episode for episode in self.plan.locked if episode.number not in opened and not episode.hidden]
+        return remaining if all(self._needs_ticket(episode) for episode in remaining) else []
+
+    @property
     def waiting_for_waitfree(self) -> int:
         """기다무 충전이나 "N일 후 무료"를 기다리는 잠긴 회차 수(열린 회차와 대여권이 필요한 회차는 뺀다) — 실행 요약에 쓴다."""
         opened = self._opened_numbers()

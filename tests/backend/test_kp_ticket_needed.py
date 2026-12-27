@@ -75,14 +75,14 @@ async def notice():
 
     # Scenario 10: 알림 문구, 그리고 같은 회차는 두 번째 실행에서 다시 알리지 않는다
     await notify(900, r5)
-    assert sent == ["[작품] 다음 회차 (5번 '새 모험')부터는 대여권 충전이 필요합니다."], sent
+    assert sent == ["[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 1화 남아 있습니다. (5번)"], sent
     assert repository.get_kakao_webtoon(900)["ticket_notified_no"] == 5
     await notify(900, r5)
     assert len(sent) == 1
 
     # Scenario 11: 막힌 회차가 바뀌면(예: 5번을 받고 6번이 막힘) 다시 알린다
     await notify(900, result(locked=[ep(6, blocked=True, subtitle="이어지는 이야기")], title="작품"))
-    assert len(sent) == 2 and sent[1].startswith("[작품] 다음 회차 (6번 '이어지는 이야기')") and repository.get_kakao_webtoon(900)["ticket_notified_no"] == 6
+    assert len(sent) == 2 and sent[1] == "[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 1화 남아 있습니다. (6번)" and repository.get_kakao_webtoon(900)["ticket_notified_no"] == 6
 
     # Scenario 12: 대상이 아니면 아무것도 보내지 않는다
     await notify(900, result(locked=[ep(7)]))
