@@ -4,7 +4,7 @@
 """
 import asyncio
 
-from app import db, kakao_catalog, kakao_completion, kakao_page_download, repository, waitfree_sync
+from app import db, kakao_catalog, kakao_completion, kakao_page_download, kakao_status, repository, waitfree_sync
 from app.api import kakao_webtoons as api
 from app.scheduler import kakao_download
 
@@ -38,6 +38,10 @@ CASES = [
     ("새 시즌", notices(("2026-02-01", "<새 시즌> 시즌2 연재 안내"), ("2025-01-01", "<새 시즌> 완결 안내")), False),
     ("재개작", notices(("2026-02-01", "연재 재개 안내"), ("2025-01-01", "완결 안내")), False),
     ("최종 시즌작", notices(("2026-02-01", "최종 시즌 완결 안내")), True),
+    ("예정작", notices(("2026-02-01", "작품 완결 예정 안내")), False),
+    ("예정작", notices(("2026-02-01", "최종 시즌 완결 예정")), False),
+    ("시즌작", notices(("2026-02-01", "시즌1 최종화 안내")), False),
+    ("시즌작", notices(("2026-02-01", "시즌1 연재 종료")), False),
     ("빈 작품", [], False),
 ]
 for series_title, rows, expected in CASES:
@@ -102,9 +106,24 @@ repository.set_kakao_webtoon_status(101, repository.STATUS_ACTIVE)
 repository.set_kakao_waitfree_next_at(101, "2026-12-28T00:00:00+00:00")
 assert waitfree_sync.schedule_view()[0]["is_finished"] is True
 
-# ── 구독 중: 받을 회차를 다 받았을 때만 완결 알림 대상 ──
-assert kakao_download.is_completed_and_done(101, finished=False, nothing_left=True) is True
-assert kakao_download.is_completed_and_done(101, finished=False, nothing_left=False) is False
-assert kakao_download.is_completed_and_done(102, finished=False, nothing_left=True) is False
-assert kakao_download.is_completed_and_done(102, finished=True, nothing_left=True) is True
+# ── 다운로드 결과: 공지 완결이면 작품 정보의 완결과 똑같이 다룬다 ──
+class Result:
+    def __init__(self):
+        self.finished, self.serving = False, True
+
+
+done, ongoing = Result(), Result()
+kakao_download.apply_notice_completion(done, 101)
+kakao_download.apply_notice_completion(ongoing, 102)
+assert (done.finished, done.serving, ongoing.finished, ongoing.serving) == (True, False, False, True)
+
+# ── 지난 조회의 on_issue "N"은 지금 구독 중인 작품에는 쓰지 않는다(새 시즌으로 돌아온 작품) ──
+kakao_status.save(102, on_issue="N", http=200)
+repository.upsert_new_kakao_webtoon(102, "나", status=repository.STATUS_ACTIVE)
+rows = {r["title_id"]: r for r in run(api.browse_kakao_list())["items"]}
+assert rows[102]["is_finished"] is False and rows[102]["weekdays"] == ["tue"], rows[102]
+assert [w.is_finished for w in run(api.list_kakao_webtoons(repository.STATUS_ACTIVE)) if w.title_id == 102] == [False]
+repository.set_kakao_webtoon_status(102, repository.STATUS_UNSUBSCRIBED)
+rows = {r["title_id"]: r for r in run(api.browse_kakao_list())["items"]}
+assert rows[102]["is_finished"] is True and rows[102]["weekdays"] == []
 print("ok")

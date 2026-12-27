@@ -238,9 +238,10 @@ async def _download_kakao_subscriptions(
                     continue
                 # 완결이고 받을 회차를 다 받았으면 완결 확인 대상으로 기록한다(완결인데 받을 게 남았으면 아직 알리지 않는다).
                 # 연재 중으로 돌아왔으면 기록을 되돌려 다음 완결 때 다시 알린다.
+                apply_notice_completion(result, webtoon["title_id"])
                 if result.error is None:
-                    repository.set_kakao_finished(webtoon["title_id"], is_completed_and_done(webtoon["title_id"], finished=result.finished, nothing_left=result.nothing_left))
-                    stalled_episodes.track(webtoon["title_id"], result.episode_count, result.serving and webtoon["title_id"] not in kakao_completion.completed_ids(), datetime.now(timezone.utc))
+                    repository.set_kakao_finished(webtoon["title_id"], result.finished and result.nothing_left)
+                    stalled_episodes.track(webtoon["title_id"], result.episode_count, result.serving, datetime.now(timezone.utc))
                 await _notify_kakao_ticket_needed(session, webtoon, result)
                 await _notify_kakao_caught_up(session, webtoon, result)
                 await asyncio.sleep(settings.delay_seconds)
@@ -249,9 +250,10 @@ async def _download_kakao_subscriptions(
     return list(zip(subscribed, results))
 
 
-def is_completed_and_done(series_id: int, *, finished: bool, nothing_left: bool) -> bool:
-    """완결(작품 정보 또는 소식 공지)이고 받을 회차를 다 받았는가 — 완결 확인 알림 대상."""
-    return nothing_left and (finished or series_id in kakao_completion.completed_ids())
+def apply_notice_completion(result, series_id: int) -> None:
+    """소식 공지로 완결을 안 작품은 작품 정보에 완결이 없어도 완결로 다룬다(완결·대여권 알림, 최신화 알림, 정체 알림이 모두 같은 기준을 쓴다)."""
+    if series_id in kakao_completion.completed_ids():
+        result.finished, result.serving = True, False
 
 
 async def _notify_kakao_newly_finished() -> None:

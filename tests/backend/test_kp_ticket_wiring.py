@@ -112,5 +112,15 @@ async def main():
     assert repository.get_kakao_webtoon(4)["episode_count_since"] == today, "휴재(4번): 오늘로"
     print("5) 연재 여부 반영 OK")
 
+    # Scenario 6: 작품 정보는 연재 중이지만 소식 공지로 완결인 작품도 대여권 필요를 알린다
+    repository.upsert_new_kakao_webtoon(6, "작품", status=repository.STATUS_ACTIVE)
+    ITEMS[6] = (False, [(1, "1화", True, False), (2, "2화", False, False)])
+    repository.set_setting("kakao_notice_completion", json.dumps({"6": {"completed": True, "at": time.time(), "failed": False}}))
+    before = len(sent)
+    await scheduler._download_kakao_subscriptions(settings, [])
+    assert repository.get_kakao_webtoon(6)["ticket_notified_no"] == 2 and any("대여권" in m for m in sent[before:]), sent[before:]
+    assert not any("더 이상" in m for m in sent[before:]), sent[before:]
+    print("6) 공지 완결 작품의 대여권 알림 OK")
+
 asyncio.run(main())
 print("ALL OK")

@@ -23,7 +23,8 @@ ERROR_RETRY_DAYS = 1
 _LOOKUP = JsonSetting("kakao_notice_completion")
 _COMPLETE = re.compile(r"완결|최종화|연재\s*종료")
 _WHOLE = re.compile(r"(전체|작품|최종\s*시즌|마지막\s*시즌)\s*완결")
-_PARTIAL = re.compile(r"(시즌|season)\s*\d*\s*완결|(파트|part)\s*\d*\s*완결|\d+\s*(부|화|권|장)\s*완결|완결\s*(예정|관련)", re.IGNORECASE)
+_PARTIAL = re.compile(r"(시즌|season|파트|part)\s*\d*\s*(완결|최종화|연재\s*종료)|\d+\s*(부|화|권|장)\s*완결", re.IGNORECASE)
+_NOT_YET = re.compile(r"(완결|최종화|연재\s*종료)\s*(예정|관련)")  # 예고나 안내는 아직 완결이 아니다
 _RESUME = re.compile(r"연재\s*재개|새\s*시즌|시즌\s*\d+.*(연재|재개|복귀)")
 _tasks: set[asyncio.Task] = set()
 
@@ -34,6 +35,8 @@ def judge(notices: list[dict], series_title: str) -> bool:
         title = str(notice.get("title") or "")
         if series_title:
             title = title.replace(series_title, " ")  # 작품 이름에 든 "완결"/"시즌"은 공지 내용이 아니다
+        if _NOT_YET.search(title):
+            continue
         if _WHOLE.search(title):
             return True
         if _COMPLETE.search(title) and not _PARTIAL.search(title):

@@ -137,7 +137,10 @@ async def browse_kakao_list(refresh: bool = False):
     refreshing = kakao_catalog.is_refreshing()
     tracked_map = await asyncio.to_thread(repository.get_kakao_webtoons_map)
 
-    completed = kakao_completion.completed_ids() | {int(k) for k, v in kakao_status.get_lookup().items() if v.get("on_issue") == "N"}
+    completed = kakao_completion.completed_ids()
+    # 작품 정보 조회 결과는 구독 중이 아닌 작품만 갱신하므로, 구독 중인 작품에는 쓰지 않는다(새 시즌으로 돌아온 작품이 옛 "N"으로 남는다)
+    active_ids = {title_id for title_id, row in tracked_map.items() if row["status"] == repository.STATUS_ACTIVE}
+    completed |= {int(k) for k, v in kakao_status.get_lookup().items() if v.get("on_issue") == "N"} - active_ids
     seen_ids: set[int] = set()
     result = []
     author_updates: dict[int, str] = {}
@@ -213,7 +216,8 @@ async def list_kakao_webtoons(status: str | None = None):
     catalog_by_id = {item["title_id"]: item for item in kakao_catalog.snapshot()[0]}
 
     notice_completed = kakao_completion.completed_ids()
-    hidden_ids = kakao_status.hidden_ids() | notice_completed
+    looked_up = set() if status == repository.STATUS_ACTIVE else kakao_status.hidden_ids()  # 구독 중인 작품의 조회 결과는 옛것일 수 있다
+    hidden_ids = looked_up | notice_completed
     result = []
     for r in rows:
         catalog_item = catalog_by_id.get(r["title_id"])
