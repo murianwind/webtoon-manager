@@ -27,6 +27,7 @@ class _JobStatus:
     started_at: str | None = None
     finished_at: str | None = None
     log: list[str] = field(default_factory=list)
+    trigger: str = ""  # 이번 실행의 구분 — start에서 정한다
 
 
 # ── 정기/수동 구분 ──
@@ -36,6 +37,7 @@ class _JobStatus:
 MANUAL_SUFFIX = "_manual"
 TRIGGER_MANUAL = "manual"  # 실행 이력의 구분 값 — repository.JOB_TRIGGER_*와 같은 글자(순환 import 때문에 여기 따로 둔다)
 TRIGGER_SCHEDULED = "scheduled"
+TRIGGER_WAITFREE = "waitfree"  # 기다무 충전 시각에 맞춰 도는 다운로드
 _SPLIT_JOBS = frozenset({"archive", "quick_scan", "discovery", "report", "download"})  # 정기 칸과 수동 칸이 따로 있는 작업(정기 칸 이름)
 _MANUAL_ONLY_JOBS = frozenset({"manual", "registry", "metadata_sync", "bulk_move", "subscription", "kakao_gift", "kakao_event"})  # 사용자가 눌러서만 일어나는 일
 
@@ -54,6 +56,12 @@ def trigger_of(job_name: str) -> str:
     return ""
 
 
+def current_trigger(job_name: str) -> str:
+    """지금(마지막으로) 이 칸에서 시작한 실행의 구분."""
+    with _lock:
+        return _statuses[job_name].trigger or trigger_of(job_name)
+
+
 _statuses: dict[str, _JobStatus] = {
     "discovery": _JobStatus(),  # 정기(스케줄) 신작 스캔
     "discovery_manual": _JobStatus(),  # 수동 신작 스캔("지금 실행") — 수동 실행 화면이 보는 칸
@@ -69,8 +77,8 @@ _statuses: dict[str, _JobStatus] = {
     "archive": _JobStatus(),  # 정기 아카이빙
     "archive_manual": _JobStatus(),  # 수동 아카이빙("지금 이동") — 수동 실행 화면이 보는 칸
     "bulk_move": _JobStatus(),
-    "kakao_gift": _JobStatus(),  # 수동 실행 "카카오 선물 받기"
-    "kakao_event": _JobStatus(),  # 수동 실행 "카카오 이벤트 알림"
+    "kakao_gift": _JobStatus(),  # 수동 실행 "카카오 선물 받기"(자동 받기는 실행 이력에만 남는다)
+    "kakao_event": _JobStatus(),  # 수동 실행 "카카오 이벤트 알림"(자동 알림은 실행 이력에만 남는다)
     "viewer_server": _JobStatus(),  # 웹툰 서버(뷰어)와 주고받은 일 — 스캔 주기, 읽은 회차 조회, 바로가기 링크 조회
 }
 
@@ -79,13 +87,14 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def start(job_name: str) -> None:
+def start(job_name: str, trigger: str | None = None) -> None:
     with _lock:
         st = _statuses[job_name]
         st.status = "running"
         st.started_at = _now()
         st.finished_at = None
         st.log = []
+        st.trigger = trigger or trigger_of(job_name)
 
 
 def log_line(job_name: str, line: str) -> None:
@@ -120,14 +129,14 @@ def log_download(line: str) -> None:
     log_line(_download_slot.get(), line)
 
 
-def record_event(job_name: str, lines: list[str], success: bool = True) -> None:
+def record_event(job_name: str, lines: list[str], success: bool = True, trigger: str | None = None) -> None:
     """한 번에 끝나는 일(구독 한 건 등)을 실시간 상태(start/finish)를 거치지 않고 바로 실행 이력 한 건으로 남긴다 —
     같은 이름의 다른 실행이 진행 중이어도 그 로그를 건드리지 않는다."""
     from app import repository  # 순환 import 방지용 지연 import
 
     now = _now()
     try:
-        repository.add_job_history(history_name(job_name), now, now, "success" if success else "error", [f"{now} — {line}" for line in lines], trigger_of(job_name))
+        repository.add_job_history(history_name(job_name), now, now, "success" if success else "error", [f"{now} — {line}" for line in lines], trigger or trigger_of(job_name))
     except Exception as e:
         log.warning("실행 이력 저장 실패 (%s): %s", job_name, e)
 
@@ -147,13 +156,14 @@ def finish(job_name: str, success: bool) -> None:
         st.status = "success" if success else "error"
         st.finished_at = _now()
         started_at, finished_at, log_copy = st.started_at, st.finished_at, list(st.log)
+        trigger = st.trigger or trigger_of(job_name)
 
     # DB 쓰기는 락 밖에서 — repository의 write_transaction이 자체적으로 직렬화하므로
     # job_status의 락을 오래 붙잡을 필요가 없다.
     from app import repository  # 순환 import 방지용 지연 import
 
     try:
-        repository.add_job_history(history_name(job_name), started_at or finished_at, finished_at, st.status, log_copy, trigger_of(job_name))
+        repository.add_job_history(history_name(job_name), started_at or finished_at, finished_at, st.status, log_copy, trigger)
     except Exception as e:
         log.warning("실행 이력 저장 실패 (%s): %s", job_name, e)  # 이력 저장 실패가 잡 자체의 실행 결과에 영향을 주면 안 되지만, 흔적은 남긴다
 
@@ -169,6 +179,8 @@ def _restore_target(entry: dict) -> str | None:
     정기 칸은 수동 화면이 보지 않으니 복원하지 않는다. 나뉘지 않은 작업은 이름 그대로 복원한다."""
     name = entry["job_name"]
     if name not in _SPLIT_JOBS:
+        if name in _MANUAL_ONLY_JOBS and entry.get("trigger_type") not in (TRIGGER_MANUAL, "", None):
+            return None  # 자동 실행도 같은 이름으로 남는 작업(카카오 선물·이벤트) — 수동 실행 화면에는 버튼 실행만
         return name
     return name + MANUAL_SUFFIX if entry.get("trigger_type") == TRIGGER_MANUAL else None
 

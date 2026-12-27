@@ -132,7 +132,7 @@ async def fake_title(client, settings, webtoon, *args, **kwargs):
 
 async def fake_claim(client, session, series_ids):
     order.append(f"claim {sorted(series_ids)}")
-    return []
+    return kakao_gifts.ClaimResult([], [])
 
 
 real_claim = kakao_gifts.claim_for_subscribed

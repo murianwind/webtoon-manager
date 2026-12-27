@@ -10,6 +10,9 @@ from app import db, discord_config, discord_notify, repository, kakao_page_auth 
 from app import kakao_cover
 from app.config import get_settings
 db.get_connection()
+from app import kakao_events, kakao_gifts
+kakao_events.set_enabled(False)  # 카카오 이벤트·선물 안내는 이 테스트의 관심사가 아니다(메시지 수에 섞이지 않게)
+kakao_gifts.set_enabled(False)
 
 class R:
     def __init__(self, status=200, data=None, body=b"", ctype="application/json"):

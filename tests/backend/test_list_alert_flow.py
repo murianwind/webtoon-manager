@@ -10,6 +10,9 @@ from zoneinfo import ZoneInfo
 from fakes import run_manual_report
 from app import db, discord_config, list_alert, report_dispatch, report_seen, repository
 db.get_connection()
+from app import kakao_events, kakao_gifts
+kakao_events.set_enabled(False)  # 카카오 이벤트·선물 안내는 이 테스트의 관심사가 아니다(메시지 수에 섞이지 않게)
+kakao_gifts.set_enabled(False)
 import app.scheduler as scheduler
 from app.scheduler import report_tick
 

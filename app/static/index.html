@@ -264,7 +264,7 @@
     </div>
 
     <div class="settings-card">
-      <div class="card-title"><h2>실행 이력</h2><span class="help"><button type="button" class="help-btn" aria-label="실행 이력 도움말" aria-expanded="false" aria-controls="help-job-history">?</button><span class="help-text" id="help-job-history" role="note" hidden>스케줄에 따라 자동으로 실행된 작업(<b>정기</b>)과 수동 실행 화면에서 직접 실행한 작업(<b>수동</b>)이 실제로 돌았는지/성공했는지 한곳에서 확인할 수 있습니다. 수동 실행 화면에는 수동 실행의 마지막 결과만 남습니다. 웹툰을 구독할 때마다 "구독/작가 등록" 항목이 한 건씩 남아서, 작가가 "작가/태그 관리"에 올라갔는지 볼 수 있습니다.</span></span></div>
+      <div class="card-title"><h2>실행 이력</h2><span class="help"><button type="button" class="help-btn" aria-label="실행 이력 도움말" aria-expanded="false" aria-controls="help-job-history">?</button><span class="help-text" id="help-job-history" role="note" hidden>스케줄에 따라 자동으로 실행된 작업(<b>정기</b>), 기다무 충전 시각에 맞춰 자동 다운로드한 작업(<b>기다무</b>), 수동 실행 화면에서 직접 실행한 작업(<b>수동</b>)이 실제로 돌았는지/성공했는지 한곳에서 확인할 수 있습니다. 수동 실행 화면에는 수동 실행의 마지막 결과만 남습니다. 카카오 선물 받기와 이벤트 알림은 시도할 때마다 성공·실패가 따로 한 건씩 남습니다. 웹툰을 구독할 때마다 "구독/작가 등록" 항목이 한 건씩 남아서, 작가가 "작가/태그 관리"에 올라갔는지 볼 수 있습니다.</span></span></div>
       <div class="retention-row">
         <label for="job-history-retention-days">보관 기간(일)</label>
         <input id="job-history-retention-days" type="number" min="0" placeholder="0 = 자동삭제 끔" />
@@ -276,6 +276,7 @@
         <select id="job-history-trigger-filter">
           <option value="">전체</option>
           <option value="scheduled">정기</option>
+          <option value="waitfree">기다무</option>
           <option value="manual">수동</option>
         </select>
         <button id="btn-refresh-history">새로고침</button>
