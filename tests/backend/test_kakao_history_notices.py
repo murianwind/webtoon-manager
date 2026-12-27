@@ -306,6 +306,36 @@ run(report_tick.run_report_tick(NOON + timedelta(minutes=40)))
 assert len(sent) == 1, sent
 print("14) 전송 실패 재시도 OK")
 
+# Scenario: 리포트 뒤의 전송이 실패해도 30분이 아니라 10분 뒤에 다시 보낸다
+reset(); quiet(True); scheduled_download(); quiet(False)
+discord_notify.send_webhook_notification = refuse
+batch_report()
+discord_notify.send_webhook_notification = loud
+run(report_tick.run_report_tick(NOON + timedelta(minutes=9)))
+assert sent == [], sent
+run(report_tick.run_report_tick(NOON + timedelta(minutes=10)))
+assert len(sent) == 1, sent
+print("14-1) 리포트 경로 재시도 OK")
+
+# Scenario: 계속 거절당하면 리포트와 같은 횟수까지만 시도하고 보관분을 버린다
+reset(); quiet(True); scheduled_download(); quiet(False)
+tries = []
+
+
+async def count_refuse(session, message):
+    tries.append(message)
+    return False
+
+
+discord_notify.send_webhook_notification = count_refuse
+for i in range(report_dispatch.MAX_SEND_ATTEMPTS + 6):
+    run(report_tick.run_report_tick(NOON + timedelta(minutes=10 * i)))
+discord_notify.send_webhook_notification = loud
+assert len(tries) == report_dispatch.MAX_SEND_ATTEMPTS, len(tries)
+batch_report()
+assert sent == [], sent
+print("14-2) 재시도 상한 OK")
+
 # Scenario: 실패는 바로 보내되 같은 사유는 하루 한 번, 새 사유는 바로 보낸다
 reset(); current["gifts"] = None
 scheduled_download(); scheduled_download()

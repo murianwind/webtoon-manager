@@ -69,7 +69,7 @@ def gift_message(gifts) -> str:
     return "\n".join([f"🎁 카카오 선물 {len(gifts)}건을 받았습니다:", *gifts])
 
 
-# 보관 중인 알림: {작업 이름: {"gifts": [...], "failed": [사유, ...], "none": bool}, "ready_at": 시간이 끝난 것을 처음 본 시각, "retry_at": 다시 보낼 시각}
+# 보관 중인 알림: {작업 이름: {"gifts": [...], "failed": [사유, ...], "none": bool}, "ready_at": 시간이 끝난 것을 처음 본 시각, "retry_at": 다시 보낼 시각, "send_failures": 연달아 실패한 횟수}
 _PENDING = JsonSetting("kakao_pending_notices")
 _JOBS = (GIFT, EVENT)
 
@@ -157,7 +157,7 @@ async def tell(session, job: str, outcome: Outcome, *, manual: bool, now: dateti
 
 
 async def flush(session, now: datetime | None = None) -> None:
-    """보관한 알림을 보낸다. 보내지 못한 것은 남겨 두고 RETRY_MINUTES 뒤에 다시 시도한다."""
+    """보관한 알림을 보낸다. 보내지 못한 것은 남겨 두고 RETRY_MINUTES 뒤에 다시 시도하며, 리포트와 같은 횟수(MAX_SEND_ATTEMPTS)만큼 실패하면 버린다."""
     now = now or datetime.now(timezone.utc)
     pending = _PENDING.load()
     if not pending or report_dispatch.is_quiet(now) or not discord_config.get_webhook_url():
@@ -203,30 +203,38 @@ async def flush(session, now: datetime | None = None) -> None:
     def finish(data: dict) -> None:
         if not any(job in data for job in _JOBS):
             data.clear()
-        elif failed_to_send:
+        elif not failed_to_send:
+            data.pop("retry_at", None)
+            data.pop("send_failures", None)
+        elif data.get("send_failures", 0) + 1 >= report_dispatch.MAX_SEND_ATTEMPTS:
+            job_status.log_download(f"카카오 알림 전송을 {report_dispatch.MAX_SEND_ATTEMPTS}번 시도했지만 실패해 건너뜁니다")
+            data.clear()
+        else:
+            data["send_failures"] = data.get("send_failures", 0) + 1
             data["retry_at"] = (now + timedelta(minutes=daily_schedule.RETRY_MINUTES)).isoformat()
 
     _PENDING.edit(finish)
 
 
 async def flush_if_due(session, now: datetime) -> None:
-    """리포트에 못 얹힌 보관 알림 — 발송하지 않는 시간이 끝난 것을 처음 본 뒤 FALLBACK_MINUTES가 지나면 따로 보낸다(1분 확인이 부른다)."""
+    """리포트에 못 얹힌 보관 알림 — 발송하지 않는 시간이 끝난 것을 처음 본 뒤 FALLBACK_MINUTES가 지나면 따로 보낸다(1분 확인이 부른다).
+    전송이 실패한 적이 있으면 그 대기 대신 retry_at만 본다."""
     pending = _PENDING.load()
     if not any(job in pending for job in _JOBS):
         return
     if report_dispatch.is_quiet(now):
-        _PENDING.edit(lambda data: data.pop("ready_at", None))
+        _PENDING.edit(lambda data: [data.pop(key, None) for key in ("ready_at", "retry_at", "send_failures")])
+        return
+    retry_at = pending.get("retry_at")
+    if retry_at:
+        if now >= datetime.fromisoformat(retry_at):
+            await flush(session, now)
         return
     ready_at = pending.get("ready_at")
     if ready_at is None:
         _PENDING.update(ready_at=now.isoformat())
-        return
-    if now - datetime.fromisoformat(ready_at) < timedelta(minutes=list_alert.FALLBACK_MINUTES):
-        return
-    retry_at = pending.get("retry_at")
-    if retry_at and now < datetime.fromisoformat(retry_at):
-        return
-    await flush(session, now)
+    elif now - datetime.fromisoformat(ready_at) >= timedelta(minutes=list_alert.FALLBACK_MINUTES):
+        await flush(session, now)
 
 
 async def record_automatic(session, job: str, outcome: Outcome, trigger: str, now: datetime | None = None) -> None:
