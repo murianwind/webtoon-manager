@@ -231,6 +231,15 @@ sent.clear(); run(report_job.send_event_alert())
 assert sent == [], sent
 print("9-2) 보낸 날 OK")
 
+# Scenario: 다운로드 리포트가 일부만 실어 보낸 뒤 단독 재확인에서 새것이 없어도 "없다"고 보내지 않는다
+kakao_events.SCHEDULE.should_attach = lambda now: True
+reset(); current["events"] = ([event], False)
+batch_report()
+current["events"] = ([], True)
+event_alert()
+assert [e["status"] for e in history("kakao_event")] == ["success", "success"] and sent == [], (history("kakao_event"), sent)
+print("9-3) 리포트 뒤 재확인 OK")
+
 # Scenario: 실행 이력은 "기다무"로도 거를 수 있다
 async def api():
     from httpx import ASGITransport, AsyncClient
