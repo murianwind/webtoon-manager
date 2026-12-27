@@ -32,7 +32,7 @@ def handler(method, url, params, data):
         waitfree, spec = ITEMS[params["series_id"]]
         items = [{"cursor_index": o, "item": {"product_id": o, "title": f"작품 {sub}", "is_free": free, "order_value": o, "page_count": 2, "hidden": False, "slide_type": "SD03",
                   "waitfree_blocked": blocked, "service_property": {"purchase_info": {"purchase_type": "not_purchased"}}}} for o, sub, free, blocked in spec]
-        return R(data={"result": {"series_item": {"title": "작품" if params["series_id"] != 5 else "연재작품", "on_issue": "N" if params["series_id"] in FINISHED else "P" if params["series_id"] in HIATUS else "Y", "on_sale_count": 2, "is_waitfree": waitfree}, "list": items, "has_next": False}})
+        return R(data={"result": {"series_item": {"title": {5: "연재작품", 6: "공지완결작"}.get(params["series_id"], "작품"), "on_issue": "N" if params["series_id"] in FINISHED else "P" if params["series_id"] in HIATUS else "Y", "on_sale_count": 2, "is_waitfree": waitfree}, "list": items, "has_next": False}})
     if url.endswith("/ticket/my"): return R(data={"result_code": 0, "result": {"waitfree": {"charged_complete": False, "charged_at": "2099-01-01T00:00:00+09:00"}, "my": {}}})
     if "content/about" in url: return R(data={"result_code": 0, "result": {"author_list": []}})
     if "viewer/data" in url:
