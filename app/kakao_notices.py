@@ -26,6 +26,7 @@ class Outcome:
     lines: list[str]  # 실행 이력에 남길 줄. 마지막 줄이 요약이다
     kind: str | None = None  # 안내가 필요하면 NONE/FAILED
     detail: str = ""  # 실패 사유
+    delivered: bool = False  # 받은 선물이나 보낸 이벤트가 있었는가
 
     @property
     def success(self) -> bool:
@@ -42,7 +43,7 @@ def gift_outcome(claimed: list, problems: list[str]) -> Outcome:
         return Outcome(["구독 중인 작품에 받을 선물이 없습니다"], NONE)
     lines = [f"[{gift.title}] 선물 {gift.count}장을 받았습니다" for gift in claimed] + problems
     lines.append(f"선물 받기 완료 — 받음 {len(claimed)}건 / 실패 {len(problems)}건")
-    return Outcome(lines, FAILED if problems else None, ", ".join(problems))
+    return Outcome(lines, FAILED if problems else None, ", ".join(problems), delivered=bool(claimed))
 
 
 def event_failure(reason: str) -> Outcome:
@@ -53,19 +54,25 @@ def event_outcome(count: int, complete: bool, sent_how: str = "이벤트 알림 
     """보낸 이벤트 수와 빠짐없이 확인했는지를 이력에 남길 모양으로."""
     partial = [] if complete else ["일부 작품 모음을 받지 못했습니다"]
     if count:
-        return Outcome([*partial, f"{sent_how} ({count}건)"])
+        return Outcome([*partial, f"{sent_how} ({count}건)"], delivered=True)
     if complete:
         return Outcome(["새 이벤트가 없습니다"], NONE)
     return Outcome(partial, FAILED, partial[0])
 
 
+def _sent_key(job: str, kind: str) -> str:
+    return f"kakao_notice_date:{job}:{kind}"
+
+
 async def tell(session, job: str, outcome: Outcome, *, manual: bool, now: datetime | None = None) -> None:
-    """"없음/실패"를 디스코드로 알린다. 알릴 것이 없는 결과면 아무것도 하지 않는다."""
+    """"없음/실패"를 디스코드로 알린다. 받은 것/보낸 것이 있었던 날은 그 뒤의 자동 확인에서 "없다"고 하지 않는다."""
+    now = now or datetime.now(timezone.utc)
+    today = daily_schedule.today(now).isoformat()
+    if outcome.delivered:
+        repository.set_setting(_sent_key(job, NONE), today)
     if outcome.kind is None:
         return
-    now = now or datetime.now(timezone.utc)
-    sent_key = f"kakao_notice_date:{job}:{outcome.kind}"
-    today = daily_schedule.today(now).isoformat()
+    sent_key = _sent_key(job, outcome.kind)
     if not manual and (report_dispatch.is_quiet(now) or repository.get_setting(sent_key) == today):
         return
     message = _MESSAGES[(job, outcome.kind)] + (f": {outcome.detail}" if outcome.detail else "")

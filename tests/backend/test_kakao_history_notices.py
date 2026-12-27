@@ -211,6 +211,26 @@ assert job_status.snapshot()["kakao_gift"]["status"] == "success", job_status.sn
 print("9) 복원 OK")
 
 
+# Scenario: 그날 이미 선물을 받았거나 이벤트를 보냈으면, 다시 확인해서 새것이 없어도 "없다"고 보내지 않는다(이력은 남긴다)
+kakao_events.SCHEDULE.should_attach = lambda now: False
+reset(); current["collect_error"] = False
+current["gifts"] = [TodayGift(2, 101, "구독작", 1)]
+scheduled_download()
+current["gifts"] = []
+scheduled_download()
+assert len(history("kakao_gift")) == 2 and len(sent) == 1 and "1건" in sent[0], sent
+sent.clear(); current["events"] = ([event], False)
+event_alert()
+current["events"] = ([], True)
+event_alert()
+assert len(history("kakao_event")) == 2 and len(sent) == 1 and "구독작" in sent[0], sent
+reset(); current["events"] = ([event], True)
+press(kakao_manual.start_event_alert)  # 버튼으로 보낸 날의 자동 확인도 같다
+current["events"] = ([], True)
+sent.clear(); run(report_job.send_event_alert())
+assert sent == [], sent
+print("9-2) 보낸 날 OK")
+
 # Scenario: 실행 이력은 "기다무"로도 거를 수 있다
 async def api():
     from httpx import ASGITransport, AsyncClient
