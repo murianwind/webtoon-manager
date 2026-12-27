@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import aiohttp
 
-from app import discord_config, job_status, kakao_events, list_alert, report_dispatch, report_seen, repository, stalled_episodes, viewer_scan
+from app import discord_config, job_status, kakao_events, kakao_notices, list_alert, report_dispatch, report_seen, repository, stalled_episodes, viewer_scan
 
 
 from app.config import get_settings
@@ -62,6 +62,11 @@ async def run_report_tick(now: datetime | None = None) -> None:
             await _event_step(now)  # 하루 한 번, 리포트에 못 얹힌 날의 카카오 웹툰 이벤트 알림
         except Exception as e:
             log.error("카카오 웹툰 이벤트 알림 단계 오류(무시하고 계속): %s", e)
+        try:
+            async with aiohttp.ClientSession() as session:  # 발송하지 않는 시간에 보관한 선물 알림 중 리포트에 못 얹힌 것
+                await kakao_notices.flush_if_due(session, now)
+        except Exception as e:
+            log.error("보관한 카카오 알림 단계 오류(무시하고 계속): %s", e)
 
 
 async def _stalled_step(now: datetime) -> None:

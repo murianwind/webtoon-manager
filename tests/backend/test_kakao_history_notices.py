@@ -71,6 +71,7 @@ def reset():
     for job in ("kakao_gift", "kakao_event"):
         for kind in ("none", "failed"):
             repository.set_setting(f"kakao_notice_date:{job}:{kind}", None)
+    repository.set_setting("kakao_pending_notices", None)
 
 
 def scheduled_download():
@@ -239,6 +240,90 @@ current["events"] = ([], True)
 event_alert()
 assert [e["status"] for e in history("kakao_event")] == ["success", "success"] and sent == [], (history("kakao_event"), sent)
 print("9-3) 리포트 뒤 재확인 OK")
+
+# Scenario: 발송하지 않는 시간의 선물 결과(받음·실패·없음)는 보관했다가 그 뒤 첫 다운로드 리포트를 보낼 때 함께 보낸다. 받은 것이 있으면 "없음"은 버린다
+from datetime import timedelta
+
+from app.scheduler import report_tick
+
+kakao_events.SCHEDULE.should_attach = lambda now: False
+loud = discord_notify.send_webhook_notification
+
+
+def quiet(on):
+    report_dispatch.is_quiet = (lambda now: True) if on else real_quiet_off
+
+
+real_quiet_off = lambda now: False
+reset(); quiet(True)
+current["gifts"] = []; scheduled_download()
+current["gifts"] = [TodayGift(3, 101, "구독작", 1)]; scheduled_download()
+current["gifts"] = None; scheduled_download(); scheduled_download()
+current["gifts"] = []; scheduled_download()
+assert sent == [] and len(history("kakao_gift")) == 5, sent
+batch_report()
+assert sent == [], "발송하지 않는 시간에는 보관한 것을 내보내지 않는다"
+quiet(False)
+batch_report(test=True)
+assert sent == [], "테스트 발송은 보관한 것을 내보내지 않는다"
+batch_report()
+assert len(sent) == 2 and "1건" in sent[0] and "구독작 · 1장" in sent[0] and "실패" in sent[1] and "HTTP 500" in sent[1], sent
+sent.clear(); batch_report()
+assert sent == [], "한 번 보낸 것은 다시 보내지 않는다"
+print("11) 보관 후 리포트와 함께 OK")
+
+# Scenario: 보관한 것이 "없음"뿐이면 첫 리포트에서 한 번 보내고, 그날 뒤이은 시도에서는 다시 보내지 않는다
+reset(); quiet(True); current["gifts"] = []; scheduled_download(); scheduled_download()
+quiet(False); batch_report(); scheduled_download()
+assert len(sent) == 1 and "받을 선물이 없습니다" in sent[0], sent
+print("12) 없음 보관 OK")
+
+# Scenario: 발송하지 않는 시간이 끝난 뒤 30분 안에 리포트가 없으면 따로 보낸다
+reset(); quiet(True); scheduled_download()
+run(report_tick.run_report_tick(NOON - timedelta(hours=1)))
+quiet(False)
+run(report_tick.run_report_tick(NOON))
+run(report_tick.run_report_tick(NOON + timedelta(minutes=29)))
+assert sent == [], sent
+run(report_tick.run_report_tick(NOON + timedelta(minutes=30)))
+run(report_tick.run_report_tick(NOON + timedelta(minutes=31)))
+assert len(sent) == 1 and "받을 선물이 없습니다" in sent[0], sent
+print("13) 리포트 없는 날 OK")
+
+# Scenario: 보관한 것의 전송이 실패하면 남겨 두었다가 10분 뒤 다시 보낸다
+reset(); quiet(True); scheduled_download(); quiet(False)
+async def refuse(session, message):
+    return False
+
+
+discord_notify.send_webhook_notification = refuse
+run(report_tick.run_report_tick(NOON))
+run(report_tick.run_report_tick(NOON + timedelta(minutes=30)))
+discord_notify.send_webhook_notification = loud
+run(report_tick.run_report_tick(NOON + timedelta(minutes=31)))
+assert sent == [], sent
+run(report_tick.run_report_tick(NOON + timedelta(minutes=40)))
+assert len(sent) == 1, sent
+print("14) 전송 실패 재시도 OK")
+
+# Scenario: 실패는 바로 보내되 같은 사유는 하루 한 번, 새 사유는 바로 보낸다
+reset(); current["gifts"] = None
+scheduled_download(); scheduled_download()
+current["login"] = False; scheduled_download(); scheduled_download()
+current["login"] = True; scheduled_download()
+notices = [m for m in sent if "카카오 선물" in m]  # 로그인 풀림 경고(쿠키 만료)는 따로 나가는 알림이다
+assert len(notices) == 2 and "HTTP 500" in notices[0] and "로그인" in notices[1], sent
+print("15) 사유별 실패 OK")
+
+# Scenario: 버튼 실행은 발송하지 않는 시간에도 바로 보내고, 받았으면 보관한 "없음"을 버린다
+reset(); quiet(True); current["gifts"] = []; scheduled_download()
+current["gifts"] = [TodayGift(4, 101, "구독작", 1)]
+press(kakao_manual.start_gift_claim)
+assert len(sent) == 1 and "1건" in sent[0], sent
+sent.clear(); quiet(False); batch_report()
+assert sent == [], sent
+report_dispatch.is_quiet = real_quiet
+print("16) 버튼·없음 버림 OK")
 
 # Scenario: 실행 이력은 "기다무"로도 거를 수 있다
 async def api():

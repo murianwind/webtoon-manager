@@ -196,6 +196,6 @@ site = Site(); site.broken = {"page/landing/2"}; report_job.aiohttp.ClientSessio
 tried = []
 for minute in (0, 10, 20, 30, 40, 50):
     before = len(site.calls); run(report_tick._event_step(at(2, 7, minute))); tried.append(len(site.calls) > before)
-assert tried == [True, True, True, True, False, False] and kakao_events.SCHEDULE.is_done(at(2, 8)) and len(sent) == 1, (tried, sent)  # 실패 안내는 그날 앞에서 이미 한 번 보냈다
+assert tried == [True, True, True, True, False, False] and kakao_events.SCHEDULE.is_done(at(2, 8)) and len(sent) == 2 and "일부 작품 모음" in sent[1], (tried, sent)  # 새 사유의 실패는 한 번만 알린다(재시도에서 반복하지 않는다)
 before = len(site.calls); run(report_tick._event_step(at(3, 7))); assert len(site.calls) > before and not kakao_events.SCHEDULE.is_done(at(3, 7))
 print("12) 재확인 한도 OK")

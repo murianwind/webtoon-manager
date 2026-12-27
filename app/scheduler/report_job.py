@@ -163,6 +163,15 @@ async def _collect_events_for_report(
         return None, False
 
 
+async def _flush_held_notices(now: datetime) -> None:
+    """발송하지 않는 시간에 보관한 카카오 알림을 리포트에 이어 보낸다. 실패해도 리포트는 이미 나간 것이라 로그만 남긴다."""
+    try:
+        async with aiohttp.ClientSession() as session:
+            await kakao_notices.flush(session, now)
+    except Exception as e:
+        log.error("보관한 카카오 알림 발송 중 오류: %s", e)
+
+
 async def _send_or_raise(session: aiohttp.ClientSession, message: str) -> None:
     """웹훅으로 보낸다. 웹훅 전송은 실패해도 예외 대신 False를 돌려주므로(디스코드가 204가 아닌 상태로 거절한 경우 등) 그것도 예외로 바꾼다 —
     그래야 호출부가 "알렸다"는 기록과 발송 기준 시각을 남기지 않고 다음에 다시 시도한다. (None은 성공으로 본다 — 값을 안 돌려주는 예전 가짜 전송 호환)"""
@@ -291,6 +300,7 @@ async def _run_report(*, test: bool, until: str | None = None, now: datetime | N
 
         if not test:
             repository.set_setting(_SETTING_KEY_REPORT_LAST_SENT_AT, until)
+            await _flush_held_notices(now)
         job_status.log_line(slot, f"리포트 발송 완료 (성공 {sum(1 for r in rows if r['status'] == 'success')}건, 실패 {sum(1 for r in rows if r['status'] == 'failed')}건)")
         job_status.finish(slot, success=True)
         return True
