@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import aiohttp
 
-from app import discord_config, job_status, kakao_notices, kakao_page_download, repository
+from app import background, discord_config, job_status, kakao_notices, kakao_page_download, repository
 from app.config import get_settings
 from app.scheduler import report_job
 from app.scheduler.kakao_download import claim_gifts_for_active, open_logged_in_client
@@ -33,7 +33,7 @@ async def _start(slot: str, label: str, lock: asyncio.Lock, lock_label: str, bod
         finally:
             lock.release()
 
-    return asyncio.create_task(_run())
+    return background.spawn(_run())
 
 
 def _require_kakao_enabled(body: Callable[[str], Awaitable[None]]) -> Callable[[str], Awaitable[None]]:

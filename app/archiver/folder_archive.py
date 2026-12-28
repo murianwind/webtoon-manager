@@ -10,6 +10,7 @@ from xml.etree import ElementTree
 from app import kakao_cover, rclone_client, repository
 from app.archiver import cancel
 from app.archiver.history_record import record_failed_move
+from app.file_utils import move_file_safely
 from app.zipper import _LEADING_DIGITS_RE
 
 from app.archiver.naming import (
@@ -97,11 +98,11 @@ def _bulk_move_single_file(
     rel_path: str, final_rel: str, rclone_config_path: str,
 ) -> None:
     """파일 하나를 원본에서 목적지(final_rel 경로)로 옮긴다.
-    로컬-로컬은 shutil로, 로컬→원격은 올라간 크기를 확인하는 업로드로, 원본이 원격인 경우는 rclone moveto로 처리한다(rclone은 복사가 끝나기 전에는 원본을 지우지 않는다)."""
+    로컬-로컬은 임시 이름을 거치는 move_file_safely로, 로컬→원격은 올라간 크기를 확인하는 업로드로, 원본이 원격인 경우는 rclone moveto로 처리한다(rclone은 복사가 끝나기 전에는 원본을 지우지 않는다)."""
     if src_kind == "local" and dest_kind == "local":
         dest_abs = dest_ctx / final_rel
         dest_abs.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(src_ctx / rel_path), str(dest_abs))
+        move_file_safely(src_ctx / rel_path, dest_abs)
         return
 
     if src_kind == "local" and dest_kind != "local":

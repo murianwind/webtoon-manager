@@ -228,7 +228,7 @@ PAGES = {
 }
 def list_handler(m, u, p, d):
     key = p["cursor_index"]   # 첫 요청도 NEXT + asc + 순번 0(계정에 저장된 정렬에 기대는 INIT은 쓰지 않는다)
-    return FakeResp(200, {"result": {"series_item": {"title": SERIES, "thumbnail": "KID/a/b"}, "list": PAGES.get(key, []), "has_next": key != 8}})
+    return FakeResp(200, {"result": {"series_item": {"title": SERIES, "thumbnail": "KID/a/b"}, "list": PAGES.get(key, []), "has_next": key != 8}, "result_code": 0})
 async def t5():
     s = FakeSession(list_handler); cl = kp.KakaoPageClient(s, dict(COOKIES), 10)
     series, eps = await cl.list_episodes(1234)
@@ -242,7 +242,7 @@ async def t5():
     kinds = [(c[2]["cursor_direction"], c[2]["cursor_index"]) for c in s.calls]
     assert kinds == [("NEXT", 0), ("NEXT", 5), ("NEXT", 8)], kinds                          # 첫화부터, 마지막 항목의 cursor_index로 이어서 요청
     assert all(c[2]["sort_type"] == "asc" and c[2]["window_size"] == 25 for c in s.calls) and s.calls[0][2]["series_id"] == 1234
-    loop = FakeSession(lambda m, u, p, d: FakeResp(200, {"result": {"series_item": {}, "list": [ep(1, "a")], "has_next": True}}))
+    loop = FakeSession(lambda m, u, p, d: FakeResp(200, {"result": {"series_item": {}, "list": [ep(1, "a")], "has_next": True}, "result_code": 0}))
     _, eps2 = await kp.KakaoPageClient(loop, dict(COOKIES), 10).list_episodes(1)
     assert len(eps2) == 1 and len(loop.calls) <= 3                                          # 같은 페이지만 되풀이해도 무한 반복 안 함
     assert await kp.KakaoPageClient(FakeSession(lambda *a: FakeResp(500)), dict(COOKIES), 10).list_episodes(1) is None

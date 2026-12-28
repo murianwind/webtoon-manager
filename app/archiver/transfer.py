@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path, PurePosixPath
 
 from app import rclone_client, repository
-from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
+from app.file_utils import move_file_safely, remove_forbidden_str, remove_forbidden_str_kakao
 from app.path_guard import resolve_under_root
 
 log = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ def _archive_metadata_files_local(metadata_files: list[Path], dest_dir: Path, *,
                     continue
                 shutil.copy2(src, dest_path)
             else:
-                shutil.move(str(src), str(dest_path))
+                move_file_safely(src, dest_path)
         except OSError as e:
             log.error("메타데이터 파일 이동 실패 (%s): %s", src, e)
 
@@ -158,18 +158,9 @@ def move_file_with_conflict_policy(src: Path, dest_dir: Path, policy: str, dest_
             while _is_real_file(dest_path):
                 dest_path = dest_dir / f"{stem} ({counter}){suffix}"
                 counter += 1
-        # overwrite는 dest_path 그대로 두고 shutil.move가 덮어쓰게 둔다
+        # overwrite는 dest_path 그대로 두고 옮기기가 덮어쓰게 둔다
 
-    try:
-        shutil.move(str(src), str(dest_path))
-    except Exception:
-        # 옮기다 실패했다 — shutil.move는 복사가 끝난 뒤에만 원본을 지우므로 원본은 그대로다. 방금 목적지에 생긴 빈 파일만 정리하고(원본이 남아 있고 크기가 0일 때만) 오류는 그대로 올린다
-        try:
-            if src.exists() and dest_path.is_file() and dest_path.stat().st_size == 0:
-                dest_path.unlink()
-        except OSError:
-            pass
-        raise
+    move_file_safely(src, dest_path)
     return dest_path.name, had_conflict
 
 

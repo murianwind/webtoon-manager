@@ -45,7 +45,7 @@ class Site:
                 e = json.loads(json.dumps(e))
                 if e["item"]["product_id"] in self.opened: e["item"]["service_property"] = {"purchase_info": {"purchase_type": "rent", "rent_expire_dt": "2099-01-01 00:00:00"}}
                 L.append(e)
-            return R(data={"result": {"series_item": self.series_item(), "list": L, "has_next": False}})
+            return R(data={"result": {"series_item": self.series_item(), "list": L, "has_next": False}, "result_code": 0})
         if url.endswith("/ticket/my"):
             return R(data={"result_code": 0, "result": {"waitfree": {"charged_complete": self.waitfree, "user_activation": True, "charged_at": "2026-10-01T18:41:44+09:00", "charged_period_by_minute": 1440},
                                                        "my": {"ticket_own_count": 0, "cash_amount": 0, "ticket_rental_count": self.gift}}})
@@ -109,7 +109,7 @@ async def main():
             start = int(p["cursor_index"]); window = int(p["window_size"])
             page = ordered[start:start + window]
             L = [{"cursor_index": start + i + 1, "item": e["item"]} for i, e in enumerate(page)]
-            return R(data={"result": {"series_item": self.series_item(), "list": L, "has_next": start + window < len(ordered)}})
+            return R(data={"result": {"series_item": self.series_item(), "list": L, "has_next": start + window < len(ordered)}, "result_code": 0})
     for saved in ("asc", "desc"):                                                     # 쌍갑포차(첫화부터)와 개미(최신순) 두 경우
         site = Paged(51, saved)
         _, eps = await client(site).list_episodes(1)

@@ -27,7 +27,7 @@ def item(order, title, slide="SD03"):
 class Site:
     def __init__(self, items): self.items = items
     def get(self, url, params=None, headers=None, timeout=None):
-        return R({"result": {"series_item": {"id": 1, "title": "작품"}, "list": json.loads(json.dumps(self.items)), "has_next": False}})
+        return R({"result": {"series_item": {"id": 1, "title": "작품"}, "list": json.loads(json.dumps(self.items)), "has_next": False}, "result_code": 0})
 
 
 _orig_sleep = asyncio.sleep

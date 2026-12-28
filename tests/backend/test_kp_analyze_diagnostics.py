@@ -31,7 +31,7 @@ class Sess:
     async def __aexit__(self, *a): return False
     def get(self, url, params=None, headers=None, timeout=None):
         assert "product/list" in str(url), str(url)
-        return R({"result": {"series_item": copy.deepcopy(SERIES), "list": STATE["items"], "has_next": False}})
+        return R({"result": {"series_item": copy.deepcopy(SERIES), "list": STATE["items"], "has_next": False}, "result_code": 0})
 aiohttp.ClientSession = Sess
 
 async def analyze(c): r = await c.get("/api/kakao-manual/analyze", params={"series_id": 68757181}); assert r.status_code == 200, r.text; return r.json()

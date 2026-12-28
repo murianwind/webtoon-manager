@@ -2,7 +2,7 @@
 
 "기다무 충전 시각에 맞춰 자동 다운로드" 옵션이 켜져 있을 때만 등록된다(schedule.apply_waitfree_job). 받을 작품이 없으면 서버에 요청도, 작업 상태/이력도 만들지 않는다.
 정기/수동 다운로드가 돌고 있거나 카카오를 받으려고 기다리는 중이면 이번 틱은 건너뛴다(같은 작품을 동시에 받지 않는다 — 1분 뒤 다시 확인). 같은 작품을 연속으로 두드리지 않도록
-충전 시각이 그대로면 10분, 오류/로그인 문제나 받기 실패면 30분 뒤로 미루고, 같은 작품이 연달아 실패하면 60분, 120분 … 최대 12시간으로 늘린다(waitfree_sync).
+받았는데 충전 시각이 그대로면 10분, 오류/로그인 문제·받기 실패·사용 거절·받은 회차 없음이면 30분 뒤로 미루고, 같은 작품이 연달아 실패하면 60분, 120분 … 최대 12시간으로 늘린다(waitfree_sync).
 연속 실패 횟수는 waitfree_sync가 메모리에만 둔다(재시작하면 30분부터 다시 센다). 정기/수동 다운로드로 받기에 성공해도 지운다.
 받기가 실패해도 그 실행이 충전 시각을 지웠으면(기다무로 열 잠긴 회차가 없음) 다시 채우지 않는다.
 """
@@ -51,6 +51,10 @@ async def _download_due(due: list[dict], now: datetime) -> None:
         failed = series_id not in done or result is None or getattr(result, "error", None) is not None or getattr(result, "failed", None) is not None
         current = repository.get_kakao_webtoon(series_id) or webtoon
         next_at = current.get("waitfree_next_at")
+        stuck = bool(next_at) and not waitfree_sync.is_waiting(current, now)  # 충전 시각이 그대로라 다음 틱에 또 대상이 된다
+        # 사용 요청이 거절됐거나(open_refused) 받은 회차 없이 충전 시각이 그대로인 것도 실패다 — 성공으로 보면 10분마다 같은 사용 요청이 계속 나간다
+        if not failed and stuck and (getattr(result, "open_refused", None) or not getattr(result, "downloaded", None)):
+            failed = True
         if failed:
             had_error = had_error or series_id in done
             if next_at is None:
@@ -59,6 +63,6 @@ async def _download_due(due: list[dict], now: datetime) -> None:
             waitfree_sync.delay(series_id, waitfree_sync.error_delay_minutes(streak), now)  # 같은 작품을 계속 두드리지 않는다 — 연달아 실패하면 간격을 늘린다
             continue
         waitfree_sync.clear_failures(series_id)
-        if next_at and not waitfree_sync.is_waiting(current, now):
-            waitfree_sync.delay(webtoon["title_id"], waitfree_sync.RETRY_MINUTES, now)  # 받았는데 충전 시각이 그대로 — 서버 반영이 늦은 것이니 잠시 뒤에 다시
+        if stuck:
+            waitfree_sync.delay(series_id, waitfree_sync.RETRY_MINUTES, now)  # 받았는데 충전 시각이 그대로 — 서버 반영이 늦은 것이니 잠시 뒤에 다시
     job_status.finish("download", success=not had_error)

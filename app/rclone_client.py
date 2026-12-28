@@ -45,6 +45,8 @@ _NOT_FOUND_EXIT_CODES = (3, 4)  # rclone 문서의 종료코드: 3 = Directory n
 
 
 def _run(config_path: str, args: list[str], timeout: int = _TIMEOUT_SECONDS) -> str:
+    if any(arg.startswith(":") for arg in args):  # ':local:' 같은 즉석 원격 — 저장돼 있던 값(백업 복원 등)이 여기까지 와도 실행하지 않는다
+        raise RcloneError("rclone 설정에 등록되지 않은 원격 형식은 쓸 수 없습니다.")
     try:
         result = subprocess.run(
             ["rclone", "--config", config_path, *args],

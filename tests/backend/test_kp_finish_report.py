@@ -26,7 +26,7 @@ def handler(method, url, params, data):
     if url.endswith("/user/get_profile"): return R(data={"result_code": 0, "profile": {"uid": 1}})
     if "product/list" in url:
         info = S["series"][params["series_id"]]
-        return R(data={"result": {"series_item": {"title": info["title"], "on_issue": info["on_issue"]}, "list": eps(info["spec"], info["title"]), "has_next": False}})
+        return R(data={"result": {"series_item": {"title": info["title"], "on_issue": info["on_issue"]}, "list": eps(info["spec"], info["title"]), "has_next": False}, "result_code": 0})
     if url.endswith("/ticket/my"): return R(data={"result_code": 0, "result": {"waitfree": {"charged_complete": False, "charged_at": "2099-01-01T00:00:00+09:00"}, "my": {}}})
     if "content/about" in url: return R(data={"result_code": 0, "result": {"author_list": []}})
     if "viewer/data" in url:

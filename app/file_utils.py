@@ -6,7 +6,13 @@
 치환 테이블과 순서를 원본과 동일하게 유지한다 (요구사항: 네이밍 규칙 유지).
 """
 
+import errno
+import hashlib
+import os
 import re
+import shutil
+from pathlib import Path
+
 from app.constants import FORBIDDEN_CHAR_TABLE_FROM, FORBIDDEN_CHAR_TABLE_TO
 
 _WINDOWS_WEIRD_SPACES = [
@@ -80,3 +86,23 @@ def title_key(title: str) -> str:
     "영웅 회귀하다"가 같은 키). 옛 카카오웹툰 기록과 카카오페이지 작품을 제목으로 이어 붙일 때 쓴다. "[19세
     완전판]"처럼 제목에 붙은 판본 표기는 글자라서 그대로 남아, 완전판과 일반판은 다른 키가 된다."""
     return re.sub(r"[\W_]+", "", title or "").casefold()
+
+
+def move_file_safely(src: Path, dest: Path) -> None:
+    """src를 dest로 옮긴다. 같은 볼륨이면 이름만 바꾸고, 다른 볼륨이면 목적지 폴더의 임시 파일(.part)로 복사해 크기를 확인한 뒤에 최종 이름으로 바꾸고 원본을 지운다
+    — 중간에 끊겨도(디스크 부족, 컨테이너 재시작) 잘린 파일이 최종 이름으로 남지 않는다. 임시 이름은 최종 이름마다 고정이라 남은 것은 다음 시도가 덮어쓴다."""
+    try:
+        os.replace(src, dest)
+        return
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+    part = dest.with_name(f".{hashlib.sha256(dest.name.encode()).hexdigest()[:16]}.part")  # 긴 파일명에 붙이면 이름 길이 제한을 넘는다
+    try:
+        shutil.copy2(src, part)
+        if part.stat().st_size != src.stat().st_size:
+            raise OSError(f"복사한 파일의 크기가 원본과 다릅니다: {dest.name}")
+        os.replace(part, dest)
+    finally:
+        part.unlink(missing_ok=True)
+    src.unlink()
