@@ -22,7 +22,8 @@ assert numbers(result([ep(89)], error="x")) == [] and numbers(result([ep(89)], f
 assert numbers(result([ep(88), ep(89)], rental_used=[88], downloaded=[88])) == [89]     # 이번에 대여권으로 연 회차는 뺀다
 assert kakao_download.rental_remaining_message("작품", result([ep(89), ep(90), ep(91)]).rental_only_remaining) == "[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 3화 남아 있습니다. (89번~91번)"
 assert kakao_download.rental_remaining_message("작품", [ep(5)]) == "[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 1화 남아 있습니다. (5번)"
-assert numbers(result([ep(89)], rental_skip_mode=True, rental_remaining=2)) == []      # 대여권이 남아 다음 실행에서 자동으로 이어 받음
+assert numbers(result([ep(89)], rental_skip_mode=True, rental_deferred=True)) == []      # 상한이 차서 다음 실행에서 자동으로 이어 받음
+assert numbers(result([ep(89)], rental_skip_mode=True, rental_remaining=2)) == [89]    # 대여권이 남았는데 못 씀(거절 등) — 알림
 assert numbers(result([ep(89)], rental_skip_mode=True, rental_remaining=0)) == [89]
 
 # 업데이트 전에 예전 알림("N번부터 대여권 충전")을 받은 작품에도 새 알림은 한 번 간다

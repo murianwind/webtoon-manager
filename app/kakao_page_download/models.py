@@ -193,6 +193,7 @@ class RunResult:
     rental_used: list[int] = field(default_factory=list)  # 일반 대여권(RT01/RT02)으로 열어서 받은 회차 번호
     rental_remaining: int | None = None  # 이 작품에 남은 대여권 수(대여권을 쓰려고 확인한 경우에만 안다)
     rental_skip_mode: bool = False  # 대여권 자동 사용이 켜진 실행(기다무 대기 회차를 건너뛰고 대여권 회차를 본다)
+    rental_deferred: bool = False  # 작품당 상한이 차서 대여권으로 받을 회차를 다음 실행으로 미뤘다(대여권이 0장으로 확인됐으면 False)
     episode_count: int | None = None  # 작품의 회차 수(작품 정보의 on_sale_count — 모르면 None)
     serving: bool = False  # 작품이 연재 중으로 표시돼 있음(작품 정보의 on_issue == "Y" — 휴재 "P"/완결 "N"은 아님)
     open_refused: list[tuple[int, str]] = field(default_factory=list)  # 이용권(기다무/대여권) 사용을 서버로 보냈는데 열리지 않은 회차의 (번호, 부제목) — 대여권이 거절되면 자동 다운로드는 거기서 멈춘다
@@ -235,10 +236,10 @@ class RunResult:
     @property
     def rental_only_remaining(self) -> "list[Episode]":
         """기다무/무료 전환으로 받을 회차는 다 받고 대여권이 필요한 회차만 남았을 때 그 회차들(아니면 빈 목록). 오류/실패가 있거나 받을 수 있는 회차가 남았으면
-        아직 판단하지 않는다. 숨김 회차는 받을 방법이 없으므로 세지 않는다. 대여권 자동 사용 중이고 대여권이 남아 있으면 다음 실행에서 이어 받으므로 빈 목록이다."""
+        아직 판단하지 않는다. 숨김 회차는 받을 방법이 없으므로 세지 않는다. 작품당 상한 때문에 대여권 회차를 다음 실행으로 미룬 경우에는 자동으로 이어 받으므로 빈 목록이다."""
         if self.error is not None or self.failed is not None:
             return []
-        if self.rental_skip_mode and self.rental_remaining:
+        if self.rental_deferred:
             return []
         opened = self._opened_numbers()
         if len(self.downloaded) - len(opened) < len(self.plan.to_download):
