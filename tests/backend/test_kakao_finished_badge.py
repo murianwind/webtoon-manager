@@ -151,6 +151,16 @@ async def main():
     await scheduler._download_kakao_subscriptions(settings, [])
     assert await screens() == (False, ["tue"], [False]), await screens()
 
+    # Given 다 받아 알림까지 보낸 완결 작품 / When 상태 확인이 연재 재개("Y")를 읽는다 / Then 표시와 다 받음·알림 기록을 모두 지운다
+    kakao_completion.record_series_finished(7, True)
+    repository.set_kakao_finished(7, True)
+    repository.set_kakao_finish_notified(7)
+    async with kp.new_session() as session:
+        await tracker.refresh_one_kakao_status(kp.client_or_anonymous(session, 5), 7, {7})
+    row = repository.get_kakao_webtoon(7)
+    assert not row["is_finished"] and not row["finish_notified"], row
+    assert await screens() == (False, ["tue"], [False]), await screens()
+
     # Given 완결로 표시된 작품을 구독해제했다가 다시 구독한다 / Then 예전 표시는 지운다
     SERIES["on_issue"] = "N"
     await scheduler._download_kakao_subscriptions(settings, [])
