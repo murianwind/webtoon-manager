@@ -53,14 +53,18 @@ async def _download_due(due: list[dict], now: datetime) -> None:
         next_at = current.get("waitfree_next_at")
         stuck = bool(next_at) and not waitfree_sync.is_waiting(current, now)  # 충전 시각이 그대로라 다음 틱에 또 대상이 된다
         # 사용 요청이 거절됐거나(open_refused) 받은 회차 없이 충전 시각이 그대로인 것도 실패다 — 성공으로 보면 10분마다 같은 사용 요청이 계속 나간다
-        if not failed and stuck and (getattr(result, "open_refused", None) or not getattr(result, "downloaded", None)):
-            failed = True
+        unopened = not failed and stuck and bool(getattr(result, "open_refused", None) or not getattr(result, "downloaded", None))
+        failed = failed or unopened
         if failed:
             had_error = had_error or series_id in done
             if next_at is None:
                 continue  # 이번 실행이 충전 시각을 지웠다(기다무로 열 잠긴 회차가 없음) — 다시 채우면 기다무 대상이 아닌 작품이 예정 목록에 나타나고 정기 다운로드도 건너뛴다
             streak = waitfree_sync.record_failure(series_id)
-            waitfree_sync.delay(series_id, waitfree_sync.error_delay_minutes(streak), now)  # 같은 작품을 계속 두드리지 않는다 — 연달아 실패하면 간격을 늘린다
+            minutes = waitfree_sync.error_delay_minutes(streak)
+            waitfree_sync.delay(series_id, minutes, now)  # 같은 작품을 계속 두드리지 않는다 — 연달아 실패하면 간격을 늘린다
+            if unopened:  # 이용권 조회 실패처럼 다른 로그가 없는 경우에도 왜 실패인지 화면에 남긴다
+                why = "기다무 사용이 거절되어" if getattr(result, "open_refused", None) else "받은 회차 없이 충전 시각이 그대로라"
+                job_status.log_line("download", f"[{webtoon['title']}] {why} {minutes}분 뒤에 다시 시도합니다")
             continue
         waitfree_sync.clear_failures(series_id)
         if stuck:
