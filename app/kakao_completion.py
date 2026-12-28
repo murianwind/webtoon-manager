@@ -5,6 +5,9 @@
 완결이 아닌 것으로 본다. 시즌·파트·몇 부의 완결이나 "완결 예정"은 작품 완결이 아니다. 본문은 보지 않는다(예고 문장 때문에 잘못 판단하지 않도록).
 작품마다 일주일에 한 번만 묻고, 조회에 실패하면 이전 결과를 그대로 두고 하루 뒤에 다시 묻는다.
 저장 형태: {작품 번호(문자열): {completed, at, failed}}
+
+공지와 별개로, 구독 중인 작품은 다운로드/상태 확인에서 작품 정보의 연재 상태가 완결이면 그것도 기록해 화면에 "완결"로 보여 준다(받을 회차가
+남아 있어도). DB의 is_finished는 "완결이고 다 받음"(알림·자동이동 기준)이라 화면 표시에는 모자란다. 저장 형태: {작품 번호(문자열): true}
 """
 import asyncio
 import logging
@@ -21,6 +24,7 @@ RETRY_DAYS = 7
 ERROR_RETRY_DAYS = 1
 
 _LOOKUP = JsonSetting("kakao_notice_completion")
+_SERIES = JsonSetting("kakao_series_finished")
 _COMPLETE = re.compile(r"완결|최종화|연재\s*종료")
 _WHOLE = re.compile(r"(전체|작품|최종\s*시즌|마지막\s*시즌)\s*완결")
 _PARTIAL = re.compile(r"(시즌|season|파트|part)\s*\d*\s*(완결|최종화|연재\s*종료)|\d+\s*(부|화|권|장)\s*완결", re.IGNORECASE)
@@ -48,6 +52,17 @@ def judge(notices: list[dict], series_title: str) -> bool:
 
 def completed_ids() -> set[int]:
     return {int(series_id) for series_id, entry in _LOOKUP.load().items() if entry.get("completed")}
+
+
+def record_series_finished(series_id: int, finished: bool) -> None:
+    """방금 읽은 작품 정보의 완결 여부를 기록한다(연재 중으로 돌아왔으면 지운다). 구독 중인 작품의 화면 표시에만 쓴다."""
+    key = str(series_id)
+    if finished != (key in _SERIES.load()):
+        _SERIES.edit(lambda data: data.update({key: True}) if finished else data.pop(key, None))
+
+
+def series_finished_ids() -> set[int]:
+    return {int(series_id) for series_id in _SERIES.load()}
 
 
 def _is_due(entry: dict | None, now: float) -> bool:

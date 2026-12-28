@@ -19,7 +19,7 @@ from pathlib import Path
 
 import aiohttp
 
-from app import kakao_catalog, kakao_status, weekdays, daily_plus, download_roots, comicinfo, discord_notify, job_status, kakao_api, kakao_cover, kakao_page_download, naver_api, repository
+from app import kakao_catalog, kakao_completion, kakao_status, weekdays, daily_plus, download_roots, comicinfo, discord_notify, job_status, kakao_api, kakao_cover, kakao_page_download, naver_api, repository
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from app.config import Settings
 from app.discord_notify import send_webhook_notification
@@ -495,7 +495,15 @@ async def refresh_one_kakao_status(client, series_id: int, listed_ids: set[int])
             log.warning("카카오 작품 개요 확인 실패 (series_id=%s): %s", series_id, e)
     kakao_status.save(series_id, on_issue=on_issue, http=http, state=state, weekdays=days)
     if on_issue is not None:
-        repository.set_kakao_finished(series_id, on_issue == "N")
+        finished = on_issue == "N"
+        row = repository.get_kakao_webtoon(series_id)
+        if row is not None and row["status"] == repository.STATUS_ACTIVE:
+            # 구독 중인 작품의 is_finished는 "완결이고 다 받음"이라 다운로드만 참으로 만든다(여기서 만들면 회차가 남았는데 완결 알림이 간다)
+            kakao_completion.record_series_finished(series_id, finished)
+            if not finished:
+                repository.set_kakao_finished(series_id, False)
+        else:
+            repository.set_kakao_finished(series_id, finished)
     return 1 if on_issue is not None or http in kakao_status.ENDED_HTTP else 0
 
 
