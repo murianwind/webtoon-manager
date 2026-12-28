@@ -18,7 +18,7 @@ from app import (
     tracker,
     weekdays,
 )
-from app import archiver
+from app import archiver, background
 from app.config import get_settings
 
 from app.api.common import (
@@ -104,7 +104,7 @@ def _trigger_enrich(title_id: str, register_authors_enabled: bool = True, record
                 session, title_id, get_settings(), register_authors_enabled=register_authors_enabled
             )
 
-    asyncio.create_task(_run())
+    background.spawn(_run())
 
 
 async def _enrich_and_record(title_id: str, register_authors_enabled: bool) -> None:

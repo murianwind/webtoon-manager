@@ -18,7 +18,7 @@ from app import (
 )
 from app import archiver
 from app.archiver import cancel
-from app import rclone_client
+from app import background, rclone_client
 from app import rclone_updater
 from app.config import get_settings
 from app.scheduler import archive_job
@@ -35,8 +35,6 @@ log = logging.getLogger(__name__)
 
 router = APIRouter()
 
-_background_tasks: set[asyncio.Task] = set()  # 백그라운드 태스크 참조 — 참조가 없으면 끝나기 전에 사라질 수 있다
-
 
 def _ensure_local_dest_under_root(archive_root: str, path: str) -> None:
     """로컬 보관 폴더(ARCHIVE_ROOT 기준 상대경로)가 루트 밖(../, 절대경로, 바깥을 가리키는 링크)이면 저장하기 전에 400으로 거부한다."""
@@ -45,6 +43,23 @@ def _ensure_local_dest_under_root(archive_root: str, path: str) -> None:
     except PathOutsideRootError:
         raise HTTPException(status_code=400, detail="잘못된 경로입니다(보관 폴더 루트 밖입니다).") from None
 
+
+
+async def _ensure_known_remote(settings, remote: str) -> None:
+    """요청의 원격 이름이 rclone 설정 파일에 등록된 것인지 확인하고, 아니면 400 — ':local' 같은 즉석 원격으로 서버의 임의 폴더에 닿지 않게."""
+    if not (settings.rclone_config_path and Path(settings.rclone_config_path).is_file()):
+        raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
+    try:
+        remotes = await asyncio.to_thread(rclone_client.list_remotes, settings.rclone_config_path)
+    except rclone_client.RcloneError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    if remote not in remotes:
+        raise HTTPException(status_code=400, detail=f"rclone 설정에 등록되지 않은 원격입니다: {remote!r}")
+
+
+async def _ensure_known_remote_spec(settings, spec: str) -> None:
+    """'원격:경로' 문자열의 원격 이름을 확인한다."""
+    await _ensure_known_remote(settings, spec.partition(":")[0])
 
 
 class ArchiveTargetOut(BaseModel):
@@ -133,8 +148,7 @@ async def list_archive_targets():
 async def add_archive_target(payload: ArchiveTargetIn):
     settings = get_settings()
     if payload.dest_type == "rclone":
-        if not (settings.rclone_config_path and Path(settings.rclone_config_path).is_file()):
-            raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
+        await _ensure_known_remote_spec(settings, payload.dest_base_path)
     else:
         if not settings.archive_root:
             raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
@@ -154,24 +168,24 @@ async def add_archive_target(payload: ArchiveTargetIn):
     await asyncio.to_thread(
         repository.upsert_archive_target, payload.title_id, payload.dest_base_path, None, payload.dest_type  # None: 새로 등록하면 켜고, 수정이면 켜짐/꺼짐 유지
     )
-    if payload.filename_template_preset_id is not None:
+    if "filename_template_preset_id" in payload.model_fields_set:  # None을 보내면 '기본(전역)'으로 되돌린다. 값을 안 보내면 그대로
         await asyncio.to_thread(repository.set_archive_target_filename_preset, payload.title_id, payload.filename_template_preset_id)
     target = await asyncio.to_thread(repository.get_archive_target, payload.title_id)
     return _archive_target_to_out(target)
+
+
+async def _ensure_folder_target_remotes(settings, payload: FolderArchiveTargetIn) -> None:
+    if payload.source_dest_type == "rclone":
+        await _ensure_known_remote_spec(settings, payload.source_path)
+    if payload.dest_type == "rclone":
+        await _ensure_known_remote_spec(settings, payload.dest_base_path)
 
 
 @router.post("/archive/folder-targets", response_model=ArchiveTargetOut)
 async def add_folder_archive_target(payload: FolderArchiveTargetIn):
     """웹툰 레코드가 없는 폴더(카카오웹툰 등)를 아카이빙 대상으로 등록한다."""
     settings = get_settings()
-    if payload.source_dest_type == "rclone" and not (
-        settings.rclone_config_path and Path(settings.rclone_config_path).is_file()
-    ):
-        raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
-    if payload.dest_type == "rclone" and not (
-        settings.rclone_config_path and Path(settings.rclone_config_path).is_file()
-    ):
-        raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
+    await _ensure_folder_target_remotes(settings, payload)
     if payload.dest_type == "local" and not settings.archive_root:
         raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
     if payload.dest_type == "local":
@@ -197,6 +211,7 @@ async def update_folder_archive_target(target_id: str, payload: FolderArchiveTar
     existing = await asyncio.to_thread(repository.get_archive_target, target_id)
     if existing is None or existing.source_type != "folder":
         raise HTTPException(status_code=404, detail="등록된 폴더 대상이 아닙니다.")
+    await _ensure_folder_target_remotes(get_settings(), payload)
     if payload.dest_type == "local":
         settings = get_settings()
         if not settings.archive_root:
@@ -443,6 +458,8 @@ async def preview_archive_filename(payload: PreviewFilenameIn):
     if payload.source_type == "folder":
         if not payload.source_path:
             raise HTTPException(status_code=400, detail="미리볼 폴더를 먼저 선택하세요.")
+        if payload.source_dest_type == "rclone":
+            await _ensure_known_remote_spec(settings, payload.source_path)
         local_root = download_roots.local_root_path(payload.source_local_root, settings)
         result = await asyncio.to_thread(
             archiver.preview_filename_for_folder,
@@ -489,10 +506,9 @@ async def set_archive_settings(payload: ArchiveSettingsIn):
     if payload.default_dest_type == "local" and payload.default_base_path.strip() and not unchanged:
         # 저장돼 있던 값과 같으면 검사하지 않는다 — 화면은 다른 설정만 바꿔도 이 값을 같이 보내므로, 예전 값 때문에 다른 설정 저장이 막히지 않게(실행 때는 그대로 막힌다)
         _ensure_local_dest_under_root(settings.archive_root, payload.default_base_path.strip())
-    if payload.default_dest_type == "rclone" and payload.default_base_path.strip() and not (
-        settings.rclone_config_path and Path(settings.rclone_config_path).is_file()
-    ):
-        raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
+    unchanged_remote = payload.default_base_path.strip() == (stored_default or "") and stored_dest_type == "rclone"
+    if payload.default_dest_type == "rclone" and payload.default_base_path.strip() and not unchanged_remote:
+        await _ensure_known_remote_spec(settings, payload.default_base_path.strip())
     await asyncio.to_thread(repository.set_setting, "archive_default_base_path", payload.default_base_path.strip() or None)
     await asyncio.to_thread(repository.set_setting, "archive_default_dest_type", payload.default_dest_type)
     await asyncio.to_thread(repository.set_setting, "archive_conflict_policy", payload.conflict_policy)
@@ -518,8 +534,7 @@ async def list_rclone_remotes():
 @router.get("/archive/rclone/folders")
 async def list_rclone_folders(remote: str, path: str = ""):
     settings = get_settings()
-    if not (settings.rclone_config_path and Path(settings.rclone_config_path).is_file()):
-        raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
+    await _ensure_known_remote(settings, remote)
     try:
         folders = await asyncio.to_thread(rclone_client.list_folders, settings.rclone_config_path, remote, path)
     except rclone_client.RcloneError as e:
@@ -536,8 +551,7 @@ async def check_folder_selectable(dest_type: str, path: str, remote: str = ""):
     시점에 이 엔드포인트로 확인한다."""
     settings = get_settings()
     if dest_type == "rclone":
-        if not (settings.rclone_config_path and Path(settings.rclone_config_path).is_file()):
-            raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
+        await _ensure_known_remote(settings, remote)
         try:
             selectable = await asyncio.to_thread(
                 archiver.is_folder_selectable_as_dest_rclone, settings.rclone_config_path, f"{remote}:{path}"
@@ -562,8 +576,7 @@ class CreateRcloneFolderIn(BaseModel):
 @router.post("/archive/rclone/folders")
 async def create_rclone_folder(payload: CreateRcloneFolderIn):
     settings = get_settings()
-    if not (settings.rclone_config_path and Path(settings.rclone_config_path).is_file()):
-        raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
+    await _ensure_known_remote(settings, payload.remote)
     try:
         await asyncio.to_thread(rclone_client.create_folder, settings.rclone_config_path, payload.remote, payload.path)
     except rclone_client.RcloneError as e:
@@ -679,7 +692,7 @@ async def run_archive_now(payload: ArchiveRunIn):
         finally:
             archive_job.archive_lock.release()  # 어떻게 끝나든(성공/실패/예외) 풀어야 다음 실행이 막히지 않는다
 
-    asyncio.create_task(_run())
+    background.spawn(_run())
     return {"status": "started"}
 
 
@@ -810,10 +823,9 @@ async def bulk_move(payload: BulkMoveIn):
     수 분 걸릴 수 있는데, 예전처럼 응답이 올 때까지 화면에 아무 표시도 없으면
     "되고 있는 건지조차" 알 수 없다는 문제가 실제로 있었다."""
     settings = get_settings()
-    if "rclone" in (payload.source_type, payload.dest_type) and not (
-        settings.rclone_config_path and Path(settings.rclone_config_path).is_file()
-    ):
-        raise HTTPException(status_code=400, detail="rclone 설정 파일이 등록되어 있지 않습니다.")
+    for kind, spec in ((payload.source_type, payload.source_path), (payload.dest_type, payload.dest_path)):
+        if kind == "rclone":
+            await _ensure_known_remote_spec(settings, spec)
     source_local_root = download_roots.local_root_path(payload.source_local_root, settings)
     dest_local_root = download_roots.local_root_path(payload.dest_local_root, settings)
     if payload.source_type == "local" and not source_local_root:
@@ -868,7 +880,5 @@ async def bulk_move(payload: BulkMoveIn):
         finally:
             archive_job.archive_lock.release()  # 어떻게 끝나든 풀어야 다음 실행이 막히지 않는다
 
-    task = asyncio.create_task(_run())
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
+    background.spawn(_run())
     return {"status": "started"}

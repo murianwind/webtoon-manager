@@ -147,22 +147,23 @@ for policy in ("skip", "rename", "overwrite"):
 assert transfer.move_file_with_conflict_policy(s, out, "skip") == (None, True) and s.exists() and (out / "b.zip").read_bytes() == b"REAL"
 (out / "b (2).zip").write_bytes(b"")                                                                                          # 이름 후보 자리의 0KB 찌꺼기는 그 자리를 쓴다
 name, conflict = transfer.move_file_with_conflict_policy(s, out, "rename"); assert name == "b (2).zip" and conflict is True and (out / "b.zip").read_bytes() == b"REAL" and (out / "b (2).zip").read_bytes() == b"NEW" and not (out / "b (3).zip").exists(), sorted(x.name for x in out.iterdir())
-real_move = transfer.shutil.move
-def failing_move(src_, dst_):
+import errno, os, shutil
+real_copy2, real_replace = shutil.copy2, os.replace
+def cross_device(src_, dst_):                                    # 다른 볼륨 상황: 이름 바꾸기가 안 돼 복사해야 한다
+    if not str(src_).endswith(".part"): raise OSError(errno.EXDEV, "cross-device")
+    return real_replace(src_, dst_)
+def failing_copy(src_, dst_):
     Path(dst_).write_bytes(b"")                                      # 복사를 시작하다 실패하는 상황: 빈 파일이 생기고 오류
     raise OSError("디스크 오류")
-transfer.shutil.move = failing_move
+os.replace, shutil.copy2 = cross_device, failing_copy
 s = d / "c.zip"; s.write_bytes(b"CCC")
 try: transfer.move_file_with_conflict_policy(s, out, "rename"); raise AssertionError("실패해야 한다")
 except OSError: pass
-transfer.shutil.move = real_move
 assert s.read_bytes() == b"CCC" and not (out / "c.zip").exists(), "원본은 그대로, 새로 생긴 빈 파일만 정리"
 (out / "d.zip").write_bytes(b"REAL"); s = d / "d.zip"; s.write_bytes(b"DDD")                                      # 같은 이름의 진짜 파일이 있을 때 실패해도 그 파일은 안 지운다(크기가 있다)
-def failing_move2(src_, dst_): raise OSError("디스크 오류")
-transfer.shutil.move = failing_move2
 try: transfer.move_file_with_conflict_policy(s, out, "overwrite"); raise AssertionError("실패해야 한다")
 except OSError: pass
-transfer.shutil.move = real_move
+os.replace, shutil.copy2 = real_replace, real_copy2
 assert s.read_bytes() == b"DDD" and (out / "d.zip").read_bytes() == b"REAL"
 print("11) 로컬 이동 함수 OK")
 print("ALL OK")

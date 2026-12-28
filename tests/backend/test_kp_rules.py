@@ -128,7 +128,7 @@ def site(eps_list):
         if "product/list" in u:
             items = [{"cursor_index": e.number, "item": {"product_id": e.product_id, "title": e.title, "is_free": e.is_free, "order_value": e.number, "page_count": 3, "hidden": e.hidden,
                       "service_property": {"purchase_info": {"purchase_type": "not_purchased" if not e.accessible or e.is_free else "rent"}}}} for e in eps_list]
-            return FakeResp(200, {"result": {"series_item": SERIES_ITEM, "list": items, "has_next": False}})
+            return FakeResp(200, {"result": {"series_item": SERIES_ITEM, "list": items, "has_next": False}, "result_code": 0})
         if "viewer/data" in u:
             n = 2 if p["product_id"] % 2 else 4
             files = [{"no": i, "secureUrl": f"https://page-edge.kakao.com/sdownload/resource?kid=k{p['product_id']}_{i}&signature=S"} for i in range(1, n + 1)]

@@ -660,6 +660,9 @@ function enterArchiveTargetEditMode(target) {
   select.disabled = true;
 
   document.getElementById("btn-add-archive-target").textContent = "수정 저장";
+  // 지금 쓰는 파일명 프리셋을 골라 둔다(기본이면 빈 값) — 앞서 고른 다른 프리셋이 저장되지 않게
+  document.getElementById("archive-target-webtoon-preset-select").value =
+    target.filename_template_preset_id == null ? "" : String(target.filename_template_preset_id);
   archiveSelectedTargetPath = "";
   try {
     sessionStorage.removeItem("folderPickerState:archive-target-folder-picker");
@@ -677,6 +680,7 @@ function exitArchiveTargetEditMode() {
   document.getElementById("archive-target-edit-banner").classList.add("hidden");
   document.getElementById("archive-target-webtoon-select").disabled = false;
   document.getElementById("btn-add-archive-target").textContent = "등록";
+  document.getElementById("archive-target-webtoon-preset-select").value = "";
   loadArchiveTargetWebtoonOptions();
 }
 

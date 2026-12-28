@@ -150,7 +150,7 @@ class KakaoPageClient:
                 "sort_type": "asc",  # 계정에 저장된 정렬과 무관하게 항상 첫화부터
             }
             _, data = await self._request_json("GET", PRODUCT_LIST_URL, params=params, label=f"회차 목록 series_id={series_id}")
-            if data is None:
+            if data is None or data.get("result_code") != 0:  # HTTP 200에 오류 코드를 담아 줄 수 있다 — 빈 목록·일부 목록으로 다루지 않는다
                 return None
             result = data.get("result") or {}
             if not series_item:

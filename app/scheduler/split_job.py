@@ -8,7 +8,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from app import job_status
+from app import background, job_status
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ class SplitJob:
             finally:
                 self.lock.release()  # 어떻게 끝나든 풀어야 다음 실행이 막히지 않는다
 
-        return asyncio.create_task(_run())
+        return background.spawn(_run())
 
     async def run_scheduled(self, body: Callable[[str], Awaitable[None]]) -> None:
         """정기 실행 — 이미 돌고 있으면(수동 또는 이전 정기 실행) 건너뛰고 [정기] 이력에 남긴다."""

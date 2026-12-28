@@ -32,7 +32,7 @@ def handler(method, url, params, data):
         return FakeResp(200, {"result_code": 0, "profile": {"uid": 1}}) if S["profile"] == "ok" else (FakeResp(200, {"result_code": 401}) if S["profile"] == "out" else FakeResp(403))
     if "product/list" in url:
         if S["fail_list"]: return FakeResp(500)
-        return FakeResp(200, {"result": {"series_item": {"title": SERIES, "is_waitfree": True}, "list": S["eps"] or default_eps(), "has_next": False}})
+        return FakeResp(200, {"result": {"series_item": {"title": SERIES, "is_waitfree": True}, "list": S["eps"] or default_eps(), "has_next": False}, "result_code": 0})
     if "viewer/data" in url:
         files = [{"no": i, "secureUrl": f"https://page-edge.kakao.com/sdownload/resource?kid=k{params['product_id']}_{i}&signature=S"} for i in (1, 2)]
         return FakeResp(200, {"item": {}, "viewer_data": {"imageDownloadData": {"files": files}}})

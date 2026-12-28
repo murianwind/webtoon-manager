@@ -75,7 +75,7 @@ async def fast_sleep(x): await _orig_sleep(0)
 asyncio.sleep = fast_sleep
 
 calls = []
-def fake_result(**k): return kp.RunResult([], [], None, kp.DownloadPlan(mode="compare"), **k)
+def fake_result(**k): return kp.RunResult([1], [], None, kp.DownloadPlan(mode="compare"), **k)
 async def fake_title(client, settings, webtoon, root, failures, **k):
     calls.append(webtoon["title_id"]); return RESULTS.get(webtoon["title_id"], fake_result())
 kakao_download._download_kakao_title = fake_title

@@ -22,7 +22,7 @@ waitfree_job._download_kakao_subscriptions = fake_subscriptions
 
 
 def result(**k):
-    return kp.RunResult([], [], k.pop("failed", None), kp.DownloadPlan(mode="compare"), title="실패작", **k)
+    return kp.RunResult([1], [], k.pop("failed", None), kp.DownloadPlan(mode="compare"), title="실패작", **k)
 
 
 def tick(at: datetime):

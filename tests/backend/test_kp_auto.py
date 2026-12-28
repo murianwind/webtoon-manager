@@ -34,7 +34,7 @@ def handler(method, url, params, data):
     if "product/list" in url:
         info = S["series"].get(params["series_id"])
         if info is None or info.get("list_fail"): return FakeResp(500)
-        return FakeResp(200, {"result": {"series_item": {"title": info["title"]}, "list": eps_for(info["spec"], info["title"]), "has_next": False}})
+        return FakeResp(200, {"result": {"series_item": {"title": info["title"]}, "list": eps_for(info["spec"], info["title"]), "has_next": False}, "result_code": 0})
     if "viewer/data" in url:
         files = [{"no": i, "secureUrl": f"https://page-edge.kakao.com/sdownload/resource?kid=s{params['series_id']}_p{params['product_id']}_{i}&signature=S"} for i in (1, 2)]
         return FakeResp(200, {"item": {}, "viewer_data": {"imageDownloadData": {"files": files}}})

@@ -47,7 +47,7 @@ class Site:
                 if e["item"]["product_id"] in self.opened: e["item"]["service_property"] = {"purchase_info": {"purchase_type": "rent", "rent_expire_dt": "2099-01-01 00:00:00"}}
                 L.append(e)
             return R(data={"result": {"series_item": {"id": 1, "is_waitfree": self.series_waitfree, "title": self.series_title, "authors": "가", "on_issue": self.on_issue, "sub_category": "액션", "age_grade": 0, "description": "d", "waitfree_period_by_minute": self.series_period},
-                                      "list": L, "has_next": False}})
+                                      "list": L, "has_next": False}, "result_code": 0})
         if url.endswith("/ticket/my"):
             if self.ticket_my_fail: return R(status=500)
             return R(data={"result_code": 0, "result": {"waitfree": {"charged_complete": self.waitfree, "charged_at": "2099-01-01T00:00:00+09:00", "charged_period_by_minute": self.ticket_period},

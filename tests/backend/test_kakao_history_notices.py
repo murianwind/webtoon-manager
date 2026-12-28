@@ -1,6 +1,6 @@
 """카카오 선물 받기·이벤트 알림의 실행 이력(정기/기다무/수동)과 "없음/실패" 디스코드 안내(app/kakao_notices.py)."""
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from app import db, discord_config, discord_notify, job_status, kakao_events, kakao_gifts, kakao_page_auth, kakao_page_download, repository, waitfree_sync
 from app.config import get_settings
@@ -13,7 +13,7 @@ run = asyncio.run
 sent = []
 discord_notify.send_webhook_notification = discord_fake(sent)
 kakao_gifts._DELAY_SECONDS = 0
-NOON = datetime(2026, 12, 28, 3, 0, tzinfo=timezone.utc)  # 한국시간 낮 12시
+NOON = datetime.now(timezone(timedelta(hours=9))).replace(hour=12, minute=0, second=0, microsecond=0).astimezone(timezone.utc)  # 오늘 한국시간 낮 12시 — 하루 한 번 기록은 실제 날짜를 쓰므로 날짜를 고정하면 그날이 지난 뒤 실패한다
 current = {"gifts": [], "login": True, "events": ([], True), "collect_error": False}
 
 

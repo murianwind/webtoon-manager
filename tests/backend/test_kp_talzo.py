@@ -74,7 +74,7 @@ def handler(url, params):
     if url.endswith("/user/get_profile"): return R(data={"result_code": 0, "profile": {"uid": 1}})
     if "product/list" in url:
         si = copy.deepcopy(SERIES)
-        return R(data={"result": {"series_item": si, "list": [item(n, free=n <= 31) for n in range(1, 37)], "has_next": False}})
+        return R(data={"result": {"series_item": si, "list": [item(n, free=n <= 31) for n in range(1, 37)], "has_next": False}, "result_code": 0})
     if url.endswith("/ticket/my"): return R(data={"result_code": 0, "result": {"waitfree": {"charged_complete": True, "charged_at": "2026-10-01T00:00:00+09:00", "charged_period_by_minute": 1440}, "my": {"ticket_rental_count": 0, "ticket_own_count": 0}}})
     if "ready_to_use" in url: return R(data={"result_code": 0, "result": {"single": {"waitfree_block": False}, "available": {"ticket_rental_type": "RT05"}}})
     if url.endswith("/ticket/use"): return R(data={"result_code": 0, "result": {"ticket_uid": "1"}})
