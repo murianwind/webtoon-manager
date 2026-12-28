@@ -15,7 +15,7 @@ import logging
 import re
 import time
 
-from app import repository
+from app import kakao_status, repository
 from app.json_setting import JsonSetting
 
 log = logging.getLogger(__name__)
@@ -120,14 +120,15 @@ async def refresh_series(series_ids: list[int], *, now: float | None = None) -> 
         client = kakao_page_download.client_or_anonymous(session, 10)
         for series_id in due:
             try:
-                _, series_item = await client.fetch_series_status(series_id)
+                http, series_item = await client.fetch_series_status(series_id)
             except Exception as e:
                 log.warning("카카오 작품 정보 확인 실패 (series_id=%s): %s", series_id, e)
-                series_item = None
+                http, series_item = None, None
             on_issue = (series_item or {}).get("on_issue")
             if on_issue is not None:
                 record_series_finished(series_id, on_issue == "N")
-            entry = {"at": now, "failed": on_issue is None}
+            # 작품 정보가 없는 것(서비스 종료)은 일시 오류가 아니다 — 하루가 아니라 평소 주기 뒤에 다시 묻는다
+            entry = {"at": now, "failed": on_issue is None and http not in kakao_status.ENDED_HTTP}
             _CHECKED.edit(lambda data: data.update({str(series_id): entry}))
             await asyncio.sleep(PAUSE_SECONDS)
 
@@ -139,6 +140,9 @@ async def refresh_for_catalog(items: list[dict]) -> int:
     titles.update({series_id: row["title"] for series_id, row in tracked.items()})
     excluded = {series_id for series_id, row in tracked.items() if row["status"] == repository.STATUS_EXCLUDED}
     await refresh_series([series_id for series_id in tracked if series_id not in excluded])  # 작품 수가 적어서 먼저 확인한다
+    for item in items:  # 목록 카드가 완결인 추적 작품도 기록해서 구독해제 탭/기다무 목록이 전체목록과 같게 보이게 한다(카드 완결을 우선)
+        if item.get("is_finished") and item["title_id"] in tracked and item["title_id"] not in excluded:
+            record_series_finished(item["title_id"], True)
     return await refresh([(series_id, title) for series_id, title in titles.items() if series_id not in excluded])
 
 

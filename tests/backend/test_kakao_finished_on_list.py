@@ -24,6 +24,8 @@ class Client:
         value = ON_ISSUE[series_id]
         if value == "error":
             raise RuntimeError("일시 오류")
+        if value == "ended":
+            return 404, None
         return (200, {"on_issue": value}) if value else (500, None)
 
 
@@ -94,4 +96,20 @@ assert 2 not in kakao_completion.series_finished_ids()
 asked.clear()
 run(kakao_completion.refresh_for_catalog(CATALOG))
 assert asked == [2] and 2 in kakao_completion.series_finished_ids(), asked
+# Given 서비스가 끝난 작품(404) / When 이틀 뒤 목록을 다시 받는다 / Then 일시 오류처럼 매일 묻지 않는다
+age_checks(8)
+ON_ISSUE.update({1: "ended", 2: "N"})
+run(kakao_completion.refresh_for_catalog(CATALOG))
+age_checks(2)
+asked.clear()
+run(kakao_completion.refresh_for_catalog(CATALOG))
+assert 1 not in asked, asked
+
+# Given 구독해제 작품의 목록 카드가 완결이다(작품 정보 확인은 그전에 연재 중이었다) / Then 모든 화면이 같은 값을 보여 준다
+repository.set_kakao_webtoon_status(2, repository.STATUS_UNSUBSCRIBED)
+kakao_completion.record_series_finished(2, False)
+CATALOG.append(item(2, finished=True))
+run(kakao_completion.refresh_for_catalog(CATALOG))
+assert shown()[2] is True
+assert [w.is_finished for w in run(api.list_kakao_webtoons(repository.STATUS_UNSUBSCRIBED)) if w.title_id == 2] == [True]
 print("ok")
