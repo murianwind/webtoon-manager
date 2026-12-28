@@ -1,7 +1,7 @@
-"""카카오 자동 다운로드 — 다음 회차가 대여권이 필요해서 더 못 받을 때 디스코드로 알린다.
+"""카카오 자동 다운로드 — 대여권 관련 판정과 완결작 알림.
 
-판정(RunResult.ticket_needed): 받을 회차를 다 받았고, 남은 첫 잠긴 회차가 기다무로 열 수 없는 회차(기다무가 없는 작품이거나 waitfree_blocked)일 때.
-알림(scheduler._notify_kakao_ticket_needed): 같은 회차는 한 번만, 웹훅이 없거나 전송이 실패하면 기록하지 않는다.
+RunResult.ticket_needed(실행 요약용): 받을 회차를 다 받았고, 남은 첫 잠긴 회차가 기다무로 열 수 없는 회차(기다무가 없는 작품이거나 waitfree_blocked)일 때.
+알림(scheduler._notify_kakao_ticket_needed): 완결작에 대여권 회차만 남으면 남은 화수를 보낸다. 첫 회차가 같으면 한 번만, 웹훅이 없거나 전송이 실패하면 기록하지 않는다.
 """
 import asyncio
 
@@ -64,25 +64,25 @@ async def notice():
 
     # Scenario 8: 웹훅이 없으면 보내지 못하고 기록도 남기지 않는다(나중에 웹훅을 달면 바로 간다)
     await notify(900, r5)
-    assert sent == [] and repository.get_kakao_webtoon(900)["ticket_notified_no"] is None
+    assert sent == [] and repository.get_kakao_webtoon(900)["rental_notified_no"] is None
     discord_config.set_webhook_url("https://discord.com/api/webhooks/1/x")
 
     # Scenario 9: 전송에 실패하면 기록하지 않아 다음 실행에서 다시 시도한다
     state["ok"] = False
     await notify(900, r5)
-    assert sent == [] and repository.get_kakao_webtoon(900)["ticket_notified_no"] is None
+    assert sent == [] and repository.get_kakao_webtoon(900)["rental_notified_no"] is None
     state["ok"] = True
 
     # Scenario 10: 알림 문구, 그리고 같은 회차는 두 번째 실행에서 다시 알리지 않는다
     await notify(900, r5)
-    assert sent == ["[작품] 다음 회차 (5번 '새 모험')부터는 대여권 충전이 필요합니다."], sent
-    assert repository.get_kakao_webtoon(900)["ticket_notified_no"] == 5
+    assert sent == ["[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 1화 남아 있습니다. (5번)"], sent
+    assert repository.get_kakao_webtoon(900)["rental_notified_no"] == 5
     await notify(900, r5)
     assert len(sent) == 1
 
     # Scenario 11: 막힌 회차가 바뀌면(예: 5번을 받고 6번이 막힘) 다시 알린다
     await notify(900, result(locked=[ep(6, blocked=True, subtitle="이어지는 이야기")], title="작품"))
-    assert len(sent) == 2 and sent[1].startswith("[작품] 다음 회차 (6번 '이어지는 이야기')") and repository.get_kakao_webtoon(900)["ticket_notified_no"] == 6
+    assert len(sent) == 2 and sent[1] == "[작품] 완결되었습니다. 대여권으로 받아야 하는 회차가 1화 남아 있습니다. (6번)" and repository.get_kakao_webtoon(900)["rental_notified_no"] == 6
 
     # Scenario 12: 대상이 아니면 아무것도 보내지 않는다
     await notify(900, result(locked=[ep(7)]))
@@ -91,7 +91,7 @@ async def notice():
     # Scenario 13: 연재 중인 작품은 대여권이 필요해도 알리지 않고 기록도 남기지 않는다(완결작만 알린다)
     repository.upsert_new_kakao_webtoon(901, "연재작")
     await notify(901, result(locked=[ep(9, blocked=True, subtitle="최신화")], title="연재작", finished=False))
-    assert len(sent) == 2 and repository.get_kakao_webtoon(901)["ticket_notified_no"] is None
+    assert len(sent) == 2 and repository.get_kakao_webtoon(901)["rental_notified_no"] is None
     print("알림 OK")
 
 

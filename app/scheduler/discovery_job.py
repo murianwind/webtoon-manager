@@ -6,8 +6,9 @@ import logging
 
 import aiohttp
 
-from app import discord_bot, job_status, kakao_catalog, new_episode_watch, repository, tracker
+from app import discord_bot, job_status, kakao_catalog, naver_api, new_episode_watch, repository, tracker
 from app.config import get_settings
+from app.cookie_loader import get_adult_cookies
 
 from app.scheduler.split_job import SplitJob
 from app.scheduler.kakao_download import (
@@ -17,6 +18,23 @@ from app.scheduler.kakao_download import (
 log = logging.getLogger(__name__)
 
 JOB = SplitJob("discovery", "신작 스캔")  # 정기(스케줄) "discovery" 칸 / 수동 "discovery_manual" 칸, 잠금은 같이 쓴다
+
+
+async def _locked_count_if_downloaded(session: aiohttp.ClientSession, wt) -> int | None:
+    """받을 수 있는(무료) 회차를 다 받았으면 남은 유료 회차 수, 아직이거나 회차 목록을 확인하지 못했으면 None(다음에 다시 본다)."""
+    settings = get_settings()
+    cookies = (get_adult_cookies(settings.cookie_file_path) if wt.is_adult else None) or {}
+    try:
+        episodes = await naver_api.fetch_all_episodes(session, wt.title_id, cookies, settings.request_timeout_seconds)
+    except naver_api.NaverApiError as e:
+        log.warning("완결 알림 확인용 회차 목록 조회 실패 (titleId=%s): %s", wt.title_id, e)
+        return None
+    if not episodes:
+        return None
+    free = naver_api.free_episodes_only(episodes)
+    if free and wt.last_downloaded_no < free[-1].episode_no:
+        return None
+    return len(episodes) - len(free)
 
 
 async def _notify_newly_finished(slot: str = "discovery") -> None:
@@ -31,13 +49,19 @@ async def _notify_newly_finished(slot: str = "discovery") -> None:
         return
 
     sent = 0
-    for wt in to_notify:
-        try:
-            await discord_bot.send_completion_prompt(wt.title_id, wt.title)
-            repository.set_finish_notified(wt.title_id)
-            sent += 1
-        except Exception as e:
-            log.error("완결 알림 전송 중 예외 (titleId=%s): %s", wt.title_id, e)
+    async with aiohttp.ClientSession() as session:
+        for wt in to_notify:
+            try:
+                locked = await _locked_count_if_downloaded(session, wt)
+                if locked is None:
+                    continue
+                note = {"note": f"남은 유료 회차 {locked}화는 받을 수 없습니다."} if locked else {}
+                if not await discord_bot.send_completion_prompt(wt.title_id, wt.title, **note):
+                    continue  # 봇이 준비되지 않았거나 전송 실패 — 기록하지 않고 다음에 다시 보낸다
+                repository.set_finish_notified(wt.title_id)
+                sent += 1
+            except Exception as e:
+                log.error("완결 알림 전송 중 예외 (titleId=%s): %s", wt.title_id, e)
 
     job_status.log_line(slot, f"완결 확인 알림 {sent}건 전송")
 

@@ -172,6 +172,7 @@ async def run_download(
     downloaded, items, failed, ticket_used, refused = await _download_in_number_order(client, series_id, series_item, plan, folder, max_episodes, on_progress)
     rental_used: list[int] = []
     rental_remaining: int | None = None
+    rental_deferred = False
     if failed is None and use_rental_tickets and plan.locked:
         # 설정에서 켠 경우: 기다무로 못 여는 잠긴 회차(기다무 대기·"N일 후 무료" 회차는 건너뜀)를 이 작품의 보유 대여권 수까지 번호순으로 열어 받는다.
         # 이미 받은 회차는 plan.locked에 없으므로(폴더/기록에 있으면 제외) 대여가 끝나 다시 잠겨 보이는 회차에 또 쓰는 일은 없다. 기다무로 막 연 회차는 뺀다.
@@ -181,13 +182,16 @@ async def run_download(
         )
         if rental_refused:
             refused.append(rental_refused)
+        rental_deferred = len(downloaded) >= max_episodes and rental_remaining != 0 and any(
+            episode.number not in rental_used and rental_eligible(episode, series_item) for episode in candidates
+        )
     _remember_remaining(client, series_id, series_item, plan, {n for n in (ticket_used, *rental_used) if n is not None}, waitfree_used=ticket_used is not None)
     if downloaded:
         await write_series_metadata(series_item, series_id, folder, on_progress, await client.fetch_about(series_id))
     return RunResult(
         downloaded, items, failed, plan, title=folder_title, ticket_used=ticket_used, finished=series_item.get("on_issue") == "N",
         waitfree_supported=waitfree_supported(series_item), rental_used=rental_used, rental_remaining=rental_remaining,
-        rental_skip_mode=use_rental_tickets, episode_count=series_item.get("on_sale_count"), serving=series_item.get("on_issue") == "Y",
+        rental_skip_mode=use_rental_tickets, rental_deferred=rental_deferred, episode_count=series_item.get("on_sale_count"), serving=series_item.get("on_issue") == "Y",
         open_refused=refused,
     )
 

@@ -96,7 +96,7 @@ class CompletionBotClient(discord.Client):
             content = f"🔕 **[카카오] {webtoon['title']}** 완결 알림을 껐습니다 (구독은 유지됩니다)."
         await interaction.response.edit_message(content=content, view=None)
 
-    async def send_completion_prompt(self, title_id: str, title: str, platform: str = "naver") -> None:
+    async def send_completion_prompt(self, title_id: str, title: str, platform: str = "naver", note: str = "") -> None:
         channel = self.get_channel(self.notify_channel_id)
         if channel is None:
             channel = await self.fetch_channel(self.notify_channel_id)
@@ -112,7 +112,7 @@ class CompletionBotClient(discord.Client):
             discord.ui.Button(label="알람 제외", style=discord.ButtonStyle.secondary, custom_id=f"{ack_prefix}{title_id}")
         )
         label = "[카카오] " if kakao else ""
-        await channel.send(content=f"📗 **{label}{title}** 완결되었습니다. 구독을 해제할까요?", view=view)
+        await channel.send(content=f"📗 **{label}{title}** 완결되었습니다. 구독을 해제할까요?" + (f"\n{note}" if note else ""), view=view)
 
     async def send_plain_message(self, content: str) -> None:
         channel = self.get_channel(self.notify_channel_id)
@@ -170,13 +170,13 @@ async def restart_bot() -> None:
     await start_bot()
 
 
-async def send_completion_prompt(title_id: str, title: str, platform: str = "naver") -> bool:
+async def send_completion_prompt(title_id: str, title: str, platform: str = "naver", note: str = "") -> bool:
     """실제로 보냈으면 True, 봇이 준비 안 됐거나 전송이 실패했으면 False(호출부가 "알렸다"고 기록하지 않도록)."""
     if not is_ready():
         log.warning("완결 확인 봇이 아직 준비되지 않아 알림을 보내지 못했습니다 (titleId=%s)", title_id)
         return False
     try:
-        await _client.send_completion_prompt(title_id, title, platform)
+        await _client.send_completion_prompt(title_id, title, platform, note)
         return True
     except Exception as e:
         log.error("완결 알림 전송 실패 (titleId=%s): %s", title_id, e)

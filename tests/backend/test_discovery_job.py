@@ -3,7 +3,8 @@
 """
 import asyncio
 
-from app import db, discord_bot, job_status, kakao_catalog, new_episode_watch, repository, tracker
+from app import db, discord_bot, job_status, kakao_catalog, naver_api, new_episode_watch, repository, tracker
+from app.models import EpisodeInfo
 db.get_connection()
 import app.scheduler.discovery_job as dj
 
@@ -83,7 +84,11 @@ prompts = []
 async def fake_prompt(title_id, title):
     prompts.append(title_id)
     if title_id == "n2": raise RuntimeError("디스코드 거부")
+    return True
 discord_bot.send_completion_prompt = fake_prompt
+async def all_free(*a, **k): return [EpisodeInfo(1, "1화", False)]                                                              # 받을 회차는 다 받은 상태
+naver_api.fetch_all_episodes = all_free
+for tid in ("n1", "n2", "n3"): repository.update_last_downloaded_no(tid, 1)
 job_status.start("discovery"); asyncio.run(dj._notify_newly_finished())
 assert sorted(prompts) == ["n1", "n2", "n3"] and kakao_notified == [1], (prompts, kakao_notified)                                  # 카카오 알림을 먼저 다시 시도하고, 대상만 보낸다
 notified = {w.title_id: w.finish_notified for w in repository.list_by_status(repository.STATUS_ACTIVE)}

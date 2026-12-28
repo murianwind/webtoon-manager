@@ -194,6 +194,26 @@ async def auto_download():
     root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2, blocked=True)], rental=0, ticket_type=None)
     r = await run(site, use_rental_tickets=True, max_episodes=1)
     assert r.downloaded == [1] and r.rental_remaining is None and r.ticket_needed is None and use_posts(site) == []
+    # Scenario 19-1: 무료 회차만으로 상한이 차서 대여권 단계를 보지 못했으면, 대여권 회차는 다음 실행에서 이어 받으므로 "남은 화수" 알림 대상이 아니다
+    root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2, blocked=True)], rental=5)
+    r = await run(site, use_rental_tickets=True, max_episodes=1)
+    assert r.downloaded == [1] and r.rental_remaining is None and r.rental_only_remaining == [], r.rental_only_remaining
+    # Scenario 19-2: 대여권 단계 도중 상한이 차서 남은 회차를 미룬 경우도 알림 대상이 아니다
+    root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True)], rental=5)
+    r = await run(site, use_rental_tickets=True, max_episodes=2)
+    assert r.rental_used == [2] and r.rental_only_remaining == [], r.rental_only_remaining
+    # Scenario 19-3: 대여권이 남아 있어도 사용이 거절되면 손으로 확인해야 하므로 남은 회차를 알린다
+    root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2, blocked=True)], rental=2, fail_use=[5002])
+    r = await run(site, use_rental_tickets=True)
+    assert r.rental_used == [] and [e.number for e in r.rental_only_remaining] == [2], (r.rental_remaining, r.rental_only_remaining)
+    # Scenario 19-4: 대여권이 남아 있어도 지원하지 않는 이용권 종류라 못 쓰면 남은 회차를 알린다
+    root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2, blocked=True)], rental=2, ticket_type="RT03")
+    r = await run(site, use_rental_tickets=True)
+    assert r.rental_used == [] and [e.number for e in r.rental_only_remaining] == [2], (r.rental_remaining, r.rental_only_remaining)
+    # Scenario 19-5: 상한에 걸렸어도 대여권이 0장인 것을 확인했으면 미루지 않고 알린다
+    root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2, blocked=True), item(3, blocked=True)], rental=1)
+    r = await run(site, use_rental_tickets=True, max_episodes=2)
+    assert r.rental_remaining == 0 and [e.number for e in r.rental_only_remaining] == [3], (r.rental_remaining, r.rental_only_remaining)
     # Scenario 20: 설정이 꺼져 있을 때의 "다음 회차가 대여권 필요" 판정은 예전과 같다(첫 잠긴 회차만 본다 — 앞에 기다무 대기 회차가 있으면 알리지 않음)
     root = Path(tempfile.mkdtemp()); site = Site([item(1, free=True), item(2), item(3, blocked=True)], rental=0, waitfree=False)
     r = await run(site)
