@@ -496,10 +496,10 @@ async def refresh_one_kakao_status(client, series_id: int, listed_ids: set[int])
     kakao_status.save(series_id, on_issue=on_issue, http=http, state=state, weekdays=days)
     if on_issue is not None:
         finished = on_issue == "N"
+        kakao_completion.record_series_finished(series_id, finished)
         row = repository.get_kakao_webtoon(series_id)
         if row is not None and row["status"] == repository.STATUS_ACTIVE:
             # 구독 중인 작품의 is_finished는 "완결이고 다 받음"이라 다운로드만 참으로 만든다(여기서 만들면 회차가 남았는데 완결 알림이 간다)
-            kakao_completion.record_series_finished(series_id, finished)
             if not finished:
                 repository.set_kakao_finished(series_id, False)
         else:
