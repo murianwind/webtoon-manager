@@ -114,7 +114,7 @@ def last_waitfree_at(webtoon: dict) -> datetime | None:
 
 def schedule_view() -> list[dict]:
     """화면용 — 구독 중이고 충전 시각을 아는 작품을 다운로드 예정 시각 순으로. 남은 기다무/대여권 회차 수, 기다무 충전 주기(분, 모르면 0)와 마지막 기다무 회차를 받는 시각(모르면 None)도 같이."""
-    completed = kakao_completion.completed_ids()
+    completed = kakao_completion.completed_ids() | kakao_completion.series_finished_ids()  # 모두 구독 중인 작품이다
     items = [
         {
             "is_finished": bool(w["is_finished"]) or w["title_id"] in completed,

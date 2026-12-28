@@ -243,8 +243,11 @@ async def _download_kakao_subscriptions(
                     continue
                 # 완결이고 받을 회차를 다 받았으면 완결 확인 대상으로 기록한다(완결인데 받을 게 남았으면 아직 알리지 않는다).
                 # 연재 중으로 돌아왔으면 기록을 되돌려 다음 완결 때 다시 알린다.
+                series_on_issue_finished = result.finished
                 apply_notice_completion(result, webtoon["title_id"])
                 if result.error is None:
+                    # 작품 정보의 완결은 회차가 남아 있어도 화면에 보여 준다(공지 완결은 화면에서 따로 합친다)
+                    kakao_completion.record_series_finished(webtoon["title_id"], series_on_issue_finished)
                     repository.set_kakao_finished(webtoon["title_id"], result.finished and result.nothing_left)
                     stalled_episodes.track(webtoon["title_id"], result.episode_count, result.serving, datetime.now(timezone.utc))
                 await _notify_kakao_ticket_needed(session, webtoon, result)
