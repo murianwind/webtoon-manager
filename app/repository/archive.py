@@ -1,5 +1,5 @@
 import json
-"""아카이빙 대상, 파일 이름 틀 프리셋, 아카이빙 이력, 완결 후 대기 목록.
+"""아카이빙 대상, 파일 이름 틀 프리셋, 아카이빙 이력.
 """
 
 from datetime import datetime, timedelta, timezone
