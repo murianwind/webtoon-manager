@@ -57,7 +57,7 @@ def completed_ids() -> set[int]:
 
 
 def record_series_finished(series_id: int, finished: bool) -> None:
-    """방금 읽은 작품 정보의 완결 여부를 기록한다(연재 중으로 돌아왔으면 지운다). 화면 표시에만 쓴다."""
+    """방금 읽은 작품 정보의 완결 여부를 기록한다(연재 중으로 돌아왔으면 지운다). 화면 표시와, 뷰어가 없을 때 구독해제 완결작을 전부 옮기고 대상을 삭제하는 판단에 쓴다."""
     key = str(series_id)
     if finished != (key in _SERIES.load()):
         _SERIES.edit(lambda data: data.update({key: True}) if finished else data.pop(key, None))

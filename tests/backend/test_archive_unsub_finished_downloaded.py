@@ -2,14 +2,15 @@
 
 - 조건: 뷰어 미설정 + 아카이빙 대상(켜짐) + 구독해제 + 완결 + 다운로드 폴더에 옮길 것이 있음 + 사이트 회차를 모두 받음.
 - 처리: 마지막 회차까지 이동, 폴더 정리, 문제없이 끝나면 대상 설정 삭제. 이력 구분은 "unsubscribed_finished".
-- 조건이 아니거나 사이트 조회에 실패하면 지금처럼 마지막 회차를 남긴다. 뷰어를 설정했으면 읽음 규칙만 쓴다. 수동 "지금 이동"은 바뀌지 않는다.
+- 네이버는 받은 번호 기록만으로는 중간 누락을 모르므로, 다운로드 폴더와 보관 폴더의 회차 zip(같은 이름은 한 번, 0KB·info.xml·표지 제외)이 사이트 회차 수 이상이어야 한다.
+- 조건이 아니거나 사이트/폴더 조회에 실패하면 지금처럼 마지막 회차를 남긴다. 뷰어를 설정했으면 읽음 규칙만 쓴다. 수동 "지금 이동"은 바뀌지 않는다.
 """
 import asyncio
 import shutil
 import tempfile
 from pathlib import Path
 
-from app import archiver, db, kakao_completion, kakao_cover, naver_api, rclone_updater, repository
+from app import archiver, db, kakao_completion, kakao_cover, naver_api, rclone_client, rclone_updater, repository
 from app import kakao_page_download as kp
 from app.config import get_settings
 from app.models import EpisodeInfo
@@ -49,7 +50,7 @@ ALL3 = ["0001 1화.zip", "0002 2화.zip", "0003 3화.zip"]
 def run(answers, prog=None, read=None):
     """answers: {title_id: True/False/None} — 조회 함수를 주입해 정기 아카이빙을 한 번 돌리고, 물어본 id 목록을 돌려준다."""
     asked = []
-    def check(title_id):
+    def check(title_id, held):
         asked.append(title_id)
         return answers.get(title_id, False)
     archiver.run_periodic_archive(st.archive_root, st.download_root, "", (prog.append if prog is not None else None), None, None, str(K), read, check)
@@ -151,4 +152,53 @@ for i, broken in enumerate(([], naver_api.NaverApiError("끊김"))):
     asyncio.run(archive_job.run_archive_job())
     assert names(src) == ["0003 3화.zip"] and repository.get_archive_target(f"92{i}") is not None, (broken, names(src))
 print("10) 빈 목록/오류 → 마지막 회차 남김 OK")
+# Scenario 11: 네이버 중간 회차 누락 — 마지막 받은 번호가 3이어도 가진 파일이 2개면 남긴다
+listing["value"] = site
+def job(): asyncio.run(archive_job.run_archive_job())
+def dest(title_id, *file_names, content=b"z"):
+    d = A / f"보관{title_id}"; d.mkdir(exist_ok=True)
+    for name in file_names: (d / name).write_bytes(content)
+    return d
+gap = make(D, "누락11", nums=(1, 3)); naver("931", "누락11")
+job()
+assert names(gap) == ["0003 3화.zip"] and repository.get_archive_target("931") is not None, names(gap)
+print("11) 중간 누락 → 남김 OK")
+
+# Scenario 12: 앞 회차를 이미 보관 폴더로 옮긴 경우 — 두 폴더를 합쳐 세서 옮긴다
+split = make(D, "나뉨12", nums=(3,)); naver("932", "나뉨12"); dest("932", "0001 1화.zip", "0002 2화.zip")
+job()
+assert not split.exists() and repository.get_archive_target("932") is None and names(A / "보관932") == ALL3, names(A / "보관932")
+print("12) 다운로드+보관 폴더 합산 OK")
+
+# Scenario 13: 이름 바꿔 저장한 중복 "(2)"와 0KB 찌꺼기, 정보 파일/표지는 세지 않는다
+dup = make(D, "중복13", nums=(3,)); naver("933", "중복13")
+d = dest("933", "0001 1화.zip", "0001 1화 (2).zip", "info.xml", "cover.jpg"); (d / "0002 2화.zip").write_bytes(b"")
+job()
+assert names(dup) == ["0003 3화.zip"] and repository.get_archive_target("933") is not None, names(dup)
+print("13) 중복/0KB/정보 파일 제외 OK")
+
+# Scenario 14: rclone 보관 폴더 — 목록을 합쳐 세고, 목록을 못 읽으면 남기고 로그를 남긴다
+conf = K / "rclone.conf"; conf.write_text("[od]\n", encoding="utf-8")
+rclone_client.create_folder = lambda *a, **k: None
+held_args = []
+def check_held(title_id, held): held_args.append((title_id, held)); return False
+remote_names = {"value": ["0001 1화.zip", "0002 2화.zip", "info.xml"]}
+def fake_list(config, remote, path):
+    if isinstance(remote_names["value"], Exception): raise remote_names["value"]
+    return remote_names["value"]
+rclone_client.list_top_level_files = fake_list
+for t in ("911", "931", "933"): repository.delete_archive_target(t)
+rc = make(D, "원격14", nums=(3,)); naver("934", "원격14"); repository.upsert_archive_target("934", "od:보관", enabled=True, dest_type="rclone")
+def run_rclone(prog=None):
+    held_args.clear()
+    archiver.run_periodic_archive(st.archive_root, st.download_root, str(conf), (prog.append if prog is not None else None), None, None, str(K), None, check_held)
+    return dict(held_args)
+assert run_rclone()["934"] == 3
+remote_names["value"] = rclone_client.RcloneNotFoundError("없음"); make(D, "원격14", nums=(3,))
+repository.set_status("934", repository.STATUS_UNSUBSCRIBED)
+assert run_rclone()["934"] == 1
+remote_names["value"] = rclone_client.RcloneError("연결 끊김"); make(D, "원격14", nums=(3,))
+prog = []; assert "934" not in run_rclone(prog)
+assert any("원격14" in line and "확인하지 못해" in line for line in prog), prog
+print("14) rclone 합산/조회 실패 OK")
 print("ALL OK")

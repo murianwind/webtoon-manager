@@ -38,8 +38,8 @@ def _build_read_numbers_provider(
 
 def _build_all_downloaded_provider(loop: asyncio.AbstractEventLoop, session: aiohttp.ClientSession, settings) -> AllDownloadedProvider:
     """사이트 회차를 모두 받았는지 묻는 조회(비동기)를 아카이빙 스레드가 부를 수 있는 동기 함수로 감싼다. 조회 오류는 "확인하지 못함"(None)이다."""
-    def provider(title_id: str) -> bool | None:
-        future = asyncio.run_coroutine_threadsafe(download_completeness.all_episodes_downloaded(session, title_id, settings), loop)
+    def provider(title_id: str, held_count: int | None) -> bool | None:
+        future = asyncio.run_coroutine_threadsafe(download_completeness.all_episodes_downloaded(session, title_id, held_count, settings), loop)
         try:
             return future.result()
         except Exception as e:
