@@ -394,20 +394,14 @@ async def delete_filename_preset(preset_id: int):
 
 
 class ArchiveSettingsOut(BaseModel):
-    default_base_path: str
-    default_dest_type: str
     conflict_policy: str
-    on_finish_unsubscribe: bool
     filename_template: str
     rclone_available: bool
     local_available: bool
 
 
 class ArchiveSettingsIn(BaseModel):
-    default_base_path: str
-    default_dest_type: str = "local"
     conflict_policy: str
-    on_finish_unsubscribe: bool
     filename_template: str = ""
 
     @field_validator("conflict_policy")
@@ -427,13 +421,6 @@ class ArchiveSettingsIn(BaseModel):
         unknown = [tok for tok in found if tok not in allowed]
         if unknown:
             raise ValueError(f"알 수 없는 템플릿 토큰: {', '.join(unknown)} (사용 가능: {', '.join(sorted(allowed))})")
-        return v
-
-    @field_validator("default_dest_type")
-    @classmethod
-    def valid_dest_type(cls, v: str) -> str:
-        if v not in ("local", "rclone"):
-            raise ValueError("default_dest_type은 local/rclone 중 하나여야 합니다.")
         return v
 
 
@@ -479,16 +466,10 @@ async def preview_archive_filename(payload: PreviewFilenameIn):
 @router.get("/archive/settings", response_model=ArchiveSettingsOut)
 async def get_archive_settings():
     settings = get_settings()
-    default_base_path = await asyncio.to_thread(archiver.get_default_base_path)
-    default_dest_type = await asyncio.to_thread(archiver.get_default_dest_type)
     conflict_policy = await asyncio.to_thread(archiver.get_conflict_policy)
-    on_finish = await asyncio.to_thread(archiver.is_finish_unsubscribe_archiving_enabled)
     filename_template = await asyncio.to_thread(archiver.get_filename_template)
     return ArchiveSettingsOut(
-        default_base_path=default_base_path or "",
-        default_dest_type=default_dest_type,
         conflict_policy=conflict_policy,
-        on_finish_unsubscribe=on_finish,
         filename_template=filename_template,
         rclone_available=bool(settings.rclone_config_path) and Path(settings.rclone_config_path).is_file(),
         local_available=bool(settings.archive_root),
@@ -497,24 +478,7 @@ async def get_archive_settings():
 
 @router.post("/archive/settings", response_model=ArchiveSettingsOut)
 async def set_archive_settings(payload: ArchiveSettingsIn):
-    settings = get_settings()
-    if payload.default_dest_type == "local" and payload.default_base_path.strip() and not settings.archive_root:
-        raise HTTPException(status_code=400, detail="로컬 아카이빙 경로(ARCHIVE_ROOT)가 설정되어 있지 않습니다.")
-    stored_default = await asyncio.to_thread(archiver.get_default_base_path)
-    stored_dest_type = await asyncio.to_thread(archiver.get_default_dest_type)
-    unchanged = payload.default_base_path.strip() == (stored_default or "") and stored_dest_type == "local"
-    if payload.default_dest_type == "local" and payload.default_base_path.strip() and not unchanged:
-        # 저장돼 있던 값과 같으면 검사하지 않는다 — 화면은 다른 설정만 바꿔도 이 값을 같이 보내므로, 예전 값 때문에 다른 설정 저장이 막히지 않게(실행 때는 그대로 막힌다)
-        _ensure_local_dest_under_root(settings.archive_root, payload.default_base_path.strip())
-    unchanged_remote = payload.default_base_path.strip() == (stored_default or "") and stored_dest_type == "rclone"
-    if payload.default_dest_type == "rclone" and payload.default_base_path.strip() and not unchanged_remote:
-        await _ensure_known_remote_spec(settings, payload.default_base_path.strip())
-    await asyncio.to_thread(repository.set_setting, "archive_default_base_path", payload.default_base_path.strip() or None)
-    await asyncio.to_thread(repository.set_setting, "archive_default_dest_type", payload.default_dest_type)
     await asyncio.to_thread(repository.set_setting, "archive_conflict_policy", payload.conflict_policy)
-    await asyncio.to_thread(
-        repository.set_setting, "archive_on_finish_unsubscribe", "1" if payload.on_finish_unsubscribe else None
-    )
     await asyncio.to_thread(repository.set_setting, "archive_filename_template", payload.filename_template.strip() or None)
     return await get_archive_settings()
 
@@ -720,18 +684,8 @@ async def _run_manual_archive(payload: ArchiveRunIn, settings) -> None:
                 )
         if cancel.is_requested():
             job_status.log_line(_MANUAL_JOB, "사용자 요청으로 중단했습니다 (이미 옮긴 파일은 그대로, 남은 파일은 다음 실행에서 이어서 옮깁니다)")
-        if payload.title_ids:
-            job_status.log_line(_MANUAL_JOB, f"{moved}개 파일 이동 완료")
-            viewer_scan.note_library_changed(moved, source="지금 이동(수동)")  # 옮긴 파일이 있으면 뷰어 서버가 다시 훑게 한다(연동이 켜져 있을 때만)
-        else:
-            job_status.log_line(_MANUAL_JOB, f"지정 웹툰 {moved}개 파일 이동 완료")
-
-            pending_moved = await asyncio.to_thread(
-                archiver.process_pending_finish_archives, settings.archive_root, download_roots.naver_root(settings), settings.rclone_config_path,
-                lambda msg: job_status.log_line(_MANUAL_JOB, msg), None, failures, download_roots.kakao_root(settings),
-            )
-            job_status.log_line(_MANUAL_JOB, f"완결 구독해제 대기열 {pending_moved}개 파일 이동 완료")
-            viewer_scan.note_library_changed(moved + pending_moved, source="지금 이동(수동)")
+        job_status.log_line(_MANUAL_JOB, f"{moved}개 파일 이동 완료" if payload.title_ids else f"지정 웹툰 {moved}개 파일 이동 완료")
+        viewer_scan.note_library_changed(moved, source="지금 이동(수동)")  # 옮긴 파일이 있으면 뷰어 서버가 다시 훑게 한다(연동이 켜져 있을 때만)
 
         log_failure_summary(failures, _MANUAL_JOB)
         job_status.finish(_MANUAL_JOB, success=not failures)

@@ -14,7 +14,7 @@ import app.main as m
 
 ST = get_settings()
 TABLES = ("webtoons", "settings", "watched_authors", "watched_tags", "kakao_seen_titles", "kakao_webtoons", "filename_template_presets",
-          "archive_targets", "archive_history", "episode_history", "archive_pending_finish")
+          "archive_targets", "archive_history", "episode_history")
 # 비밀값은 백업 글자 어디에도 없어야 하므로, 시각/숫자와 우연히 겹칠 수 없는 고유한 값을 쓴다(짧은 숫자는 가끔 겹쳐서 실패했다)
 SECRET = {"discord_webhook_url": "https://discord.com/api/webhooks/1/SECRET-HOOK", "discord_bot_token": "BOT-TOKEN-ABC", "discord_notify_channel_id": "CHANNEL-ID-SECRET-7731"}
 
@@ -35,7 +35,7 @@ def populate():
     repository.add_episode_history("101", "카카오 구독작", 3, "3화", "success", platform="kakao", trigger_type="manual"); repository.add_episode_history("111", "네이버작", 7, "7화", "success")
     repository.upsert_archive_target("kakao_101", "보관/카카오", True, "local")
     repository.upsert_archive_target("111", "r:웹툰/네이버", True, "rclone")
-    repository.add_archive_history("kakao_101", "카카오 구독작", "0001_1화.zip", "periodic"); repository.add_pending_finish_archive("kakao_101")
+    repository.add_archive_history("kakao_101", "카카오 구독작", "0001_1화.zip", "periodic")
     schedule_config.set_download_schedules([schedule_config.JobSchedule(mode="interval", interval_minutes=30, target="kakao"), schedule_config.JobSchedule(mode="interval", interval_minutes=240, target="naver")])
     for k, v in (("kakao_webtoons_enabled", "1"), ("report_last_sent_at", "2026-10-01T00:00:00+00:00"), ("report_seen_new_episodes", '{"dl:kakao:101:3":"1"}'), ("kakao_legacy_migrated", "1"),
                  ("app_public_base_url", "https://webtoon.example.com"), ("webtoon_server_url", "https://komga.example.com"), ("archive_conflict_policy", "rename")): repository.set_setting(k, v)
@@ -58,7 +58,7 @@ assert not keys & {"discord_webhook_url", "discord_bot_token", "discord_notify_c
 for needed in ("kakao_webtoons_enabled", "report_seen_new_episodes", "kakao_legacy_migrated", "app_public_base_url", "webtoon_server_url", "archive_conflict_policy"): assert needed in keys, needed
 kw = {r["title_id"]: r for r in backup["kakao_webtoons"]}
 assert json.loads(kw[101]["writer_names"]) == ["글쓴이"] and json.loads(kw[101]["origin_names"]) == ["원작가"] and kw[101]["is_finished"] == 1 and kw[101]["finish_notified"] == 1   # 카카오 작가/완결 상태
-assert any(r["platform"] == "kakao" and r["trigger_type"] == "manual" for r in backup["episode_history"]) and any(r["title_id"] == "kakao_101" for r in backup["archive_targets"]) and backup["archive_pending_finish"]
+assert any(r["platform"] == "kakao" and r["trigger_type"] == "manual" for r in backup["episode_history"]) and any(r["title_id"] == "kakao_101" for r in backup["archive_targets"])
 print("1) 백업 내용 OK (카카오 작가/완결/이력/아카이빙 대상 포함, 비밀값·상태값 제외, 형식 버전)")
 
 # ═══ 2. 완전히 새로운 컨테이너: 모든 데이터를 비운 뒤 복원 → 같은 내용 ═══

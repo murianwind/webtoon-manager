@@ -1,4 +1,4 @@
-"""웹툰 아카이빙 대상의 보관 폴더(dest_base_path)와 아카이빙 공통 설정의 기본 그릇 폴더(default_base_path)가 ARCHIVE_ROOT 밖을 가리키지 못하게 막는다.
+"""웹툰 아카이빙 대상의 보관 폴더(dest_base_path)가 ARCHIVE_ROOT 밖을 가리키지 못하게 막는다.
 폴더 대상과 일괄 이동은 이미 _local_archive_path로 막혀 있었고, 웹툰 대상의 목적지 계산(resolve_archive_dest)과 폴더 비었는지 확인(is_folder_selectable_as_dest)과
 저장 API들이 검사 없이 경로를 붙였다. 같은 공격 입력을 저장 단계와 실행 단계에 모두 던진다(rclone 경로 "remote:path"는 로컬 경로가 아니라 검사 대상이 아니다).
 """
@@ -31,17 +31,15 @@ def outside_names():
 
 # Scenario 1: 목적지 계산 — Given 루트 안 경로면 그 아래에 폴더를 만든다
 #             When 루트 밖 경로(저장돼 있던 옛 값 포함)를 주면 Then PathOutsideRootError이고 바깥에 아무것도 만들지 않는다
-assert transfer.resolve_archive_dest(str(ROOT), "작품", "보관/안쪽", force_subfolder=False) == ROOT / "보관" / "안쪽" and (ROOT / "보관" / "안쪽").is_dir()
-assert transfer.resolve_archive_dest(str(ROOT), "작품", "보관", force_subfolder=True) == ROOT / "보관" / "작품"
-assert transfer.resolve_archive_dest(str(ROOT), "작품", "", force_subfolder=False) == ROOT                     # 빈 경로 = 루트 자신(예전과 같음)
+assert transfer.resolve_archive_dest(str(ROOT), "작품", "보관/안쪽") == ROOT / "보관" / "안쪽" and (ROOT / "보관" / "안쪽").is_dir()
+assert transfer.resolve_archive_dest(str(ROOT), "작품", "") == ROOT                     # 빈 경로 = 루트 자신(예전과 같음)
 before = outside_names()
 for attack in ATTACKS:
-    for force in (False, True):
-        try:
-            transfer.resolve_archive_dest(str(ROOT), "작품", attack, force_subfolder=force)
-            raise AssertionError(f"막혀야 한다: {attack}")
-        except PathOutsideRootError:
-            pass
+    try:
+        transfer.resolve_archive_dest(str(ROOT), "작품", attack)
+        raise AssertionError(f"막혀야 한다: {attack}")
+    except PathOutsideRootError:
+        pass
 assert outside_names() == before, "바깥에 폴더가 만들어지면 안 된다"
 print("1) 목적지 계산 OK")
 
@@ -80,18 +78,6 @@ async def main():
         assert repository.get_archive_target(tid).dest_base_path == "보관"
         print("4) 폴더 대상 저장 방어 OK")
 
-        # Scenario 5: 아카이빙 공통 설정의 기본 그릇 폴더 — 로컬일 때 루트 밖이면 400이고 저장하지 않는다. rclone 경로는 검사하지 않는다
-        settings_body = {"default_base_path": "../outside", "default_dest_type": "local", "conflict_policy": "skip", "on_finish_unsubscribe": True}
-        r = await c.post("/api/archive/settings", json=settings_body); assert r.status_code == 400 and "잘못된 경로" in r.json()["detail"], r.text
-        assert repository.get_setting("archive_default_base_path") is None
-        r = await c.post("/api/archive/settings", json={**settings_body, "default_base_path": "완결"}); assert r.status_code == 200 and r.json()["default_base_path"] == "완결"
-        # 예전에 루트 밖 값이 저장돼 있어도, 그 값을 그대로 보내며 다른 설정(충돌 정책)만 바꾸는 저장은 막지 않는다(실행 때는 막힌다 — Scenario 7)
-        repository.set_setting("archive_default_base_path", "../outside")
-        r = await c.post("/api/archive/settings", json={**settings_body, "conflict_policy": "rename"}); assert r.status_code == 200 and r.json()["conflict_policy"] == "rename", r.text
-        r = await c.post("/api/archive/settings", json={**settings_body, "default_base_path": "/etc"}); assert r.status_code == 400   # 다른 루트 밖 값으로 바꾸는 것은 막는다
-        repository.set_setting("archive_default_base_path", "완결")
-        print("5) 기본 그릇 폴더 방어 OK")
-
         # Scenario 6: 폴더 비었는지 확인 API — 루트 밖은 400(비었는지 여부를 알려 주지 않는다)
         for attack in ATTACKS:
             r = await c.get("/api/archive/folder-check", params={"dest_type": "local", "path": attack})
@@ -118,18 +104,8 @@ failures = []
 moved = archiver.run_periodic_archive(str(ROOT), str(DL), failure_log=failures)
 assert moved == 1 and (ROOT / "정상보관" / "0001 1화.zip").exists(), moved
 assert [(t, f) for t, f, _r in failures] == [("바깥작품", "-")] and "루트" in failures[0][2], failures
+assert "기본 그릇" not in failures[0][2], failures  # 없어진 설정을 고치라고 안내하지 않는다
 assert outside_names() == before and (DL / "바깥작품" / "0001 1화.zip").exists()
 print("7) 실행: 루트 밖 대상만 건너뜀 OK")
 
-# Scenario 8: 완결 대기열 — Given 기본 그릇 폴더가 루트 밖 When 대기열을 처리하면 Then 예외 없이 실패로 남기고 대기열은 그대로 둔다(설정을 고친 뒤 다시 시도)
-repository.delete_archive_target("801")
-repository.set_setting("archive_on_finish_unsubscribe", "1")
-repository.set_setting("archive_default_base_path", "../outside")
-repository.add_pending_finish_archive("801")
-failures = []
-assert archiver.process_pending_finish_archives(str(ROOT), str(DL), failure_log=failures) == 0
-assert "801" in repository.list_pending_finish_archive() and failures and failures[0][1] == "-", failures
-assert "공통 설정의 기본 그릇 폴더" in failures[0][2], failures                    # 대상이 없어 기본 폴더를 쓴 경우에도 고칠 곳을 알려 준다
-assert outside_names() == before
-print("8) 완결 대기열 유지 OK")
 print("ALL OK")

@@ -1,5 +1,5 @@
 import json
-"""아카이빙 대상, 파일 이름 틀 프리셋, 아카이빙 이력, 완결 후 대기 목록.
+"""아카이빙 대상, 파일 이름 틀 프리셋, 아카이빙 이력.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -186,26 +186,6 @@ def add_archive_history(
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (title_id, title_name, file_name, _now(), trigger_type, status, error_msg),
         )
-
-
-# ── archive_pending_finish (완결 구독해제 이동 대기열 — 다음 아카이빙 주기 때 처리) ──
-
-def add_pending_finish_archive(title_id: str) -> None:
-    with write_transaction() as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO archive_pending_finish (title_id, marked_at) VALUES (?, ?)",
-            (title_id, _now()),
-        )
-
-
-def list_pending_finish_archive() -> list[str]:
-    rows = fetchall("SELECT title_id FROM archive_pending_finish")
-    return [r["title_id"] for r in rows]
-
-
-def remove_pending_finish_archive(title_id: str) -> None:
-    with write_transaction() as conn:
-        conn.execute("DELETE FROM archive_pending_finish WHERE title_id = ?", (title_id,))
 
 
 def list_archive_history(page: int = 1, page_size: int = 30, status: str | None = None) -> tuple[list[dict], int]:

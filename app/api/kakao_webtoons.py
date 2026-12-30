@@ -22,7 +22,6 @@ from app import (
 from app import kakao_api
 from app import kakao_catalog
 from app import kakao_cover
-from app import archiver
 from app.config import get_settings
 
 from app import kakao_authors
@@ -303,10 +302,8 @@ async def subscribe_kakao_webtoon(title_id: int, payload: KakaoWebtoonEntryIn):
 
 @router.post("/kakao-webtoons/{title_id}/unsubscribe", response_model=KakaoWebtoonOut)
 async def unsubscribe_kakao_webtoon(title_id: int):
-    webtoon = await _get_or_404_kakao(title_id)
+    await _get_or_404_kakao(title_id)
     await asyncio.to_thread(repository.set_kakao_webtoon_status, title_id, repository.STATUS_UNSUBSCRIBED)
-    # 완결이고 받을 회차를 다 받은 작품을 구독해제하면 네이버와 같이 이동 대기열에 넣는다(설정이 켜져 있을 때)
-    await asyncio.to_thread(archiver.queue_finish_archive_if_applicable, f"{archiver.KAKAO_TARGET_PREFIX}{title_id}", webtoon["is_finished"])
     return KakaoWebtoonOut(**await asyncio.to_thread(repository.get_kakao_webtoon, title_id))
 
 

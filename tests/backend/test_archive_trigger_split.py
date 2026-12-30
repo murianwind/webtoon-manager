@@ -25,14 +25,13 @@ gate, entered = threading.Event(), threading.Event()
 mode = {"manual": "ok"}
 def periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider):
     log_fn("[정기작품] 이동 완료: 0001.zip"); return 1
-def pending(*a, **k): return 0
 def manual_move(archive_root, download_root, ids, rclone_config, log_fn, full_move, kakao_root, provider, failures=None):
     log_fn("[수동작품] 이동 완료: 0002.zip")
     if mode["manual"] == "block": entered.set(); gate.wait(10)
     if mode["manual"] == "crash": raise RuntimeError("수동 중 예외")
     if mode["manual"] == "fail" and failures is not None: failures.append(("수동작품", "0002.zip", "크기 불일치"))
     return 1
-archiver.run_periodic_archive, archiver.process_pending_finish_archives, archiver.manual_archive_now = periodic, pending, manual_move
+archiver.run_periodic_archive, archiver.manual_archive_now = periodic, manual_move
 
 async def post_run(client):
     return await client.post("/api/archive/run", json={"title_ids": ["1"]})

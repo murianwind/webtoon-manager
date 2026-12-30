@@ -17,7 +17,8 @@ A = Path(st.archive_root); D = Path(st.download_root); A.mkdir(parents=True, exi
 fake = FakeRclone().install()
 cfg = Path(tempfile.mkdtemp()) / "rclone.conf"; cfg.write_text("[r]\n")
 kakao_cover.refresh_kakao_cover_if_applicable = lambda d, **k: False
-BASE = "r:웹툰"; repository.set_setting(archiver._DEFAULT_BASE_PATH_SETTING_KEY, BASE)            # 기본 경로면 작품별 서브폴더(웹툰/작품)
+BASE = "r:웹툰"
+for _sid in ("공유1", "공유2"): repository.upsert_archive_target(_sid, BASE, True, "rclone")  # 같은 폴더를 쓰는 대상이 둘이면 작품별 서브폴더
 
 def make(title, nums, extra=None):
     d = D / title

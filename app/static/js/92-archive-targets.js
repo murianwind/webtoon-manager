@@ -195,7 +195,6 @@ document.getElementById("btn-add-folder-archive-target").addEventListener("click
 async function loadArchiveSettings() {
   try {
     const data = await getArchiveSettingsCached();
-    document.getElementById("archive-on-finish-toggle").checked = data.on_finish_unsubscribe;
     setArchiveConflictPolicy(data.conflict_policy);
     archiveGlobalFilenameTemplate = data.filename_template || "";
     document.getElementById("archive-filename-template").value = archiveGlobalFilenameTemplate;
@@ -211,8 +210,6 @@ async function loadArchiveSettings() {
       { skipExistingCheck: true }
     );
     updateArchiveFilenameTemplatePreview();
-    archiveSelectedDefaultPath = data.default_base_path;
-    archiveSelectedDefaultDestType = data.default_dest_type;
   } catch (e) {
     // 조용히 무시
   }
@@ -320,23 +317,6 @@ document.getElementById("btn-save-archive-conflict").addEventListener("click", a
   resultEl.textContent = "";
   try {
     await saveArchiveSettings({ conflict_policy: getArchiveConflictPolicy() });
-    resultEl.style.color = "";
-    resultEl.textContent = "저장했습니다.";
-  } catch (e) {
-    resultEl.textContent = e.message;
-  }
-});
-
-// 완결 자동이동 설정 저장(켜고 끄기 + 기본 그릇 폴더만)
-document.getElementById("btn-save-archive-finish").addEventListener("click", async () => {
-  const resultEl = document.getElementById("archive-finish-save-result");
-  resultEl.textContent = "";
-  try {
-    await saveArchiveSettings({
-      on_finish_unsubscribe: document.getElementById("archive-on-finish-toggle").checked,
-      default_base_path: archiveSelectedDefaultPath || "",
-      default_dest_type: archiveSelectedDefaultDestType,
-    });
     resultEl.style.color = "";
     resultEl.textContent = "저장했습니다.";
   } catch (e) {

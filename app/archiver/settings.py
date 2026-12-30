@@ -1,4 +1,4 @@
-"""아카이빙 설정 값(충돌 정책, 기본 경로/대상 종류, 파일 이름 틀, 완결 시 구독해제 후 아카이빙).
+"""아카이빙 설정 값(충돌 정책, 파일 이름 틀).
 """
 
 from app import repository
@@ -6,28 +6,11 @@ from app import repository
 _CONFLICT_POLICY_SETTING_KEY = "archive_conflict_policy"
 
 
-_DEFAULT_BASE_PATH_SETTING_KEY = "archive_default_base_path"
-
-
-_DEFAULT_DEST_TYPE_SETTING_KEY = "archive_default_dest_type"
-
-
-_ON_FINISH_UNSUBSCRIBE_SETTING_KEY = "archive_on_finish_unsubscribe"
-
-
 _FILENAME_TEMPLATE_SETTING_KEY = "archive_filename_template"
 
 
 def get_conflict_policy() -> str:
     return repository.get_setting(_CONFLICT_POLICY_SETTING_KEY) or "skip"
-
-
-def get_default_base_path() -> str | None:
-    return repository.get_setting(_DEFAULT_BASE_PATH_SETTING_KEY)
-
-
-def get_default_dest_type() -> str:
-    return repository.get_setting(_DEFAULT_DEST_TYPE_SETTING_KEY) or "local"
 
 
 def get_filename_template() -> str:
@@ -44,7 +27,3 @@ def _get_effective_filename_template(preset_id: int | None) -> str:
         if preset is not None:
             return preset.template
     return get_filename_template()
-
-
-def is_finish_unsubscribe_archiving_enabled() -> bool:
-    return repository.get_setting(_ON_FINISH_UNSUBSCRIBE_SETTING_KEY) == "1"

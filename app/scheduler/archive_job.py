@@ -137,7 +137,7 @@ def build_archive_issue_message(conflicts: list[tuple[str, str, str]], failures:
 async def _notify_archive_issues(
     session: aiohttp.ClientSession, conflicts: list[tuple[str, str, str]], failures: list[tuple[str, str, str]]
 ) -> None:
-    """주기 아카이빙(완결 자동이동 포함) 실행 중 이름 충돌을 처리했거나 실패한 게
+    """주기 아카이빙 실행 중 이름 충돌을 처리했거나 실패한 게
     있으면 한 번에 모아서 디스코드로 알린다 — 다운로드 실패 요약과 같은 패턴
     (건마다 알리면 스팸이 되니 실행 끝날 때 요약 1건). 본문은 build_archive_issue_message."""
     await discord_notify.send_webhook_notification(session, build_archive_issue_message(conflicts, failures))
@@ -170,14 +170,9 @@ async def run_archive_job() -> None:
                 )
             job_status.log_line("archive", f"지정 웹툰 {moved}개 파일 이동 완료")
 
-            pending_moved = await asyncio.to_thread(
-                archiver.process_pending_finish_archives, settings.archive_root, download_roots.naver_root(settings), settings.rclone_config_path,
-                lambda msg: job_status.log_line("archive", msg), conflicts, failures, download_roots.kakao_root(settings),
-            )
-            job_status.log_line("archive", f"완결 구독해제 대기열 {pending_moved}개 파일 이동 완료")
             if cancel.is_requested():
-                job_status.log_line("archive", f"사용자 요청으로 중단했습니다 (이미 옮긴 {moved + pending_moved}개 파일은 그대로, 남은 파일은 다음 실행에서 이어서 옮깁니다)")
-            viewer_scan.note_library_changed(moved + pending_moved, source="정기 아카이빙")  # 파일을 옮겼으면 뷰어 서버가 다시 훑게 한다(연동이 켜져 있을 때만)
+                job_status.log_line("archive", f"사용자 요청으로 중단했습니다 (이미 옮긴 {moved}개 파일은 그대로, 남은 파일은 다음 실행에서 이어서 옮깁니다)")
+            viewer_scan.note_library_changed(moved, source="정기 아카이빙")  # 파일을 옮겼으면 뷰어 서버가 다시 훑게 한다(연동이 켜져 있을 때만)
             _cleanup_old_archive_history()
 
             log_failure_summary(failures)

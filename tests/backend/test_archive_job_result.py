@@ -22,15 +22,13 @@ last_history = lambda: [e for e in repository.list_job_history(50, trigger_type=
 last_manual_history = lambda: [e for e in repository.list_job_history(50, trigger_type="manual") if e["job_name"] == "archive"][0]
 
 # ── 정기 실행: 가짜 아카이버로 충돌/실패를 만들어 결과만 본다 ──
-case = {"conflicts": [], "failures": [], "pending_failures": []}
+case = {"conflicts": [], "failures": []}
 def periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider):
     log_fn("[작품] 이동 실패: 002.zip — 크기 불일치") if case["failures"] else None
     conflicts.extend(case["conflicts"]); failures.extend(case["failures"]); return 1
-def pending(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root):
-    failures.extend(case["pending_failures"]); return 0
-archiver.run_periodic_archive, archiver.process_pending_finish_archives = periodic, pending
+archiver.run_periodic_archive = periodic
 def scheduled(**kw):
-    case.update(conflicts=[], failures=[], pending_failures=[]); case.update(kw); sent.clear(); asyncio.run(aj.run_archive_job())
+    case.update(conflicts=[], failures=[]); case.update(kw); sent.clear(); asyncio.run(aj.run_archive_job())
 
 scheduled(); assert snap()["status"] == "success" and last_history()["status"] == "success"
 print("1) 문제 없으면 성공 OK")
@@ -39,8 +37,6 @@ print("2) 충돌만 있으면 성공 OK")
 scheduled(failures=[("작품", "002.zip", "크기 불일치")])
 assert snap()["status"] == "error" and last_history()["status"] == "error" and any("이동 실패: 002.zip" in line for line in last_history()["log"]) and sent, (snap()["status"], sent)
 print("3) 정기 실행 이동 실패 → 실패 OK")
-scheduled(pending_failures=[("완결작", "009.zip", "권한 없음")]); assert snap()["status"] == "error" and last_history()["status"] == "error"
-print("4) 완결 대기열 이동 실패 → 실패 OK")
 # 읽음 상태 조회 실패(뷰어 문제로 옮기지 못함, 이력 줄 없음)는 파일 이동 실패와 따로 센다 — "이동 실패 N건 → 이력에서 확인"이라고 안내하면 이력에서 찾을 수 없다 (Codex 리뷰 반영)
 LOOKUP = ("읽음작", "(읽음 상태 확인 실패)", "뷰어의 읽음 상태를 확인하지 못해 옮기지 않았습니다(다음 실행에서 다시 확인합니다)")
 scheduled(failures=[LOOKUP])
