@@ -241,4 +241,12 @@ assert stayed(other, "927")
 prog = []; make(D, "일반15", nums=(3,)); run({"927": False}, prog)
 assert any("일반15" in line and "확인되지 않는 회차" in line for line in prog), prog
 print("15) 전용 보관 폴더/이유 로그 OK")
+off("925", "927")
+
+# Scenario 16: rclone 전용 폴더(od:작품) — 제목 없는 틀로 옮긴 원격 파일도 인정한다
+remote_files["value"] = {"원격16": {"0001화 - 1화.zip": 5, "0002화 - 2화.zip": 5}}
+rc16 = scene("928", "원격16"); repository.upsert_archive_target("928", "od:원격16", enabled=True, dest_type="rclone"); repository.set_archive_target_filename_preset("928", plain)
+seen.clear(); archiver.run_periodic_archive(st.archive_root, st.download_root, str(conf), None, None, None, str(K), None, check_held)
+assert seen == [True], seen
+print("16) rclone 전용 폴더 OK")
 print("ALL OK")
