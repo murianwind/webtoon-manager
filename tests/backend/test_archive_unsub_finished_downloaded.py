@@ -228,4 +228,17 @@ assert run_rclone(rclone_client.RcloneNotFoundError("없음")) == [False]
 prog = []; assert run_rclone(rclone_client.RcloneError("연결 끊김"), prog) == []
 assert any("원격14" in line and "확인하지 못해" in line for line in prog), prog
 print("14) 0KB/rclone OK")
+# Scenario 15: 작품 이름과 같은 전용 보관 폴더는 제목 없는 틀의 파일도 인정하고, 그 밖의 폴더에서 확인하지 못하면 남기며 이유를 로그에 남긴다
+plain = repository.create_filename_template_preset("제목없음", "{episode_no}화 - {subtitle}")
+own = scene("926", "전용15", base="보관/전용15"); repository.set_archive_target_filename_preset("926", plain)
+put(A / "보관" / "전용15", "0001화 - 1화.zip", "0002화 - 2화.zip")
+job()
+assert moved(own, "926")
+other = scene("927", "일반15"); repository.set_archive_target_filename_preset("927", plain)
+put(A / "보관927", "0001화 - 1화.zip", "0002화 - 2화.zip")
+job()
+assert stayed(other, "927")
+prog = []; make(D, "일반15", nums=(3,)); run({"927": False}, prog)
+assert any("일반15" in line and "확인되지 않는 회차" in line for line in prog), prog
+print("15) 전용 보관 폴더/이유 로그 OK")
 print("ALL OK")

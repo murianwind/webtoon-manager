@@ -3,7 +3,7 @@
 
 import logging
 from dataclasses import dataclass, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable
 
 from app import kakao_completion, kakao_cover, rclone_client, repository
@@ -370,6 +370,8 @@ def _is_unsubscribed_finished_downloaded(
         downloaded = all_downloaded_provider(job.title_id, has_episodes)
     if downloaded is None:
         report.progress(f"[{source.title}] 받은 회차를 확인하지 못해 이번에는 마지막 회차를 남깁니다")
+    elif not downloaded:
+        report.progress(f"[{source.title}] 받은 것으로 확인되지 않는 회차가 있어 마지막 회차를 남깁니다")
     return bool(downloaded)
 
 
@@ -403,7 +405,7 @@ def _zip_stems_rclone(config_path: str, remote: str, path: str) -> list[str]:
 
 def _archived_zip_stems(job: TitleArchiveJob) -> list[str]:
     """이 작품이 옮겨졌을 수 있는 보관 폴더의 회차 zip 이름 — 작품별 하위 폴더와 그 위 폴더를 모두 본다(함께 쓰던 대상 수가 바뀌면 저장 위치가 달라진다).
-    위 폴더는 다른 작품의 파일이 섞일 수 있어 이름에 작품 제목이 든 것만 센다. 폴더를 만들지 않는다."""
+    위 폴더는 다른 작품의 파일이 섞일 수 있어 이름에 작품 제목이 든 것만 본다(폴더 이름이 작품 폴더 이름과 같은 전용 폴더는 전부 본다). 폴더를 만들지 않는다."""
     folder_name = remove_forbidden_str(job.title_name)
     if job.dest_type == "rclone":
         remote, path = _parse_rclone_target(job.base_path)
@@ -414,6 +416,8 @@ def _archived_zip_stems(job: TitleArchiveJob) -> list[str]:
         base = _local_archive_path(job.archive_root, job.base_path)
         shared = _zip_stems_local(base)
         own = _zip_stems_local(base / folder_name)
+    if PurePosixPath(job.base_path.partition(":")[2] if job.dest_type == "rclone" else job.base_path).name == folder_name:
+        return own + shared
     return own + [stem for stem in shared if names_title(stem, job.title_name)]
 
 
