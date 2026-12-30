@@ -3,13 +3,15 @@
 
 import logging
 from dataclasses import dataclass, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable
 
-from app import kakao_cover, rclone_client, repository
+from app import kakao_completion, kakao_cover, rclone_client, repository
 from app.archiver import cancel
+from app.archiver.episode_match import has_every_episode, names_title
 from app.archiver.history_record import record_failed_move
 from app import kakao_records
+from app.file_utils import remove_forbidden_str
 from app.path_guard import PathOutsideRootError
 
 from app.archiver.folder_archive import (
@@ -33,6 +35,7 @@ from app.archiver.transfer import (
     _derive_folder_display_name,
     _find_metadata_files,
     _move_episode_file,
+    _local_archive_path,
     _parse_rclone_target,
     _resolve_archive_dest_rclone,
     _title_folder,
@@ -43,9 +46,12 @@ from app.archiver.transfer import (
 log = logging.getLogger(__name__)
 
 UNSUBSCRIBED_ALL_READ_TRIGGER = "unsubscribed_all_read"  # 아카이빙 이력의 구분 — 구독해제한 웹툰을 모두 읽어서 전부 옮김
+UNSUBSCRIBED_FINISHED_TRIGGER = "unsubscribed_finished"  # 구독해제한 완결작의 모든 회차를 받아서 전부 옮김(뷰어 미설정)
 KAKAO_TARGET_PREFIX = "kakao_"  # 카카오페이지 웹툰 대상의 id는 "kakao_<시리즈 번호>" — 네이버 title_id와 번호가 겹치지 않게
 
 ReadNumbersProvider = Callable[[str, bool], "frozenset[int] | None"]  # (작품 제목, 카카오 여부) -> 읽은 회차 번호(조회 실패면 None)
+HasEpisodes = Callable[[list], bool]  # (사이트의 회차 부제목들) -> 다운로드/보관 폴더에 모두 있는지
+AllDownloadedProvider = Callable[[str, "HasEpisodes | None"], "bool | None"]  # (아카이빙 대상 id, "이 부제목들의 파일이 다 있나" — 카카오는 None) -> 사이트 회차를 모두 받았는지, 조회 실패면 None
 
 
 @dataclass
@@ -54,6 +60,7 @@ class WebtoonSource:
     writer_names: list[str]
     kakao: bool  # True면 카카오페이지 다운로드 폴더/카카오 폴더 이름 규칙을 쓴다
     status: str = ""  # 구독 상태(active/unsubscribed/excluded/unregistered) — 구독해제 웹툰이 모두 읽음이면 전부 옮기는 규칙이 쓴다
+    finished: bool = False  # 완결 — 뷰어가 없을 때 구독해제 완결작을 전부 옮기는 규칙이 쓴다
 
 
 def resolve_webtoon_source(title_id: str) -> "WebtoonSource | None":
@@ -68,9 +75,10 @@ def resolve_webtoon_source(title_id: str) -> "WebtoonSource | None":
         # {author}는 네이버처럼 "글" 작가 — 작품 정보에서 저장해 둔 글 작가를 쓰고, 아직 저장 전이면(예전에 구독만 하고 받은 적이
         # 없는 작품) 목록이 주는 작가 이름(역할 구분 없음)으로 대신한다
         names = record["writer_names"] or [n.strip() for n in (record["author_summary"] or "").split(",") if n.strip()]
-        return WebtoonSource(title=record["title"], writer_names=names, kakao=True, status=record["status"])
+        finished = record["is_finished"] or record["title_id"] in kakao_completion.completed_ids() | kakao_completion.series_finished_ids()
+        return WebtoonSource(title=record["title"], writer_names=names, kakao=True, status=record["status"], finished=finished)
     wt = repository.get(title_id)
-    return None if wt is None else WebtoonSource(title=wt.title, writer_names=wt.writer_names, kakao=False, status=wt.status)
+    return None if wt is None else WebtoonSource(title=wt.title, writer_names=wt.writer_names, kakao=False, status=wt.status, finished=wt.is_finished)
 
 
 def _dest_settings_missing(dest_type: str, archive_root: str, rclone_config_path: str, title_id: str) -> bool:
@@ -282,10 +290,13 @@ def run_periodic_archive(
     archive_root: str, download_root: str, rclone_config_path: str = "",
     progress_callback=None, conflict_log: list | None = None, failure_log: list | None = None,
     kakao_download_root: str | None = None, read_numbers_provider: ReadNumbersProvider | None = None,
+    all_downloaded_provider: AllDownloadedProvider | None = None,
 ) -> int:
     """지정된(enabled) 웹툰/폴더 대상 전부, 마지막 파일 보존하며 이동. 반환값은 전체 이동 개수.
     read_numbers_provider(선택): (작품 제목, 카카오 여부) -> 뷰어에서 읽은 회차 번호 집합(조회 실패면 None). 주면 웹툰 대상은
-    읽은 회차만 옮기고, 읽음 상태를 알 수 없는 작품은 옮기지 않는다(폴더 대상은 뷰어 작품과 짝지을 수 없어 그대로)."""
+    읽은 회차만 옮기고, 읽음 상태를 알 수 없는 작품은 옮기지 않는다(폴더 대상은 뷰어 작품과 짝지을 수 없어 그대로).
+    all_downloaded_provider(선택): (대상 id, 폴더의 파일 확인 함수) -> 사이트의 회차를 모두 받았는지(조회 실패면 None). 뷰어가 없을 때(read_numbers_provider 없음)
+    구독해제한 완결작에만 묻는다."""
     policy = get_conflict_policy()
     total = 0
     for target in repository.list_archive_targets():
@@ -295,13 +306,15 @@ def run_periodic_archive(
             continue
         report = ProgressReport(progress_callback, conflict_log, failure_log)
         try:
-            total += _periodic_archive_one(target, policy, archive_root, download_root, rclone_config_path, kakao_download_root, read_numbers_provider, report)
+            total += _periodic_archive_one(
+                target, policy, archive_root, download_root, rclone_config_path, kakao_download_root, read_numbers_provider, all_downloaded_provider, report,
+            )
         except Exception as e:  # 대상 하나의 오류가 뒤의 대상을 막지 않게
             _target_crashed(_target_label(target), e, report)
     return total
 
 
-def _periodic_archive_one(target, policy, archive_root, download_root, rclone_config_path, kakao_download_root, read_numbers_provider, report: ProgressReport) -> int:
+def _periodic_archive_one(target, policy, archive_root, download_root, rclone_config_path, kakao_download_root, read_numbers_provider, all_downloaded_provider, report: ProgressReport) -> int:
     """정기 아카이빙에서 대상 하나를 처리하고 옮긴 개수를 돌려준다."""
     if target.source_type == "folder":
         return _archive_folder_target(
@@ -322,7 +335,9 @@ def _periodic_archive_one(target, policy, archive_root, download_root, rclone_co
         filename_template_preset_id=target.filename_template_preset_id, kakao=source.kakao, read_numbers=read_numbers,
     )
     if read_numbers is not None and _is_unsubscribed_all_read(source, root, read_numbers):
-        return _archive_unsubscribed_all_read(job, report)
+        return _archive_unsubscribed(job, UNSUBSCRIBED_ALL_READ_TRIGGER, "뷰어에서 모두 읽어서", report)
+    if read_numbers_provider is None and _is_unsubscribed_finished_downloaded(source, job, all_downloaded_provider, report):
+        return _archive_unsubscribed(job, UNSUBSCRIBED_FINISHED_TRIGGER, "완결작의 회차를 모두 받아서", report)
     return _archive_title(job, report)
 
 
@@ -339,6 +354,73 @@ def _is_unsubscribed_all_read(source: WebtoonSource, download_root: str, read_nu
     return bool(read_numbers) and _only_metadata_left(title_dir)
 
 
+def _is_unsubscribed_finished_downloaded(
+    source: WebtoonSource, job: TitleArchiveJob, all_downloaded_provider: AllDownloadedProvider | None, report: ProgressReport,
+) -> bool:
+    """구독해제한 완결작이고 사이트의 회차를 모두 받았으면 True. 옮길 것(회차 파일이나 남은 정보 파일)이 있을 때만 확인한다.
+    확인하지 못하면 False — 지금까지처럼 마지막 회차를 남기고 다음 실행에서 다시 확인한다."""
+    if all_downloaded_provider is None or source.status != repository.STATUS_UNSUBSCRIBED or not source.finished:
+        return False
+    title_dir = _title_folder(job.download_root, source.title, source.kakao)
+    if not (_list_episode_files_sorted(title_dir) or _only_metadata_left(title_dir)):
+        return False
+    downloaded = None
+    has_episodes = None if source.kakao else _episode_checker(job, title_dir)  # 카카오는 회차별 받은 기록이 있어 파일을 보지 않는다
+    if source.kakao or has_episodes is not None:
+        downloaded = all_downloaded_provider(job.title_id, has_episodes)
+    if downloaded is None:
+        report.progress(f"[{source.title}] 받은 회차를 확인하지 못해 이번에는 마지막 회차를 남깁니다")
+    elif not downloaded:
+        report.progress(f"[{source.title}] 받은 것으로 확인되지 않는 회차가 있어 마지막 회차를 남깁니다")
+    return bool(downloaded)
+
+
+def _episode_checker(job: TitleArchiveJob, title_dir: Path) -> "HasEpisodes | None":
+    """다운로드 폴더와 보관 폴더의 회차 zip 이름을 읽어, 사이트의 회차가 모두 있는지 확인하는 함수를 돌려준다. 폴더 목록을 확인하지 못하면 None."""
+    if _dest_settings_missing(job.dest_type, job.archive_root, job.rclone_config_path, job.title_id):
+        return None
+    try:
+        stems = _zip_stems_local(title_dir) + _archived_zip_stems(job)
+    except (OSError, rclone_client.RcloneError, PathOutsideRootError) as e:
+        log.warning("[%s] 받은 회차 파일 목록을 읽지 못했습니다: %s", job.title_name, e)
+        return None
+    template = _get_effective_filename_template(job.filename_template_preset_id)
+    return lambda subtitles: has_every_episode(subtitles, stems, job.title_name, job.writer_names, template)
+
+
+def _zip_stems_local(folder: Path) -> list[str]:
+    """폴더 바로 밑의 회차 zip 이름(확장자 제외) — 0KB 찌꺼기는 뺀다. 폴더가 없으면 빈 목록, 목록을 못 읽으면 OSError."""
+    if not folder.exists():
+        return []
+    return [e.name[:-4] for e in folder.iterdir() if e.name.endswith(".zip") and e.is_file() and e.stat().st_size > 0]
+
+
+def _zip_stems_rclone(config_path: str, remote: str, path: str) -> list[str]:
+    try:
+        sizes = rclone_client.list_top_level_file_sizes(config_path, remote, path)
+    except rclone_client.RcloneNotFoundError:
+        return []
+    return [name[:-4] for name, size in sizes.items() if name.endswith(".zip") and size != 0]
+
+
+def _archived_zip_stems(job: TitleArchiveJob) -> list[str]:
+    """이 작품이 옮겨졌을 수 있는 보관 폴더의 회차 zip 이름 — 작품별 하위 폴더와 그 위 폴더를 모두 본다(함께 쓰던 대상 수가 바뀌면 저장 위치가 달라진다).
+    위 폴더는 다른 작품의 파일이 섞일 수 있어 이름에 작품 제목이 든 것만 본다(폴더 이름이 작품 폴더 이름과 같은 전용 폴더는 전부 본다). 폴더를 만들지 않는다."""
+    folder_name = remove_forbidden_str(job.title_name)
+    if job.dest_type == "rclone":
+        remote, path = _parse_rclone_target(job.base_path)
+        subfolder = f"{path}/{folder_name}" if path else folder_name
+        shared = _zip_stems_rclone(job.rclone_config_path, remote, path)
+        own = _zip_stems_rclone(job.rclone_config_path, remote, subfolder)
+    else:
+        base = _local_archive_path(job.archive_root, job.base_path)
+        shared = _zip_stems_local(base)
+        own = _zip_stems_local(base / folder_name)
+    if PurePosixPath(job.base_path.partition(":")[2] if job.dest_type == "rclone" else job.base_path).name == folder_name:
+        return own + shared
+    return own + [stem for stem in shared if names_title(stem, job.title_name)]
+
+
 def _only_metadata_left(title_dir: Path) -> bool:
     """폴더에 info.xml/표지(cover.*)만 있으면 True. 목록을 직접 읽는다 — `_list_episode_files_sorted`는 목록 조회가 실패해도 빈 목록을 돌려줘서, 그 결과만 믿으면
     조회가 잠깐 실패한 날 안 읽은 회차가 든 폴더를 "회차 없음"으로 보고 전부 옮길 수 있다. 조회 실패, 폴더 없음, 그 밖의 파일이 있으면 False."""
@@ -349,14 +431,14 @@ def _only_metadata_left(title_dir: Path) -> bool:
     return bool(names) and all(name == "info.xml" or name.startswith("cover.") for name in names)
 
 
-def _archive_unsubscribed_all_read(job: TitleArchiveJob, report: ProgressReport) -> int:
-    """구독해제 + 모두 읽음 — 완결 처리와 같다: 마지막 회차까지 전부 옮기고, 폴더를 정리하고, 문제없이 끝났으면 아카이빙 대상 설정을 삭제한다.
+def _archive_unsubscribed(job: TitleArchiveJob, trigger_type: str, why: str, report: ProgressReport) -> int:
+    """구독해제 + 모두 읽음(또는 완결 + 모두 받음) — 완결 처리와 같다: 마지막 회차까지 전부 옮기고, 폴더를 정리하고, 문제없이 끝났으면 아카이빙 대상 설정을 삭제한다.
     이번 작품의 실패만 따로 모아(문제없이 끝났는지 판단) 호출부의 실패 목록에도 그대로 전달한다."""
     own_failures: list = []
     own_report = ProgressReport(report.progress_callback, report.conflict_log, own_failures)
-    report.progress(f"[{job.title_name}] 구독해제 상태이고 뷰어에서 모두 읽어서 마지막 회차까지 전부 옮깁니다")
+    report.progress(f"[{job.title_name}] 구독해제 상태이고 {why} 마지막 회차까지 전부 옮깁니다")
     try:
-        moved = _archive_title(replace(job, trigger_type=UNSUBSCRIBED_ALL_READ_TRIGGER, keep_last=False, read_numbers=None), own_report)
+        moved = _archive_title(replace(job, trigger_type=trigger_type, keep_last=False, read_numbers=None), own_report)
     finally:
         if report.failure_log is not None:
             report.failure_log.extend(own_failures)
@@ -461,7 +543,7 @@ def _delete_target_after_full_move(title_id: str, title_name: str, completed: bo
 
 
 def _settle_full_move(title_dir: Path, title_id: str, title_name: str, own_failures: list, report: ProgressReport) -> None:
-    """구독해제 완독 전체 이동 뒤 정리 — 다운로드 쪽 빈 폴더를 지우고, 실패가 없고 폴더가 완전히 비었을 때만 아카이빙 대상 설정을 삭제한다."""
+    """구독해제 작품의 전체 이동 뒤 정리 — 다운로드 쪽 빈 폴더를 지우고, 실패가 없고 폴더가 완전히 비었을 때만 아카이빙 대상 설정을 삭제한다."""
     _cleanup_empty_dirs(title_dir)
     completed = not own_failures and not title_dir.exists()
     _delete_target_after_full_move(title_id, title_name, completed, report)

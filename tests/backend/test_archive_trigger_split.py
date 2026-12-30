@@ -23,7 +23,7 @@ history = lambda trigger: [e for e in repository.list_job_history(50, trigger_ty
 
 gate, entered = threading.Event(), threading.Event()
 mode = {"manual": "ok"}
-def periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider):
+def periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider, all_downloaded_provider):
     log_fn("[정기작품] 이동 완료: 0001.zip"); return 1
 def manual_move(archive_root, download_root, ids, rclone_config, log_fn, full_move, kakao_root, provider, failures=None):
     log_fn("[수동작품] 이동 완료: 0002.zip")

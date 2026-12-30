@@ -8,10 +8,11 @@ import logging
 import aiohttp
 
 from app import archiver, discord_notify, download_roots, job_status, rclone_updater, repository, retention, viewer_scan, webtoon_server_client
+from app import download_completeness
 from app.archiver import cancel
 from app.archiver.failure_reason import summarize as summarize_failure
 from app.archiver.params import NON_FILE_FAILURE_NAMES
-from app.archiver.title_archive import ReadNumbersProvider
+from app.archiver.title_archive import AllDownloadedProvider, HasEpisodes, ReadNumbersProvider
 from app.config import get_settings
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 
@@ -32,6 +33,18 @@ def _build_read_numbers_provider(
             webtoon_server_client.fetch_read_numbers(session, server_url, folder_name, timeout_seconds), loop
         )
         return future.result()
+    return provider
+
+
+def _build_all_downloaded_provider(loop: asyncio.AbstractEventLoop, session: aiohttp.ClientSession, settings) -> AllDownloadedProvider:
+    """사이트 회차를 모두 받았는지 묻는 조회(비동기)를 아카이빙 스레드가 부를 수 있는 동기 함수로 감싼다. 조회 오류는 "확인하지 못함"(None)이다."""
+    def provider(title_id: str, has_episodes: HasEpisodes | None) -> bool | None:
+        future = asyncio.run_coroutine_threadsafe(download_completeness.all_episodes_downloaded(session, title_id, has_episodes, settings), loop)
+        try:
+            return future.result()
+        except Exception as e:
+            log.warning("받은 회차 확인 실패 (%s): %s", title_id, e)
+            return None
     return provider
 
 
@@ -161,12 +174,13 @@ async def run_archive_job() -> None:
         conflicts: list[tuple[str, str, str]] = []
         failures: list[tuple[str, str, str]] = []
         try:
-            async with read_numbers_provider_for(settings, source="정기 아카이빙") as provider:  # 뷰어 서버가 설정돼 있을 때만 — 뷰어에서 읽지 않은 회차와 읽음 상태를 알 수 없는 작품은 옮기지 않는다
+            async with read_numbers_provider_for(settings, source="정기 아카이빙") as provider, aiohttp.ClientSession() as site_session:  # 읽음 조회는 뷰어 서버가 설정돼 있을 때만 — 뷰어에서 읽지 않은 회차와 읽음 상태를 알 수 없는 작품은 옮기지 않는다
                 moved = await asyncio.to_thread(
                     archiver.run_periodic_archive, settings.archive_root, download_roots.naver_root(settings), settings.rclone_config_path,
                     lambda msg: job_status.log_line("archive", msg), conflicts, failures,
                     download_roots.kakao_root(settings),  # 카카오페이지 웹툰 대상은 카카오 다운로드 폴더에서 옮긴다
                     provider,
+                    _build_all_downloaded_provider(asyncio.get_running_loop(), site_session, settings),  # 뷰어가 없을 때 구독해제 완결작에만 쓴다
                 )
             job_status.log_line("archive", f"지정 웹툰 {moved}개 파일 이동 완료")
 

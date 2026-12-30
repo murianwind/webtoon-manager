@@ -17,7 +17,7 @@ def reset():
 async def fake_update():
     if state["update_fail"]: raise RuntimeError("깃허브 접속 실패")
     return state["update"]
-def fake_periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider):
+def fake_periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider, all_downloaded_provider):
     seen["periodic"] = {"provider": provider, "kakao_root": kakao_root}
     log_fn("정기 로그 한 줄")
     if state["periodic_fail"]: raise RuntimeError("디스크 오류")
@@ -56,7 +56,7 @@ async def fake_read(session, base, folder_name, timeout): lookups.append((base, 
 webtoon_server_client.fetch_read_numbers = fake_read
 async def run_with_provider():
     # 별도 스레드에서 돌던 동기 코드가 provider를 부르는 상황을 그대로 흉내 낸다
-    def periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider):
+    def periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider, all_downloaded_provider):
         seen["provider_result"] = (provider("작품: 제목?", False), provider("작품: 제목?", True)); return 0
     archiver.run_periodic_archive = periodic
     await aj.run_archive_job()
