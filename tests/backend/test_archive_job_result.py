@@ -23,7 +23,7 @@ last_manual_history = lambda: [e for e in repository.list_job_history(50, trigge
 
 # ── 정기 실행: 가짜 아카이버로 충돌/실패를 만들어 결과만 본다 ──
 case = {"conflicts": [], "failures": []}
-def periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider):
+def periodic(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root, provider, all_downloaded_provider):
     log_fn("[작품] 이동 실패: 002.zip — 크기 불일치") if case["failures"] else None
     conflicts.extend(case["conflicts"]); failures.extend(case["failures"]); return 1
 archiver.run_periodic_archive = periodic
