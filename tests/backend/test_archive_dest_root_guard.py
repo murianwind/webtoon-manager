@@ -104,6 +104,7 @@ failures = []
 moved = archiver.run_periodic_archive(str(ROOT), str(DL), failure_log=failures)
 assert moved == 1 and (ROOT / "정상보관" / "0001 1화.zip").exists(), moved
 assert [(t, f) for t, f, _r in failures] == [("바깥작품", "-")] and "루트" in failures[0][2], failures
+assert "기본 그릇" not in failures[0][2], failures  # 없어진 설정을 고치라고 안내하지 않는다
 assert outside_names() == before and (DL / "바깥작품" / "0001 1화.zip").exists()
 print("7) 실행: 루트 밖 대상만 건너뜀 OK")
 

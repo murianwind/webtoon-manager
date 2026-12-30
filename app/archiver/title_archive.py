@@ -161,7 +161,7 @@ def _kakao_series_id(title_id: str) -> int | None:
         return None
 
 
-DEST_OUTSIDE_ROOT_REASON = "보관 폴더가 보관 루트(ARCHIVE_ROOT) 밖이라 옮기지 않았습니다(아카이빙 대상의 보관 폴더나 아카이빙 공통 설정의 기본 그릇 폴더를 다시 골라 주세요)"
+DEST_OUTSIDE_ROOT_REASON = "보관 폴더가 보관 루트(ARCHIVE_ROOT) 밖이라 옮기지 않았습니다(아카이빙 대상의 보관 폴더를 다시 골라 주세요)"
 
 
 def _archive_title(job: TitleArchiveJob, report: ProgressReport | None = None) -> int:
@@ -204,7 +204,7 @@ def _archive_title(job: TitleArchiveJob, report: ProgressReport | None = None) -
         remote, rclone_dest_path, local_dest_dir = _resolve_title_dest(job.dest_type, job.archive_root, job.rclone_config_path, job.title_name, job.base_path)
     except PathOutsideRootError:
         # 예전에 저장된 보관 폴더가 보관 루트 밖이다 — 이 작품만 건너뛰고(실패 목록에 남긴다) 다른 대상은 계속 처리한다
-        report.progress(f"[{job.title_name}] 보관 폴더가 보관 루트 밖이라 옮기지 않았습니다 — 아카이빙 대상의 보관 폴더나 아카이빙 공통 설정의 기본 그릇 폴더를 다시 골라 주세요")
+        report.progress(f"[{job.title_name}] 보관 폴더가 보관 루트 밖이라 옮기지 않았습니다 — 아카이빙 대상의 보관 폴더를 다시 골라 주세요")
         report.failure(job.title_name, NO_FILE_NAME, DEST_OUTSIDE_ROOT_REASON)
         return 0
     dest = TitleDestination(
@@ -373,7 +373,7 @@ def manual_archive_now(
     """수동 실행 — 기본은 지정된 것과 동일 규칙(마지막 파일 보존, 뷰어가 설정돼 있으면 읽은 회차만 — read_numbers_provider, 읽음 상태를 알 수 없는 작품은 옮기지 않음).
     완결 처리(full_move)와 폴더 대상은 읽음 상태를 보지 않는다.
     full_move=True면 마지막 파일까지 전부 옮기고, 다 옮긴 뒤
-    다운로드 폴더가 비면 그 폴더도 정리한다 — "완결 처리했는데 자동이동 설정을 안 켜놨던"
+    다운로드 폴더가 비면 그 폴더도 정리한다 — "안 읽은 회차까지 바로 정리하고 싶은"
     웹툰을 그때그때 수동으로 완전히 정리하고 싶을 때 쓰는 용도라, 연재 중인 웹툰에도
     (사용자 책임 하에) 쓸 수 있게 굳이 is_finished 여부를 확인하지 않는다 — 대신 화면
     쪽에서 체크박스 + 재확인으로 실수를 막는다. title_ids에는 웹툰 title_id와
