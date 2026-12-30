@@ -2,15 +2,16 @@
 """
 
 import logging
-import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
 from app import kakao_completion, kakao_cover, rclone_client, repository
 from app.archiver import cancel
+from app.archiver.episode_match import has_every_episode, names_title
 from app.archiver.history_record import record_failed_move
 from app import kakao_records
+from app.file_utils import remove_forbidden_str
 from app.path_guard import PathOutsideRootError
 
 from app.archiver.folder_archive import (
@@ -34,6 +35,7 @@ from app.archiver.transfer import (
     _derive_folder_display_name,
     _find_metadata_files,
     _move_episode_file,
+    _local_archive_path,
     _parse_rclone_target,
     _resolve_archive_dest_rclone,
     _title_folder,
@@ -45,11 +47,11 @@ log = logging.getLogger(__name__)
 
 UNSUBSCRIBED_ALL_READ_TRIGGER = "unsubscribed_all_read"  # 아카이빙 이력의 구분 — 구독해제한 웹툰을 모두 읽어서 전부 옮김
 UNSUBSCRIBED_FINISHED_TRIGGER = "unsubscribed_finished"  # 구독해제한 완결작의 모든 회차를 받아서 전부 옮김(뷰어 미설정)
-_DUPLICATE_SUFFIX = re.compile(r" \(\d+\)\.zip$")  # 충돌 정책 "이름 바꿔 저장"이 붙이는 꼬리
 KAKAO_TARGET_PREFIX = "kakao_"  # 카카오페이지 웹툰 대상의 id는 "kakao_<시리즈 번호>" — 네이버 title_id와 번호가 겹치지 않게
 
 ReadNumbersProvider = Callable[[str, bool], "frozenset[int] | None"]  # (작품 제목, 카카오 여부) -> 읽은 회차 번호(조회 실패면 None)
-AllDownloadedProvider = Callable[[str, "int | None"], "bool | None"]  # (아카이빙 대상 id, 두 폴더의 회차 파일 수 — 카카오는 None) -> 사이트 회차를 모두 받았는지, 조회 실패면 None
+HasEpisodes = Callable[[list], bool]  # (사이트의 회차 부제목들) -> 다운로드/보관 폴더에 모두 있는지
+AllDownloadedProvider = Callable[[str, "HasEpisodes | None"], "bool | None"]  # (아카이빙 대상 id, "이 부제목들의 파일이 다 있나" — 카카오는 None) -> 사이트 회차를 모두 받았는지, 조회 실패면 None
 
 
 @dataclass
@@ -293,7 +295,7 @@ def run_periodic_archive(
     """지정된(enabled) 웹툰/폴더 대상 전부, 마지막 파일 보존하며 이동. 반환값은 전체 이동 개수.
     read_numbers_provider(선택): (작품 제목, 카카오 여부) -> 뷰어에서 읽은 회차 번호 집합(조회 실패면 None). 주면 웹툰 대상은
     읽은 회차만 옮기고, 읽음 상태를 알 수 없는 작품은 옮기지 않는다(폴더 대상은 뷰어 작품과 짝지을 수 없어 그대로).
-    all_downloaded_provider(선택): (대상 id, 가진 회차 파일 수) -> 사이트의 회차를 모두 받았는지(조회 실패면 None). 뷰어가 없을 때(read_numbers_provider 없음)
+    all_downloaded_provider(선택): (대상 id, 폴더의 파일 확인 함수) -> 사이트의 회차를 모두 받았는지(조회 실패면 None). 뷰어가 없을 때(read_numbers_provider 없음)
     구독해제한 완결작에만 묻는다."""
     policy = get_conflict_policy()
     total = 0
@@ -363,33 +365,56 @@ def _is_unsubscribed_finished_downloaded(
     if not (_list_episode_files_sorted(title_dir) or _only_metadata_left(title_dir)):
         return False
     downloaded = None
-    held = None if source.kakao else _held_episode_count(job, title_dir)  # 카카오는 회차별 받은 기록이 있어 파일을 세지 않는다
-    if source.kakao or held is not None:
-        downloaded = all_downloaded_provider(job.title_id, held)
+    has_episodes = None if source.kakao else _episode_checker(job, title_dir)  # 카카오는 회차별 받은 기록이 있어 파일을 보지 않는다
+    if source.kakao or has_episodes is not None:
+        downloaded = all_downloaded_provider(job.title_id, has_episodes)
     if downloaded is None:
         report.progress(f"[{source.title}] 받은 회차를 확인하지 못해 이번에는 마지막 회차를 남깁니다")
     return bool(downloaded)
 
 
-def _held_episode_count(job: TitleArchiveJob, title_dir: Path) -> int | None:
-    """다운로드 폴더와 보관 폴더에 있는 회차 zip의 수 — 같은 이름은 한 번만 세고("이름 (2).zip"도 같은 회차), 0KB 찌꺼기와 info.xml/표지는 빼고 센다.
-    네이버의 받은 기록(마지막 번호)만으로는 중간에 빠진 회차를 모르기 때문이다. 폴더 목록을 확인하지 못하면 None."""
+def _episode_checker(job: TitleArchiveJob, title_dir: Path) -> "HasEpisodes | None":
+    """다운로드 폴더와 보관 폴더의 회차 zip 이름을 읽어, 사이트의 회차가 모두 있는지 확인하는 함수를 돌려준다. 폴더 목록을 확인하지 못하면 None."""
     if _dest_settings_missing(job.dest_type, job.archive_root, job.rclone_config_path, job.title_id):
         return None
     try:
-        remote, remote_path, local_dir = _resolve_title_dest(job.dest_type, job.archive_root, job.rclone_config_path, job.title_name, job.base_path)
-        if job.dest_type == "rclone":
-            try:
-                names = rclone_client.list_top_level_files(job.rclone_config_path, remote, remote_path)
-            except rclone_client.RcloneNotFoundError:
-                names = []
-        else:
-            names = [entry.name for entry in local_dir.iterdir() if entry.is_file() and entry.stat().st_size > 0]
-        names += [entry.name for entry in title_dir.iterdir() if entry.is_file()]
+        stems = _zip_stems_local(title_dir) + _archived_zip_stems(job)
     except (OSError, rclone_client.RcloneError, PathOutsideRootError) as e:
-        log.warning("[%s] 회차 파일 수를 세지 못했습니다: %s", job.title_name, e)
+        log.warning("[%s] 받은 회차 파일 목록을 읽지 못했습니다: %s", job.title_name, e)
         return None
-    return len({_DUPLICATE_SUFFIX.sub(".zip", name) for name in names if name.endswith(".zip")})
+    template = _get_effective_filename_template(job.filename_template_preset_id)
+    return lambda subtitles: has_every_episode(subtitles, stems, job.title_name, job.writer_names, template)
+
+
+def _zip_stems_local(folder: Path) -> list[str]:
+    """폴더 바로 밑의 회차 zip 이름(확장자 제외) — 0KB 찌꺼기는 뺀다. 폴더가 없으면 빈 목록, 목록을 못 읽으면 OSError."""
+    if not folder.exists():
+        return []
+    return [e.name[:-4] for e in folder.iterdir() if e.name.endswith(".zip") and e.is_file() and e.stat().st_size > 0]
+
+
+def _zip_stems_rclone(config_path: str, remote: str, path: str) -> list[str]:
+    try:
+        sizes = rclone_client.list_top_level_file_sizes(config_path, remote, path)
+    except rclone_client.RcloneNotFoundError:
+        return []
+    return [name[:-4] for name, size in sizes.items() if name.endswith(".zip") and size != 0]
+
+
+def _archived_zip_stems(job: TitleArchiveJob) -> list[str]:
+    """이 작품이 옮겨졌을 수 있는 보관 폴더의 회차 zip 이름 — 작품별 하위 폴더와 그 위 폴더를 모두 본다(함께 쓰던 대상 수가 바뀌면 저장 위치가 달라진다).
+    위 폴더는 다른 작품의 파일이 섞일 수 있어 이름에 작품 제목이 든 것만 센다. 폴더를 만들지 않는다."""
+    folder_name = remove_forbidden_str(job.title_name)
+    if job.dest_type == "rclone":
+        remote, path = _parse_rclone_target(job.base_path)
+        subfolder = f"{path}/{folder_name}" if path else folder_name
+        shared = _zip_stems_rclone(job.rclone_config_path, remote, path)
+        own = _zip_stems_rclone(job.rclone_config_path, remote, subfolder)
+    else:
+        base = _local_archive_path(job.archive_root, job.base_path)
+        shared = _zip_stems_local(base)
+        own = _zip_stems_local(base / folder_name)
+    return own + [stem for stem in shared if names_title(stem, job.title_name)]
 
 
 def _only_metadata_left(title_dir: Path) -> bool:

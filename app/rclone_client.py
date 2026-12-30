@@ -44,6 +44,16 @@ class RcloneNotFoundError(RcloneError):
 _NOT_FOUND_EXIT_CODES = (3, 4)  # rclone 문서의 종료코드: 3 = Directory not found, 4 = File not found
 
 
+def list_top_level_file_sizes(config_path: str, remote: str, path: str) -> dict[str, int]:
+    """remote:path 바로 밑의 파일 이름 -> 크기. 올리다 실패한 0KB 찌꺼기를 가려낼 때 쓴다."""
+    target = f"{remote}:{path}" if path else f"{remote}:"
+    try:
+        output = _run(config_path, ["lsjson", target, "--files-only"])
+    except RcloneError as e:
+        raise type(e)(f"'{target}' 목록을 읽을 수 없습니다: {e}") from e
+    return {e["Name"]: e.get("Size", -1) for e in json.loads(output)}
+
+
 def _run(config_path: str, args: list[str], timeout: int = _TIMEOUT_SECONDS) -> str:
     if any(arg.startswith(":") for arg in args):  # ':local:' 같은 즉석 원격 — 저장돼 있던 값(백업 복원 등)이 여기까지 와도 실행하지 않는다
         raise RcloneError("rclone 설정에 등록되지 않은 원격 형식은 쓸 수 없습니다.")
