@@ -62,32 +62,8 @@ make_title("12", "정상작품", nums=(4, 5))
 moved = archiver.manual_archive_now(st.archive_root, st.download_root, ["11", "12"], failure_log=failures)
 assert moved >= 1 and [(t, f) for t, f, _ in failures] == [("오류작품", "-")], (moved, failures)
 
-# 완결 대기열: 앞 작품이 오류여도 뒤 작품은 처리하고, 오류 난 작품은 대기열에 남는다
-repository.set_setting("archive_on_finish_unsubscribe", "1"); repository.set_setting("archive_default_base_path", "완결")
-make_title("13", "완결정상")
-repository.add_pending_finish_archive("11"); repository.add_pending_finish_archive("13")
-failures = []
-archiver.process_pending_finish_archives(st.archive_root, st.download_root, failure_log=failures)
-pending = repository.list_pending_finish_archive()
-assert "11" in pending and "13" not in pending and any(t == "오류작품" for t, _f, _r in failures), (pending, failures)
 title_archive._archive_title = real_archive_title
 print("1) 대상 하나의 오류 격리 OK")
-
-# Scenario 2 (#53): Given 완결 대기열의 작품을 옮기는 도중 중단 요청 When 처리가 끝나면 Then 대기열과 아카이빙 대상이 그대로 남는다(남은 파일은 다음 실행에서)
-repository.remove_pending_finish_archive("11")
-make_title("14", "중단작품")
-repository.upsert_archive_target("14", "보관/중단", True, "local")
-repository.add_pending_finish_archive("14")
-def cancel_midway(job, report=None):
-    cancel.request()
-    return 1
-title_archive._archive_title = cancel_midway
-cancel.reset()
-archiver.process_pending_finish_archives(st.archive_root, st.download_root)
-assert "14" in repository.list_pending_finish_archive() and repository.get_archive_target("14") is not None
-title_archive._archive_title = real_archive_title
-cancel.reset()
-print("2) 이동 중 취소 시 대기열 유지 OK")
 
 # Scenario 3 (#60): 폴더 대상 완결 이동 — 중단했거나 원본에 파일이 남으면 대상을 지우지 않고, 다 옮겨서 원본이 비면 지운다
 make_folder("원본F")

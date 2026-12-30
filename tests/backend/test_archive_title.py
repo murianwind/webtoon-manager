@@ -98,7 +98,8 @@ assert archiver._archive_title(job_for(st.archive_root, "보관", title="없는�
 print("6) 설정 누락/폴더 없음 OK")
 
 # ── 7. rclone 목적지: 원격 폴더로 올리고(원본 삭제), 정보 파일은 복사/이동 ──
-default_base = "r:웹툰"; repository.set_setting(archiver._DEFAULT_BASE_PATH_SETTING_KEY, default_base)                              # 기본 경로면 작품별 서브폴더
+default_base = "r:웹툰"
+for _sid in ("공유1", "공유2"): repository.upsert_archive_target(_sid, default_base, True, "rclone")  # 같은 폴더를 쓰는 대상이 둘이면 작품별 서브폴더
 src = make("작품G", [1, 2, 3])
 moved, prog, conf, fail = call("작품G", default_base, dest_type="rclone")
 remote_files = sorted(p for (r, p) in fake.files if r == "r")

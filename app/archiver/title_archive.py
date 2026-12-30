@@ -25,9 +25,6 @@ from app.archiver.read_filter import ReadStop, all_read, select_contiguous_read
 from app.archiver.settings import (
     _get_effective_filename_template,
     get_conflict_policy,
-    get_default_base_path,
-    get_default_dest_type,
-    is_finish_unsubscribe_archiving_enabled,
 )
 from app.archiver.transfer import (
     _archive_metadata_files_local,
@@ -76,15 +73,6 @@ def resolve_webtoon_source(title_id: str) -> "WebtoonSource | None":
     return None if wt is None else WebtoonSource(title=wt.title, writer_names=wt.writer_names, kakao=False, status=wt.status)
 
 
-def queue_finish_archive_if_applicable(title_id: str, is_finished: bool) -> bool:
-    """완결 작품을 구독해제했고 "완결 구독해제 시 자동 이동"이 켜져 있으면 이동 대기열에 넣는다(실제 이동은 다음 아카이빙 주기 때).
-    네이버(title_id)와 카카오페이지("kakao_<번호>") 모두 같은 규칙이다. 넣었으면 True."""
-    if is_finished and is_finish_unsubscribe_archiving_enabled():
-        repository.add_pending_finish_archive(title_id)
-        return True
-    return False
-
-
 def _dest_settings_missing(dest_type: str, archive_root: str, rclone_config_path: str, title_id: str) -> bool:
     """목적지에 필요한 설정이 없으면 로그를 남기고 True — 그 작품은 건너뛴다."""
     if dest_type == "rclone" and not (rclone_config_path and Path(rclone_config_path).is_file()):
@@ -97,7 +85,7 @@ def _dest_settings_missing(dest_type: str, archive_root: str, rclone_config_path
 
 
 def _refresh_kakao_cover_for_finish(title_dir: Path, title_name: str, progress_callback) -> None:
-    """완결 처리(수동 "완결 처리로 이동"이든 완결 자동이동이든)일 때만 — 이 폴더가 카카오페이지 작품이면(info.xml의 <Web> 태그로 판단)
+    """완결 처리(수동 "완결 처리로 이동"이든 구독해제 + 모두 읽음 이동이든)일 때만 — 이 폴더가 카카오페이지 작품이면(info.xml의 <Web> 태그로 판단)
     표지를 카카오페이지의 공식 표지로 새로 받아 교체한다. 실패해도 아카이빙 자체는 계속 진행한다."""
     try:
         if kakao_cover.refresh_kakao_cover_if_applicable(title_dir) and progress_callback:
@@ -108,12 +96,11 @@ def _refresh_kakao_cover_for_finish(title_dir: Path, title_name: str, progress_c
 
 def _resolve_title_dest(dest_type: str, archive_root: str, rclone_config_path: str, title_name: str, base_path: str) -> tuple[str, str, "Path | None"]:
     """(rclone 원격 이름, rclone 목적지 경로, 로컬 목적지 폴더) — 해당하지 않는 쪽은 빈 값. 목적지 폴더를 만들고 돌려준다."""
-    force_subfolder = base_path == get_default_base_path()
     if dest_type == "rclone":
-        dest_target = _resolve_archive_dest_rclone(rclone_config_path, title_name, base_path, force_subfolder=force_subfolder)
+        dest_target = _resolve_archive_dest_rclone(rclone_config_path, title_name, base_path)
         remote, rclone_dest_path = _parse_rclone_target(dest_target)
         return remote, rclone_dest_path, None
-    return "", "", resolve_archive_dest(archive_root, title_name, base_path, force_subfolder=force_subfolder)
+    return "", "", resolve_archive_dest(archive_root, title_name, base_path)
 
 
 def _purge_failed_leftovers(job: TitleArchiveJob, remote: str, rclone_dest_path: str, local_dest_dir: "Path | None", report: ProgressReport) -> None:
@@ -309,7 +296,7 @@ def run_periodic_archive(
         report = ProgressReport(progress_callback, conflict_log, failure_log)
         try:
             total += _periodic_archive_one(target, policy, archive_root, download_root, rclone_config_path, kakao_download_root, read_numbers_provider, report)
-        except Exception as e:  # 대상 하나의 오류가 뒤의 대상과 완결 대기열을 막지 않게
+        except Exception as e:  # 대상 하나의 오류가 뒤의 대상을 막지 않게
             _target_crashed(_target_label(target), e, report)
     return total
 
@@ -374,8 +361,7 @@ def _archive_unsubscribed_all_read(job: TitleArchiveJob, report: ProgressReport)
         if report.failure_log is not None:
             report.failure_log.extend(own_failures)
     if not cancel.is_requested():  # 중단했으면 남은 파일이 다음 실행에서 이어서 옮겨지도록 정리·설정 삭제를 하지 않는다
-        if _settle_full_move(_title_folder(job.download_root, job.title_name, job.kakao), job.title_id, job.title_name, own_failures, report):
-            repository.remove_pending_finish_archive(job.title_id)  # 완결 대기열에도 있던 작품이면 뒤이은 대기열 처리가 다시 옮기려 하지 않게(설정이 없어져 기본 보관 위치를 찾다 영영 남지 않게) 뺀다
+        _settle_full_move(_title_folder(job.download_root, job.title_name, job.kakao), job.title_id, job.title_name, own_failures, report)
     return moved
 
 
@@ -386,7 +372,7 @@ def manual_archive_now(
 ) -> int:
     """수동 실행 — 기본은 지정된 것과 동일 규칙(마지막 파일 보존, 뷰어가 설정돼 있으면 읽은 회차만 — read_numbers_provider, 읽음 상태를 알 수 없는 작품은 옮기지 않음).
     완결 처리(full_move)와 폴더 대상은 읽음 상태를 보지 않는다.
-    full_move=True면 완결 자동이동과 동일하게 마지막 파일까지 전부 옮기고, 다 옮긴 뒤
+    full_move=True면 마지막 파일까지 전부 옮기고, 다 옮긴 뒤
     다운로드 폴더가 비면 그 폴더도 정리한다 — "완결 처리했는데 자동이동 설정을 안 켜놨던"
     웹툰을 그때그때 수동으로 완전히 정리하고 싶을 때 쓰는 용도라, 연재 중인 웹툰에도
     (사용자 책임 하에) 쓸 수 있게 굳이 is_finished 여부를 확인하지 않는다 — 대신 화면
@@ -474,75 +460,8 @@ def _delete_target_after_full_move(title_id: str, title_name: str, completed: bo
     report.progress(f"[{title_name}] 완결 처리 완료 — 아카이빙 대상에서 삭제했습니다")
 
 
-def _settle_full_move(title_dir: Path, title_id: str, title_name: str, own_failures: list, report: ProgressReport) -> bool:
-    """완결 전체 이동 뒤 정리 — 다운로드 쪽 빈 폴더를 지우고, 실패가 없고 폴더가 완전히 비었을 때만 아카이빙 대상 설정을 삭제한다(완결 대기열과 구독해제 완독 이동이 같이 쓴다).
-    문제없이 끝났으면(설정 삭제 대상이 됐으면) True."""
+def _settle_full_move(title_dir: Path, title_id: str, title_name: str, own_failures: list, report: ProgressReport) -> None:
+    """구독해제 완독 전체 이동 뒤 정리 — 다운로드 쪽 빈 폴더를 지우고, 실패가 없고 폴더가 완전히 비었을 때만 아카이빙 대상 설정을 삭제한다."""
     _cleanup_empty_dirs(title_dir)
     completed = not own_failures and not title_dir.exists()
     _delete_target_after_full_move(title_id, title_name, completed, report)
-    return completed
-
-
-def process_pending_finish_archives(
-    archive_root: str, download_root: str, rclone_config_path: str = "",
-    progress_callback=None, conflict_log: list | None = None, failure_log: list | None = None,
-    kakao_download_root: str | None = None,
-) -> int:
-    """완결 구독해제로 대기열에 쌓인 웹툰들을 처리한다 — 아카이빙 주기가 돌 때
-    run_periodic_archive와 함께 호출된다(즉시 실행 대신 같은 주기에 묶임)."""
-    if not is_finish_unsubscribe_archiving_enabled():
-        return 0
-
-    total = 0
-    for title_id in repository.list_pending_finish_archive():
-        if cancel.is_requested():
-            break  # 중단 요청 — 남은 대기열은 건드리지 않고 다음 실행에서 이어서 처리한다
-        source = resolve_webtoon_source(title_id)
-        if source is None:
-            repository.remove_pending_finish_archive(title_id)
-            continue
-        root = (kakao_download_root or download_root) if source.kakao else download_root
-
-        target = repository.get_archive_target(title_id)
-        if target is not None and target.enabled:
-            base_path = target.dest_base_path
-            dest_type = target.dest_type
-        else:
-            base_path = get_default_base_path()
-            dest_type = get_default_dest_type()
-            if not base_path:
-                log.warning("완결 자동이동 기본 경로가 설정 안 되어 있어 건너뜀 (title_id=%s)", title_id)
-                continue
-
-        policy = get_conflict_policy()
-        own_failures: list = []  # 이번 작품의 이동 실패만 따로 모아서, 문제없이 끝났는지 판단하고 호출부 목록에도 그대로 전달한다
-        report = ProgressReport(progress_callback, conflict_log, own_failures)
-        try:
-            total += _archive_title(
-                TitleArchiveJob(
-                    archive_root=archive_root, download_root=root, title_id=title_id, title_name=source.title, base_path=base_path, policy=policy,
-                    trigger_type="finish_unsubscribe", keep_last=False, dest_type=dest_type, rclone_config_path=rclone_config_path,
-                    writer_names=source.writer_names, filename_template_preset_id=target.filename_template_preset_id if target else None, kakao=source.kakao,
-                ),
-                report,
-            )
-        except Exception as e:  # 이 작품의 오류가 뒤의 대기열을 막지 않게 — 대기열에 남겨 다음 실행에서 다시 시도한다
-            _target_crashed(source.title, e, report)
-            if failure_log is not None:
-                failure_log.extend(own_failures)
-            continue
-        if cancel.is_requested():
-            # 옮기는 도중 중단했다 — 남은 파일이 다음 실행에서 이어서 옮겨지도록 정리·대상 삭제·대기열 제거를 하지 않는다
-            if failure_log is not None:
-                failure_log.extend(own_failures)
-            break
-        # 완결 전체이동은 마지막 파일도 예외 없이 옮기므로, 다 옮기고 나면 다운로드
-        # 쪽 웹툰 폴더엔 아무 것도 안 남는 게 정상이다 — 파일이 하나라도 남아있으면
-        # (예: 이동 중 일부 실패) 안전하게 그대로 두고, 완전히 비었을 때만 지운다.
-        if failure_log is not None:
-            failure_log.extend(own_failures)
-        _settle_full_move(_title_folder(root, source.title, source.kakao), title_id, source.title, own_failures, report)
-        if any(file_name == NO_FILE_NAME for _title, file_name, _reason in own_failures):
-            continue  # 작품 단위로 시작조차 못 했다(보관 폴더가 루트 밖 등) — 대기열에 남겨 설정을 고친 뒤 다시 시도한다
-        repository.remove_pending_finish_archive(title_id)
-    return total

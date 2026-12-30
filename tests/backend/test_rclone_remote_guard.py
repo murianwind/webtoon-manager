@@ -40,12 +40,11 @@ async def main():
             await rejected("GET", "/api/archive/rclone/folders", params={"remote": bad, "path": "etc"})
             await rejected("GET", "/api/archive/folder-check", params={"dest_type": "rclone", "remote": bad, "path": "etc"})
             await rejected("POST", "/api/archive/rclone/folders", json={"remote": bad, "path": "tmp/x"})
-            # Scenario 2: 보관 대상·폴더 대상·기본 보관 폴더 저장, 일괄 이동, 파일명 미리보기
+            # Scenario 2: 보관 대상·폴더 대상 저장, 일괄 이동, 파일명 미리보기
             spec = f"{bad}:etc"
             await rejected("POST", "/api/archive/targets", json={"title_id": "1", "dest_type": "rclone", "dest_base_path": spec})
             await rejected("POST", "/api/archive/folder-targets", json={"source_dest_type": "rclone", "source_path": spec, "dest_type": "rclone", "dest_base_path": "gdrive:보관"})
             await rejected("POST", "/api/archive/folder-targets", json={"source_dest_type": "rclone", "source_path": "gdrive:원본", "dest_type": "rclone", "dest_base_path": spec})
-            await rejected("POST", "/api/archive/settings", json={"default_base_path": spec, "default_dest_type": "rclone", "conflict_policy": "skip", "on_finish_unsubscribe": False})
             await rejected("POST", "/api/archive/bulk-move", json={"source_type": "rclone", "source_path": spec, "dest_type": "rclone", "dest_path": "gdrive:보관"})
             await rejected("POST", "/api/archive/bulk-move", json={"source_type": "rclone", "source_path": "gdrive:원본", "dest_type": "rclone", "dest_path": spec})
             await rejected("POST", "/api/archive/preview-filename", json={"source_type": "folder", "source_dest_type": "rclone", "source_path": spec, "template": "{title}"})

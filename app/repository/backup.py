@@ -32,7 +32,7 @@ _NOT_IN_BACKUP_KEYS = _SECRET_SETTING_KEYS | _CACHE_SETTING_KEYS | _ALERT_STATE_
 
 _BACKUP_TABLES = (
     "webtoons", "settings", "watched_authors", "watched_tags", "kakao_seen_titles", "kakao_webtoons",
-    "filename_template_presets", "archive_targets", "archive_history", "episode_history", "archive_pending_finish",
+    "filename_template_presets", "archive_targets", "archive_history", "episode_history",
 )
 
 
@@ -58,7 +58,6 @@ def export_all() -> dict:
             "archive_targets": [dict(r) for r in conn.execute("SELECT * FROM archive_targets").fetchall()],
             "archive_history": [dict(r) for r in conn.execute("SELECT * FROM archive_history").fetchall()],
             "episode_history": [dict(r) for r in conn.execute("SELECT * FROM episode_history").fetchall()],
-            "archive_pending_finish": [dict(r) for r in conn.execute("SELECT * FROM archive_pending_finish").fetchall()],
         }
 
 
@@ -95,9 +94,6 @@ _ARCHIVE_TARGET_COLUMNS = (
 
 
 _ARCHIVE_HISTORY_COLUMNS = ("id", "title_id", "title_name", "file_name", "archived_at", "trigger_type", "status", "error_msg")
-
-
-_ARCHIVE_PENDING_FINISH_COLUMNS = ("title_id", "marked_at")
 
 
 _EPISODE_HISTORY_COLUMNS = (
@@ -142,7 +138,7 @@ def validate_backup(data) -> None:
 
 
 def restore_all(data: dict) -> None:
-    """백업 데이터로 11개 테이블을 완전히 교체한다 (기존 내용은 전부 지워짐).
+    """백업 데이터로 10개 테이블을 완전히 교체한다 (기존 내용은 전부 지워짐).
     설정은 비밀값/캐시(_SECRET/_CACHE_SETTING_KEYS)만 지금 값을 남기고 나머지를 교체하며, 알림 기록은 지워서 초기화한다.
     백업 파일 안의 비밀값/캐시/알림 기록 항목은 무시한다(조작된 백업이 웹훅 주소 같은 걸 바꿔치기하지 못하게)."""
     validate_backup(data)
@@ -175,6 +171,3 @@ def restore_all(data: dict) -> None:
         _insert_validated_rows(conn, "archive_targets", _ARCHIVE_TARGET_COLUMNS, data.get("archive_targets") or [])
         _insert_validated_rows(conn, "archive_history", _ARCHIVE_HISTORY_COLUMNS, data.get("archive_history") or [])
         _insert_validated_rows(conn, "episode_history", _EPISODE_HISTORY_COLUMNS, data.get("episode_history") or [])
-        _insert_validated_rows(
-            conn, "archive_pending_finish", _ARCHIVE_PENDING_FINISH_COLUMNS, data.get("archive_pending_finish") or [],
-        )

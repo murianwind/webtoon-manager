@@ -1,4 +1,4 @@
-"""아카이빙 작업(scheduler/archive_job.py) — 정기 아카이빙 + 완결 대기열을 돌리고, 문제(이름 충돌/이동 실패)를 모아서 한 번에 알리며(실패는 한 줄 사유로 줄여 같은 사유끼리 묶고, 오류 전문은 알림에 싣지 않는다 — 로그에 남는다), 뷰어 서버가 있으면 "읽은 회차만 옮긴다".
+"""아카이빙 작업(scheduler/archive_job.py) — 정기 아카이빙을 돌리고, 문제(이름 충돌/이동 실패)를 모아서 한 번에 알리며(실패는 한 줄 사유로 줄여 같은 사유끼리 묶고, 오류 전문은 알림에 싣지 않는다 — 로그에 남는다), 뷰어 서버가 있으면 "읽은 회차만 옮긴다".
 실제 파일 이동(archiver)과 rclone 업데이트는 가짜로 바꾸고, 이 작업이 "무엇을 부르고/실패를 어떻게 다루고/무엇을 알리는지"를 확인한다.
 """
 import asyncio
@@ -9,9 +9,9 @@ import app.scheduler.archive_job as aj
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from fakes import discord_fake
 
-seen = {}; state = {"update": "rclone 최신", "update_fail": False, "periodic_fail": False, "periodic": 2, "pending": 1}
+seen = {}; state = {"update": "rclone 최신", "update_fail": False, "periodic_fail": False, "periodic": 2}
 def reset():
-    seen.clear(); state.update(update="rclone 최신", update_fail=False, periodic_fail=False, periodic=2, pending=1)
+    seen.clear(); state.update(update="rclone 최신", update_fail=False, periodic_fail=False, periodic=2)
     repository.set_setting("webtoon_server_url", None); repository.set_setting("archive_history_retention_days", None)
 
 async def fake_update():
@@ -24,21 +24,19 @@ def fake_periodic(archive_root, download_root, rclone_config, log_fn, conflicts,
     if seen.get("with_issues"):                                                                                                     # 문제가 있는 실행만 충돌/실패를 만든다
         conflicts.append(("충돌작품", "001.zip", "rename")); failures.append(("실패작품", "002.zip", "권한 없음"))
     return state["periodic"]
-def fake_pending(archive_root, download_root, rclone_config, log_fn, conflicts, failures, kakao_root):
-    seen["pending"] = True; return state["pending"]
 rclone_updater.check_and_update = fake_update
-archiver.run_periodic_archive, archiver.process_pending_finish_archives = fake_periodic, fake_pending
+archiver.run_periodic_archive = fake_periodic
 sent = []; discord_notify.send_webhook_notification = discord_fake(sent)
 noted = []; note_sources = []; viewer_scan.note_library_changed = lambda count, when=None, source="": (noted.append(count), note_sources.append(source))
 run = lambda: asyncio.run(aj.run_archive_job())
 snap = lambda: job_status.snapshot()["archive"]
 text = lambda: "\n".join(snap()["log"])
 
-# Scenario 1: 정상 실행 — rclone 업데이트 확인 → 정기 아카이빙 → 완결 대기열 → 이력 정리, 성공으로 끝난다. 옮긴 파일 수를 로그에 남기고 뷰어 스캔 요청에 합계를 넘긴다(옮긴 게 있을 때만 요청되도록)
+# Scenario 1: 정상 실행 — rclone 업데이트 확인 → 정기 아카이빙 → 이력 정리, 성공으로 끝난다. 옮긴 파일 수를 로그에 남기고 뷰어 스캔 요청에 합계를 넘긴다(옮긴 게 있을 때만 요청되도록)
 reset(); noted.clear(); sent.clear(); run()
-assert snap()["status"] == "success" and "rclone 최신" in text() and "지정 웹툰 2개 파일 이동 완료" in text() and "완결 구독해제 대기열 1개 파일 이동 완료" in text(), text()
+assert snap()["status"] == "success" and "rclone 최신" in text() and "지정 웹툰 2개 파일 이동 완료" in text(), text()
 assert seen["periodic"]["provider"] is None, "뷰어 서버가 없으면 읽은 회차로 거르지 않는다"
-assert noted == [3] and sent == [] and note_sources == ["정기 아카이빙"], (noted, sent, note_sources)                      # 실행 이력의 스캔 사유에 쓰이는 출처
+assert noted == [2] and sent == [] and note_sources == ["정기 아카이빙"], (noted, sent, note_sources)                      # 실행 이력의 스캔 사유에 쓰이는 출처
 print("1) 정상 실행 OK")
 
 # Scenario 2: rclone 업데이트 확인이 실패해도 무시하고 계속한다(오류 문구만 로그에)
@@ -46,9 +44,9 @@ reset(); noted.clear(); state["update_fail"] = True; run()
 assert snap()["status"] == "success" and "rclone 업데이트 확인 중 오류(무시하고 계속): 깃허브 접속 실패" in text() and "지정 웹툰 2개" in text()
 print("2) 업데이트 확인 실패 무시 OK")
 
-# Scenario 3: 아카이빙 자체가 예외로 실패하면 "오류"로 끝나고 오류 문구를 남긴다(뒤 단계는 안 돈다)
-reset(); noted.clear(); state["periodic_fail"] = True; seen.pop("pending", None); run()
-assert snap()["status"] == "error" and "오류: 디스크 오류" in text() and "pending" not in seen and noted == [], (text(), noted)
+# Scenario 3: 아카이빙 자체가 예외로 실패하면 "오류"로 끝나고 오류 문구를 남긴다(뒤 단계는 안 돈다: 스캔 요청 없음)
+reset(); noted.clear(); state["periodic_fail"] = True; run()
+assert snap()["status"] == "error" and "오류: 디스크 오류" in text() and noted == [], (text(), noted)
 print("3) 아카이빙 실패 OK")
 
 # Scenario 4: 뷰어 서버 주소가 있으면 "읽은 회차" 조회 함수를 넘긴다(작품 이름은 폴더 이름 규칙으로 바꿔서 조회, 카카오는 카카오 규칙) — 없으면 None

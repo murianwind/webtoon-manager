@@ -14,7 +14,6 @@ const { makeApp, idle, ok, done } = require("./harness");
     { name: "파일명 변경 설정", head: ".card-title", title: "h3", phrases: ["원하는 모양으로 바꿉니다"] },
     { name: "파일명 변경 프리셋", head: ".field-head", title: "label", phrases: ["폴더 일괄 이동에서는 프리셋을 선택했을 때만"] },
     { name: "선택한 프리셋 편집", head: ".field-head", title: "label", phrases: ["회차 zip 파일에만 적용", "비워두면 원본 파일명 그대로", "토큰 버튼을 눌러", "원본 파일명 그대로 이동됩니다"], exact: true },
-    { name: "완결 자동이동 설정", head: ".card-title", title: "h2", phrases: ["실행 스케줄", "기본 그릇 폴더"] },
     { name: "폴더 일괄 이동", head: ".card-title", title: "h2", phrases: ["파일 단위", "함께 정리됩니다"] },
   ];
   const ids = new Set();

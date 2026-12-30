@@ -92,17 +92,15 @@ viewer_scan.note_library_changed(3, T0); assert state()["requested_at"] == T0.is
 reset(ready=False); viewer_scan.note_library_changed(3, T0); assert state()["requested_at"] is None
 print("7) 변경 알림 OK")
 
-# Scenario 8: 아카이빙 — 자동(정기+완결 대기열) 아카이빙 잡이 파일을 옮기면 스캔을 요청하고, 하나도 안 옮겼으면 하지 않는다
+# Scenario 8: 아카이빙 — 자동(정기) 아카이빙 잡이 파일을 옮기면 스캔을 요청하고, 하나도 안 옮겼으면 하지 않는다
 ST = get_settings(); Path(ST.archive_root).mkdir(parents=True, exist_ok=True)
 async def noop_update(): return "rclone 확인 생략"
 scheduler.archive_job.rclone_updater.check_and_update = noop_update
-def run_auto(periodic, pending):
+def run_auto(periodic):
     scheduler.archive_job.archiver.run_periodic_archive = lambda *a, **k: periodic
-    scheduler.archive_job.archiver.process_pending_finish_archives = lambda *a, **k: pending
     asyncio.run(scheduler.run_archive_job())
-reset(); run_auto(0, 0); assert state()["requested_at"] is None
-reset(); run_auto(2, 0); assert state()["requested_at"] is not None
-reset(); run_auto(0, 3); assert state()["requested_at"] is not None                                                                           # 완결 대기열로 옮긴 것도
+reset(); run_auto(0); assert state()["requested_at"] is None
+reset(); run_auto(2); assert state()["requested_at"] is not None
 print("8) 자동 아카이빙 OK")
 
 # Scenario 9: 수동 아카이빙(수동 실행 탭)과 폴더 일괄 이동도 같다
@@ -115,10 +113,9 @@ async def api():
         # 선택한 웹툰 수동 아카이빙
         reset(); api_archive.archiver.manual_archive_now = fake_manual(0); await c.post("/api/archive/run", json={"title_ids": ["1"], "full_move": True}); await wait_idle(); assert state()["requested_at"] is None
         reset(); api_archive.archiver.manual_archive_now = fake_manual(4); await c.post("/api/archive/run", json={"title_ids": ["1"], "full_move": True}); await wait_idle(); assert state()["requested_at"] is not None
-        # 전체 수동 실행(지정 웹툰 + 완결 대기열)
-        api_archive.archiver.process_pending_finish_archives = lambda *a, **k: 5
-        reset(); api_archive.archiver.manual_archive_now = fake_manual(0); await c.post("/api/archive/run", json={}); await wait_idle(); assert state()["requested_at"] is not None
-        api_archive.archiver.process_pending_finish_archives = lambda *a, **k: 0
+        # 전체 수동 실행(지정 웹툰)
+        reset(); api_archive.archiver.manual_archive_now = fake_manual(5); await c.post("/api/archive/run", json={}); await wait_idle(); assert state()["requested_at"] is not None
+        api_archive.archiver.manual_archive_now = fake_manual(0)
         reset(); await c.post("/api/archive/run", json={}); await wait_idle(); assert state()["requested_at"] is None
         # 폴더 일괄 이동
         body = {"source_type": "local", "source_path": "a", "source_local_root": "archive", "dest_type": "local", "dest_path": "b", "dest_local_root": "archive"}
@@ -127,10 +124,8 @@ async def api():
         assert any(l == "스캔 필요[로컬+원격]: 폴더 일괄 이동에서 파일 7개를 옮김" for l in logs), logs                                                         # 실행 이력("웹툰 서버 연동")의 스캔 사유에 출처가 들어간다
         reset(); api_archive.archiver.manual_archive_now = fake_manual(4); await c.post("/api/archive/run", json={"title_ids": ["1"], "full_move": True}); await wait_idle()
         assert any("지금 이동(수동)에서 파일 4개를 옮김" in l for l in logs), logs
-        api_archive.archiver.process_pending_finish_archives = lambda *a, **k: 5
-        reset(); api_archive.archiver.manual_archive_now = fake_manual(0); await c.post("/api/archive/run", json={}); await wait_idle()
+        reset(); api_archive.archiver.manual_archive_now = fake_manual(5); await c.post("/api/archive/run", json={}); await wait_idle()
         assert any("지금 이동(수동)에서 파일 5개를 옮김" in l for l in logs), logs
-        api_archive.archiver.process_pending_finish_archives = lambda *a, **k: 0
 asyncio.run(api())
 print("9) 수동 아카이빙/일괄 이동 OK")
 # Scenario 10: 상태 저장은 동시에 일어나도 서로 덮어쓰지 않는다(JSON 한 덩어리를 읽고-바꾸고-쓰기) — 아카이빙이 끝났다는 알림과 1분 확인이 서로 다른 스레드에서 겹쳐도 요청이 사라지지 않아야 한다

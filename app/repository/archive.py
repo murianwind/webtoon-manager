@@ -188,26 +188,6 @@ def add_archive_history(
         )
 
 
-# ── archive_pending_finish (완결 구독해제 이동 대기열 — 다음 아카이빙 주기 때 처리) ──
-
-def add_pending_finish_archive(title_id: str) -> None:
-    with write_transaction() as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO archive_pending_finish (title_id, marked_at) VALUES (?, ?)",
-            (title_id, _now()),
-        )
-
-
-def list_pending_finish_archive() -> list[str]:
-    rows = fetchall("SELECT title_id FROM archive_pending_finish")
-    return [r["title_id"] for r in rows]
-
-
-def remove_pending_finish_archive(title_id: str) -> None:
-    with write_transaction() as conn:
-        conn.execute("DELETE FROM archive_pending_finish WHERE title_id = ?", (title_id,))
-
-
 def list_archive_history(page: int = 1, page_size: int = 30, status: str | None = None) -> tuple[list[dict], int]:
     """최근 순 목록과 (필터를 건) 전체 개수. status를 주면(success/failed) 그 상태만."""
     where, params = ("WHERE status = ?", (status,)) if status else ("", ())

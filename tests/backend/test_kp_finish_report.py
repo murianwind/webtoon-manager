@@ -108,13 +108,10 @@ async def main():
     repository.upsert_new_kakao_webtoon(50, "버튼작", status=repository.STATUS_ACTIVE); repository.set_kakao_finished(50, True)
     i = Inter("kakao_ack:50"); await bot.on_interaction(i)
     assert fin(50)["finish_ack"] and fin(50)["status"] == "active" and "[카카오] 버튼작" in i.response.edits[0] and "구독은 유지" in i.response.edits[0]      # 알람 제외
-    repository.set_setting("archive_on_finish_unsubscribe", "1")
     i = Inter("kakao_unsubscribe:50"); await bot.on_interaction(i)
     assert fin(50)["status"] == "unsubscribed" and "구독해제" in i.response.edits[0]                                                              # 구독해제
-    assert "kakao_50" in repository.list_pending_finish_archive()                                                                                  # 완결 알림 버튼으로 구독해제해도 자동 이동 대기열
     repository.upsert_new(title_id="888", title="네이버완결", added_source=repository.SOURCE_MANUAL); repository.mark_finished("888")
-    i = Inter("webtoon_unsubscribe:888"); await bot.on_interaction(i); assert "888" in repository.list_pending_finish_archive()                    # 네이버 버튼 경로도 같다
-    repository.set_setting("archive_on_finish_unsubscribe", None)
+    i = Inter("webtoon_unsubscribe:888"); await bot.on_interaction(i); assert repository.get("888").status == "unsubscribed"                    # 네이버 버튼 경로도 같다
     i = Inter("kakao_unsubscribe:987654"); await bot.on_interaction(i); assert i.response.msgs[0][0] == "이미 처리된 웹툰입니다." and i.response.msgs[0][1] is True
     i = Inter("kakao_unsubscribe:abc"); await bot.on_interaction(i); assert "오류" in i.response.msgs[0][0]                                        # 잘못된 값도 봇이 죽지 않는다
     class Chan:

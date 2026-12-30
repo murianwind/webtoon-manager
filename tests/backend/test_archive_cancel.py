@@ -1,5 +1,5 @@
 """실행 중인 아카이빙 중단 — 중단을 요청하면 지금 옮기는 파일은 끝까지 옮긴 뒤 남은 파일과 남은 작품은 옮기지 않고 멈춘다(정보 파일 복사도 건너뜀).
-정기 실행, 수동 "지금 이동", 완결 구독해제 대기열, 폴더 대상 모두 같은 요청을 본다. 새 실행은 이전의 중단 요청을 이어받지 않는다(실행을 시작할 때 비운다).
+정기 실행, 수동 "지금 이동", 폴더 대상 모두 같은 요청을 본다. 새 실행은 이전의 중단 요청을 이어받지 않는다(실행을 시작할 때 비운다).
 API: POST /api/archive/cancel — 실행 중일 때만 요청을 받는다."""
 import asyncio
 from pathlib import Path
@@ -73,14 +73,6 @@ for runner_name in ("수동", "정기"):
     assert not list(A.glob(f"보관{untouched_tid}-{runner_name}*")), "시작도 안 한 작품의 목적지 폴더는 만들지 않는다"
 cancel.reset()
 print("4) 여러 작품 중단 OK (수동/정기)")
-
-# Scenario 5: 완결 구독해제 대기열 — 중단이 요청돼 있으면 대기열을 건드리지 않는다(다음 실행에서 이어서 한다)
-repository.upsert_new(title_id="941", title="대기열작", added_source=repository.SOURCE_MANUAL); repository.add_pending_finish_archive("941")
-archiver.title_archive.is_finish_unsubscribe_archiving_enabled = lambda: True; archiver.title_archive.get_default_base_path = lambda: "기본보관"; archiver.title_archive.get_default_dest_type = lambda: "local"
-src = make("대기열작", [1, 2]); cancel.request()
-assert archiver.process_pending_finish_archives(st.archive_root, st.download_root) == 0 and "941" in repository.list_pending_finish_archive() and left(src) == ["0001 1화.zip", "0002 2화.zip"]
-cancel.reset()
-print("5) 완결 대기열 OK")
 
 # Scenario 6: 폴더 대상 — 파일 하나를 옮긴 뒤 중단하면 나머지는 옮기지 않는다
 def mk_folder(rel, names):

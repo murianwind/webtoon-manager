@@ -1,8 +1,8 @@
-"""완결 전체 이동이 끝나면 그 웹툰(폴더)의 아카이빙 대상 설정을 삭제한다 — 완결 자동이동(구독해제 대기열)과 수동 실행의 "완결 처리로 이동" 둘 다.
+"""완결 전체 이동이 끝나면 그 웹툰(폴더)의 아카이빙 대상 설정을 삭제한다 — 구독해제 + 모두 읽음(정기 아카이빙)과 수동 실행의 "완결 처리로 이동" 둘 다.
 
 - 삭제 조건: 이동이 문제없이(실패 없이) 끝났고 다운로드 쪽 폴더가 비어서 정리됐을 때만. 일부 실패했거나 파일이 남았거나 설정이 모자라 못 옮겼으면 설정을 남겨서 다시 시도할 수 있게 한다.
 - 삭제되면 아카이빙 대상 목록과 아카이빙 수동 실행 목록에서 사라진다(둘 다 이 대상 목록에서 만든다).
-- 마지막 파일을 남기는 일반(정기/수동) 이동은 설정을 건드리지 않는다. 대상 설정이 없는 웹툰(기본 보관 폴더로 가는 경우)은 삭제할 게 없어서 그대로 동작한다.
+- 마지막 파일을 남기는 일반(정기/수동) 이동은 설정을 건드리지 않는다. 
 """
 import shutil
 import tempfile
@@ -16,7 +16,6 @@ db.get_connection()
 st = get_settings(); A = Path(st.archive_root); D = Path(st.download_root); K = Path(tempfile.mkdtemp())
 A.mkdir(parents=True, exist_ok=True); D.mkdir(parents=True, exist_ok=True)
 FakeRclone().install()
-repository.set_setting(archiver.settings._ON_FINISH_UNSUBSCRIBE_SETTING_KEY, "1")
 
 
 def make(root, title, nums=(1, 2, 3), extra=None):
@@ -35,21 +34,26 @@ def webtoon(title_id, title, base, enabled=True):
     repository.upsert_archive_target(title_id, base, enabled=enabled)
 
 
-def pending(title_id): repository.add_pending_finish_archive(title_id)
-def process(prog, fail=None): return archiver.process_pending_finish_archives(st.archive_root, st.download_root, "", prog.append, None, fail)
+ALL = frozenset(range(1, 10))
+def only(title_id):  # 앞 시나리오가 남긴 대상이 다시 옮겨지지 않게 이번 대상만 남긴다
+    for t in repository.list_archive_targets():
+        if t.title_id != title_id: repository.delete_archive_target(t.title_id)
+def process(prog, fail=None, archive_root=None):
+    root = st.archive_root if archive_root is None else archive_root
+    return archiver.run_periodic_archive(root, st.download_root, "", prog.append, None, fail, read_numbers_provider=lambda title, kakao: ALL)
 def target_ids(): return [t.title_id for t in repository.list_archive_targets()]
 
 
-# Scenario 1: 완결 자동이동(대기열) — 다 옮기고 폴더가 정리되면 대상 설정이 삭제되고 대기열에서도 빠진다
-src = make(D, "완결작1"); webtoon("901", "완결작1", "보관901"); pending("901")
+# Scenario 1: 구독해제 + 모두 읽음 — 다 옮기고 폴더가 정리되면 대상 설정이 삭제된다
+src = make(D, "완결작1"); webtoon("901", "완결작1", "보관901"); only("901")
 prog = []; moved = process(prog)
 assert moved == 3 and not src.exists() and sorted(p.name for p in (A / "보관901").iterdir()) == ["0001 1화.zip", "0002 2화.zip", "0003 3화.zip", "cover.jpg", "info.xml"]
-assert repository.get_archive_target("901") is None and "901" not in target_ids() and "901" not in repository.list_pending_finish_archive()
+assert repository.get_archive_target("901") is None and "901" not in target_ids()
 assert any("완결작1" in line and "아카이빙 대상에서 삭제" in line for line in prog), prog
-print("1) 대기열 완결 이동 → 대상 삭제 OK")
+print("1) 구독해제 완독 이동 → 대상 삭제 OK")
 
 # Scenario 2: 파일 하나가 이동에 실패하면 설정을 남긴다(같은 작품을 다시 시도할 수 있게) — 실패는 호출부의 실패 목록에도 그대로 전달된다
-src = make(D, "완결작2"); webtoon("902", "완결작2", "보관902"); pending("902")
+src = make(D, "완결작2"); webtoon("902", "완결작2", "보관902"); only("902")
 real = archiver.title_archive._move_episode_file
 def flaky(dest_type, s, name, policy, *a):
     if s.name.startswith("0002"): raise OSError("디스크 오류")
@@ -63,23 +67,16 @@ assert fail == [("완결작2", "0002 2화.zip", "디스크 오류")] and not any
 print("2) 일부 실패 → 설정 유지 OK")
 
 # Scenario 3: 다운로드 폴더에 남의 파일이 남아 폴더가 정리되지 않으면 설정을 남긴다
-src = make(D, "완결작3", extra=["메모.txt"]); webtoon("903", "완결작3", "보관903"); pending("903")
+src = make(D, "완결작3", extra=["메모.txt"]); webtoon("903", "완결작3", "보관903"); only("903")
 process([])
 assert src.exists() and (src / "메모.txt").exists() and repository.get_archive_target("903") is not None
 print("3) 폴더가 남음 → 설정 유지 OK")
 
 # Scenario 4: 보관 위치가 설정되지 않아 아무것도 못 옮겼으면 설정과 파일을 그대로 둔다
-src = make(D, "완결작4"); webtoon("904", "완결작4", "보관904"); pending("904")
-moved = archiver.process_pending_finish_archives("", st.download_root, "", None, None, None)       # ARCHIVE_ROOT 없음
+src = make(D, "완결작4"); webtoon("904", "완결작4", "보관904"); only("904")
+moved = process([], archive_root="")       # ARCHIVE_ROOT 없음
 assert moved == 0 and len(list(src.iterdir())) == 5 and repository.get_archive_target("904") is not None
 print("4) 보관 위치 없음 → 설정 유지 OK")
-
-# Scenario 5: 대상 설정이 없는 웹툰은 기본 보관 폴더로 옮기고, 지울 설정이 없어도 문제없이 끝난다
-src = make(D, "완결작5"); repository.upsert_new("905", "완결작5"); repository.set_status("905", repository.STATUS_UNSUBSCRIBED)
-repository.set_setting(archiver.settings._DEFAULT_BASE_PATH_SETTING_KEY, "기본보관"); repository.set_setting(archiver.settings._DEFAULT_DEST_TYPE_SETTING_KEY, "local"); pending("905")
-moved = process([])
-assert moved == 3 and not src.exists() and (A / "기본보관" / "완결작5" / "0003 3화.zip").exists() and repository.get_archive_target("905") is None   # 기본 그릇 폴더 밑에 작품 폴더로
-print("5) 대상 없음(기본 폴더) OK")
 
 # Scenario 6: 수동 "완결 처리로 이동"(full_move) — 끝나면 삭제, 마지막 파일을 남기는 일반 수동 이동은 설정을 그대로 둔다
 src = make(D, "완결작6"); webtoon("906", "완결작6", "보관906")

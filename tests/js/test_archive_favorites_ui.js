@@ -8,7 +8,7 @@ const { makeApp, sleep, idle, ok, done } = require("./harness");
     { id: "f3", label: "로컬 · 받은것", dest_type: "local", root: "download", path: "받은것" },
   ];
   const calls = [];
-  let settings = { local_available: false, rclone_available: true, conflict_policy: "skip", on_finish_unsubscribe: false, default_base_path: "", default_dest_type: "local", filename_template: "" };
+  let settings = { local_available: false, rclone_available: true, conflict_policy: "skip", filename_template: "" };
   const folders = (remote, path) => ({ folders: (path === "개인 자료/Webtoon/02 시리즈" ? ["도굴왕", "개미"] : ["01 작가", "02 시리즈"]).map((n) => ({ name: n, path: path ? `${path}/${n}` : n })), current_path_selectable: true });
   const routes = {
     "/api/settings/kakao-webtoons-enabled": { enabled: true }, "/api/settings/webtoon-server": { webtoon_server_url: "" },

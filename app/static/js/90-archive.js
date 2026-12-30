@@ -25,7 +25,7 @@ async function getArchiveSettingsCached() {
 }
 
 // 보관할 폴더 즐겨찾기 — 보관(목적지) 쪽 선택기에만 보인다(원본/미리보기 선택기는 "보관할 폴더"가 아니라서 제외).
-const FAVORITE_PICKER_IDS = new Set(["archive-target-folder-picker", "archive-folder-target-dest-picker", "archive-default-folder-picker", "bulk-move-dest-picker"]);
+const FAVORITE_PICKER_IDS = new Set(["archive-target-folder-picker", "archive-folder-target-dest-picker", "bulk-move-dest-picker"]);
 const FAVORITE_LOCAL_ROOT_LABELS = { archive: "보관 폴더", download: "다운로드 폴더", kakao_download: "카카오 다운로드 폴더" };
 let _archiveFavoritesCache = null;
 
@@ -143,10 +143,7 @@ async function saveArchiveSettings(overrides) {
   await apiCall("/api/archive/settings", {
     method: "POST",
     body: JSON.stringify({
-      default_base_path: current.default_base_path || "",
-      default_dest_type: current.default_dest_type || "local",
       conflict_policy: current.conflict_policy || "skip",
-      on_finish_unsubscribe: !!current.on_finish_unsubscribe,
       filename_template: current.filename_template || "",
       ...overrides,
     }),
@@ -707,8 +704,6 @@ document.querySelectorAll(".archive-target-type-tab").forEach((btn) => {
 });
 
 let archiveSelectedTargetDestType = "local";
-let archiveSelectedDefaultPath = "";
-let archiveSelectedDefaultDestType = "local";
 let archiveSelectedBulkSourcePath = "";
 let archiveSelectedBulkSourceType = "local";
 let archiveSelectedBulkSourceLocalRoot = "archive";
@@ -737,10 +732,6 @@ async function loadArchivePage() {
   renderFolderPicker("archive-target-folder-picker", (path, destType) => {
     archiveSelectedTargetPath = path;
     archiveSelectedTargetDestType = destType;
-  });
-  renderFolderPicker("archive-default-folder-picker", (path, destType) => {
-    archiveSelectedDefaultPath = path;
-    archiveSelectedDefaultDestType = destType;
   });
   renderFolderPicker(
     "archive-folder-target-source-picker",

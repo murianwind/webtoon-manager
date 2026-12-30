@@ -105,31 +105,5 @@ async def main():
         assert repository.get_kakao_webtoon(68239972)["writer_names"] == ["김용회"]
         print("8) {author} OK (글 작가만, 정보 전에는 목록 이름, 못 받아도 값 유지)")
 
-        # ── 9. 완결 구독해제 → 자동 이동 대기열 → 마지막 회차까지 이동 (네이버와 같은 규칙) ──
-        repository.set_setting("archive_on_finish_unsubscribe", "1")
-        pfolder = kakao_root / "도굴왕_ 엔드라인"
-        for old_ in pfolder.glob("*.zip"): old_.unlink()                                                             # 앞 단계에서 이미 옮긴 회차와 이름이 겹치면 충돌 정책(건너뜀)이 적용되므로 새 회차로
-        for n_ in (11, 12, 13): zipfile_(pfolder, f"{n_:04d}_{n_}화.zip")
-        repository.set_kakao_webtoon_status(61641075, repository.STATUS_ACTIVE)
-        r = await c.post("/api/kakao-webtoons/61641075/unsubscribe"); assert r.status_code == 200
-        assert repository.list_pending_finish_archive() == []                                                        # 완결이 아니면 대기열에 안 넣는다
-        repository.set_kakao_webtoon_status(61641075, repository.STATUS_ACTIVE); repository.set_kakao_finished(61641075, True)
-        repository.set_setting("archive_on_finish_unsubscribe", None)
-        await c.post("/api/kakao-webtoons/61641075/unsubscribe"); assert repository.list_pending_finish_archive() == []   # 설정이 꺼져 있으면 안 넣는다
-        repository.set_setting("archive_on_finish_unsubscribe", "1"); repository.set_kakao_webtoon_status(61641075, repository.STATUS_ACTIVE)
-        await c.post("/api/kakao-webtoons/61641075/unsubscribe")
-        assert repository.list_pending_finish_archive() == ["kakao_61641075"]                                          # 완결 + 설정 켬 → 대기열
-        moved = archiver.process_pending_finish_archives(st.archive_root, str(naver_root), "", None, None, None, str(kakao_root))
-        assert moved == 3 and not list(pfolder.glob("*.zip")) and repository.list_pending_finish_archive() == []      # 마지막 회차까지 전부, 대기열 비움
-        assert not pfolder.exists() or not any(pfolder.iterdir()), sorted(p_.name for p_ in pfolder.iterdir())        # 다 옮기면 빈 다운로드 폴더는 정리(info.xml/표지도 함께 이동)
-        assert sorted(p_.name for p_ in (archive / "웹툰보관" / "도굴왕： 엔드라인").glob("001[123]_*.zip")) == ["0011_11화.zip", "0012_12화.zip", "0013_13화.zip"]   # 보관 폴더에 도착
-        # 네이버도 같은 도우미를 거쳐 그대로 동작
-        repository.mark_finished("777"); repository.set_status("777", repository.STATUS_ACTIVE)
-        await c.post("/api/webtoons/777/unsubscribe"); assert repository.list_pending_finish_archive() == ["777"]
-        repository.remove_pending_finish_archive("777")
-        # 대기열의 카카오 작품이 지워졌으면(없는 작품) 조용히 대기열에서 뺀다
-        repository.add_pending_finish_archive("kakao_424242"); archiver.process_pending_finish_archives(st.archive_root, str(naver_root), "", None, None, None, str(kakao_root))
-        assert repository.list_pending_finish_archive() == []
-        print("9) 완결 자동 이동 OK (완결+설정 켬일 때만 대기열, 마지막 회차까지 이동, 네이버 동일, 없는 작품 정리)")
 asyncio.run(main())
 print("\n전부 통과")
