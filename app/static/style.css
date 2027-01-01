@@ -365,6 +365,7 @@ input[type="checkbox"]:focus-visible {
   margin-top: 14px;
 }
 .initial-filter-bar.hidden { display: none; }
+#archive-manual-initial-bar { margin-bottom: 14px; } /* 바로 밑이 웹툰 선택 칩 목록 — 위 여백(14px)만큼 띄운다 */
 .initial-filter-btn {
   padding: 4px 11px;
   font-size: 13px;
