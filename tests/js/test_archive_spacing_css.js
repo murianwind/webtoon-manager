@@ -29,5 +29,9 @@ const marginBottom = (decls) => { const b = px(decls, "margin-bottom"); if (b) r
   const starBg = px(rule(".folder-favorite-star"), "background");
   ok(starBg && !/var\(--card\)|#fff\b|#ffffff|white/i.test(starBg), "별 버튼 배경색: " + starBg);
   ok(!!rule(".folder-favorite-chip-active") && /border-color/.test(rule(".folder-favorite-chip-active")), "지금 위치의 즐겨찾기는 강조");
+  // Scenario 5: 수동 실행의 초성 버튼 줄과 바로 밑 웹툰 선택 목록이 붙지 않는다 — 버튼 줄 위(14px)와 같은 여백
+  const manualBar = w.document.getElementById("archive-manual-initial-bar");
+  ok(manualBar.nextElementSibling === w.document.getElementById("archive-manual-select-list"), "초성 버튼 줄 바로 밑이 선택 목록");
+  ok(marginBottom(rule("#archive-manual-initial-bar")) === 14, "초성 버튼 줄 아래 여백 14px: " + rule("#archive-manual-initial-bar"));
   done();
 })();
