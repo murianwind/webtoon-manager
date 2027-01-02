@@ -13,6 +13,7 @@ from xml.sax.saxutils import escape
 import aiohttp
 
 from app.constants import DEFAULT_HEADERS, NAVER_SERIES_URL_TEMPLATE
+from app.cover_file import save_cover
 from app.file_utils import guess_image_extension
 from app import kakao_authors
 from app.models import TitleInfo
@@ -167,10 +168,6 @@ async def download_cover_image(
     ext, image = cover
     try:
         webtoon_dir.mkdir(parents=True, exist_ok=True)
-        new_cover = webtoon_dir / f"cover{ext}"
-        new_cover.write_bytes(image)
-        for old in webtoon_dir.glob("cover.*"):  # 확장자가 다른 옛 커버가 남아 cover.*가 둘 이상 되지 않게(새 커버를 저장한 뒤에만 지운다)
-            if old != new_cover:
-                old.unlink(missing_ok=True)
+        save_cover(webtoon_dir, ext, image)
     except Exception as e:
         log.warning("커버 이미지 저장 중 오류 (titleId=%s): %s", info.title_id, e)
