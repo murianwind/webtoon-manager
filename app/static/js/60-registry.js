@@ -52,75 +52,129 @@ async function searchAndRegisterAuthor(name) {
   }
 }
 
-// 등록된 작가(watchedAuthorsCache, enabled=true) / 사용 가능(네이버 연재중 목록에서
-// 뽑은 이름 후보 중 아직 등록 안 한 것) — 칩을 클릭하면 서로 반대쪽으로 이동한다.
-let watchedAuthorsCache = [];
-let authorCandidatesCache = [];
+// ── 작가 화면 (네이버·카카오 공통) ─────────────────────────
+// 선택됨(enabled=true) / 사용 가능(꺼 둔 작가 + 아직 등록 안 한 이름 후보) — 칩을 클릭하면 서로 반대쪽으로 이동한다.
+// 플랫폼마다 다른 것(주소, 식별자, 표시 이름, 후보 등록 방법)만 NAVER_AUTHORS / KAKAO_AUTHORS에 둔다.
 
-async function loadAuthorList() {
-  const registeredEl = document.getElementById("author-registered-chips");
+const NAVER_AUTHORS = {
+  registeredId: "author-registered-chips",
+  allId: "author-all-chips",
+  filterId: "author-candidate-filter",
+  emptyMessage: '선택된 작가가 없습니다. 아래 "사용 가능"에서 눌러 선택하세요. "사용 가능"이 비어 있으면 "수동 실행" 탭의 "작가/태그 동기화"를 눌러보세요.',
+  watched: [],
+  candidates: [], // 네이버 연재중 목록에서 뽑은 이름 후보
+  fetchWatched: () => apiCall("/api/authors/interested"),
+  candidatesUrl: "/api/authors/candidates",
+  nameOf: (a) => a.author_name || a.author_id,
+  labelOf: (a) => `${a.author_name || a.author_id}${a.is_origin ? " (원작)" : ""}`,
+  candidateLabel: (name) => name,
+  enable: (a) => apiCall(`/api/watched-authors/${a.author_id}/enable`, { method: "POST", body: JSON.stringify({ author_name: a.author_name }) }),
+  disable: (a) => apiCall(`/api/watched-authors/${a.author_id}/disable`, { method: "POST", body: JSON.stringify({ author_name: a.author_name }) }),
+  register: (name) => searchAndRegisterAuthor(name),
+};
+
+let kakaoOriginNames = new Set(); // 원작 작가로 나온 적 있는 이름(카카오 목록은 역할을 안 알려줘서 작품 정보에서 모은 것)
+
+function kakaoAuthorLabel(name) {
+  return kakaoOriginNames.has(name) ? `${name} (원작)` : name;
+}
+
+// 카카오는 이름 자체가 식별자다.
+const KAKAO_AUTHORS = {
+  registeredId: "kakao-author-registered-chips",
+  allId: "kakao-author-all-chips",
+  filterId: "kakao-author-candidate-filter",
+  emptyMessage: "등록된 카카오웹툰 작가가 없습니다. 오른쪽 후보에서 골라 등록하세요.",
+  watched: [],
+  candidates: [],
+  fetchWatched: async () => {
+    const [watched, origins] = await Promise.all([
+      apiCall("/api/kakao/watched-authors"),
+      apiCall("/api/kakao/origin-authors").then((names) => new Set(names)).catch(() => new Set()),
+    ]);
+    kakaoOriginNames = origins;
+    return watched;
+  },
+  candidatesUrl: "/api/kakao/authors/candidates",
+  nameOf: (a) => a.author_name,
+  labelOf: (a) => kakaoAuthorLabel(a.author_name),
+  candidateLabel: (name) => kakaoAuthorLabel(name),
+  enable: (a) => apiCall(`/api/kakao/watched-authors/${encodeURIComponent(a.author_id)}/enable`, { method: "POST" }),
+  disable: (a) => apiCall(`/api/kakao/watched-authors/${encodeURIComponent(a.author_id)}/disable`, { method: "POST" }),
+  register: async (name) => {
+    try {
+      await apiCall("/api/kakao/watched-authors", { method: "POST", body: JSON.stringify({ author_name: name }) });
+      loadKakaoAuthorList();
+    } catch (e) {
+      alert(e.message);
+    }
+  },
+};
+
+async function loadAuthorBoard(board) {
+  const registeredEl = document.getElementById(board.registeredId);
   try {
-    watchedAuthorsCache = await apiCall("/api/authors/interested");
+    board.watched = await board.fetchWatched();
   } catch (e) {
     registeredEl.innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
     return;
   }
-  renderRegisteredAuthors();
+  renderSelectedAuthors(board);
 
-  if (authorCandidatesCache.length === 0) {
+  if (board.candidates.length === 0) {
     try {
-      authorCandidatesCache = await apiCall("/api/authors/candidates");
+      board.candidates = await apiCall(board.candidatesUrl);
     } catch (e) {
-      document.getElementById("author-all-chips").innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
+      document.getElementById(board.allId).innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
       return;
     }
   }
-  renderAllAuthors();
+  renderAvailableAuthors(board);
 }
 
-function renderRegisteredAuthors() {
-  const container = document.getElementById("author-registered-chips");
-  const registered = watchedAuthorsCache.filter((a) => a.enabled);
+function renderSelectedAuthors(board) {
+  const container = document.getElementById(board.registeredId);
+  const registered = board.watched.filter((a) => a.enabled);
   container.innerHTML = "";
   if (registered.length === 0) {
-    container.innerHTML =
-      '<p class="chip-empty-message">선택된 작가가 없습니다. 아래 "사용 가능"에서 눌러 선택하세요. "사용 가능"이 비어 있으면 "수동 실행" 탭의 "작가/태그 동기화"를 눌러보세요.</p>';
+    container.innerHTML = `<p class="chip-empty-message">${board.emptyMessage}</p>`;
     return;
   }
   for (const a of registered) {
     container.appendChild(
-      buildChip(`${a.author_name || a.author_id}${a.is_origin ? " (원작)" : ""}`, true, async () => {
-        await apiCall(`/api/watched-authors/${a.author_id}/disable`, {
-          method: "POST",
-          body: JSON.stringify({ author_name: a.author_name }),
-        });
-        loadAuthorList();
+      buildChip(board.labelOf(a), true, async () => {
+        await board.disable(a);
+        loadAuthorBoard(board);
       })
     );
   }
 }
 
-function renderAllAuthors() {
-  const container = document.getElementById("author-all-chips");
-  const query = document.getElementById("author-candidate-filter").value.trim().toLowerCase();
+function renderAvailableAuthors(board) {
+  const container = document.getElementById(board.allId);
+  const query = document.getElementById(board.filterId).value.trim().toLowerCase();
+  const matches = (name) => !query || name.toLowerCase().includes(query);
 
-  // "사용 가능" = 선택된(enabled) 저자를 뺀 전부. 두 종류를 합친다:
-  //  1) 이미 id를 아는데 비활성 상태인 작가(watchedAuthorsCache, enabled=false) — 클릭하면 바로 등록(검색 불필요)
-  //  2) 아직 등록 자체가 안 된 이름 후보(authorCandidatesCache, 텍스트에서 추출) — 클릭하면 검색해서 등록
-  const disabledKnown = watchedAuthorsCache.filter((a) => !a.enabled);
-  const knownNames = new Set(watchedAuthorsCache.map((a) => a.author_name).filter(Boolean));
-  const enabledNames = new Set(watchedAuthorsCache.filter((a) => a.enabled).map((a) => a.author_name));
+  // "사용 가능" = 선택된(enabled) 작가를 뺀 전부. 두 종류를 합친다:
+  //  1) 이미 등록돼 있지만 꺼 둔 작가 — 클릭하면 바로 선택(검색 불필요). 이 경로가 없으면 한 번 제외한 작가는
+  //     후보에 다시 안 걸리는 한 다시 선택할 방법이 없다.
+  //  2) 아직 등록 자체가 안 된 이름 후보 — 클릭하면 확인 후 신규 등록.
+  const knownNames = new Set(board.watched.map((a) => a.author_name).filter(Boolean));
 
   const items = [];
-  for (const a of disabledKnown) {
-    const label = a.author_name || a.author_id;
-    if (query && !label.toLowerCase().includes(query)) continue;
-    items.push({ label: a.is_origin ? `${label} (원작)` : label, onClick: () => enableKnownAuthor(a) });
+  for (const a of board.watched.filter((w) => !w.enabled)) {
+    if (!matches(board.nameOf(a))) continue;
+    items.push({
+      label: board.labelOf(a),
+      onClick: async () => {
+        await board.enable(a);
+        loadAuthorBoard(board);
+      },
+    });
   }
-  for (const name of authorCandidatesCache) {
-    if (enabledNames.has(name) || knownNames.has(name)) continue; // 이미 위에서 다뤄졌거나 이미 선택된 이름은 중복 표시 안 함
-    if (query && !name.toLowerCase().includes(query)) continue;
-    items.push({ label: name, onClick: () => searchAndRegisterAuthor(name) });
+  for (const name of board.candidates) {
+    if (knownNames.has(name) || !matches(name)) continue; // 이미 선택됐거나 위에서 다룬 이름은 중복 표시 안 함
+    items.push({ label: board.candidateLabel(name), onClick: () => board.register(name) });
   }
 
   container.innerHTML = "";
@@ -133,12 +187,12 @@ function renderAllAuthors() {
   }
 }
 
-async function enableKnownAuthor(author) {
-  await apiCall(`/api/watched-authors/${author.author_id}/enable`, {
-    method: "POST",
-    body: JSON.stringify({ author_name: author.author_name }),
-  });
-  loadAuthorList();
+async function loadAuthorList() {
+  await loadAuthorBoard(NAVER_AUTHORS);
+}
+
+function renderAllAuthors() {
+  renderAvailableAuthors(NAVER_AUTHORS);
 }
 
 document.getElementById("author-candidate-filter").addEventListener("input", debounce(() => renderAllAuthors(), SEARCH_DEBOUNCE_MS)); // 글자마다 다시 그리지 않고 멈춘 뒤 한 번만
@@ -226,106 +280,14 @@ async function renderAllTags() {
 
 document.getElementById("tag-catalog-search").addEventListener("input", debounce(() => renderAllTags(), SEARCH_DEBOUNCE_MS));
 
-// ── 카카오웹툰 작가 (이름 자체가 식별자 — 네이버와 동일하게 선택됨/사용가능 2단) ──
-
-let kakaoWatchedAuthorsCache = [];
-let kakaoAuthorCandidatesCache = [];
-
-let kakaoOriginNames = new Set(); // 원작 작가로 나온 적 있는 이름(카카오 목록은 역할을 안 알려줘서 작품 정보에서 모은 것)
-
-function kakaoAuthorLabel(name) {
-  return kakaoOriginNames.has(name) ? `${name} (원작)` : name;
-}
+// ── 카카오웹툰 작가 ──
 
 async function loadKakaoAuthorList() {
-  const registeredEl = document.getElementById("kakao-author-registered-chips");
-  try {
-    [kakaoWatchedAuthorsCache, kakaoOriginNames] = await Promise.all([
-      apiCall("/api/kakao/watched-authors"),
-      apiCall("/api/kakao/origin-authors").then((names) => new Set(names)).catch(() => new Set()),
-    ]);
-  } catch (e) {
-    registeredEl.innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
-    return;
-  }
-  renderKakaoRegisteredAuthors();
-
-  if (kakaoAuthorCandidatesCache.length === 0) {
-    try {
-      kakaoAuthorCandidatesCache = await apiCall("/api/kakao/authors/candidates");
-    } catch (e) {
-      document.getElementById("kakao-author-all-chips").innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
-      return;
-    }
-  }
-  renderKakaoAllAuthors();
-}
-
-function renderKakaoRegisteredAuthors() {
-  const container = document.getElementById("kakao-author-registered-chips");
-  const registered = kakaoWatchedAuthorsCache.filter((a) => a.enabled);
-  container.innerHTML = "";
-  if (registered.length === 0) {
-    container.innerHTML = '<p class="chip-empty-message">등록된 카카오웹툰 작가가 없습니다. 오른쪽 후보에서 골라 등록하세요.</p>';
-    return;
-  }
-  for (const a of registered) {
-    container.appendChild(
-      buildChip(kakaoAuthorLabel(a.author_name), true, async () => {
-        await apiCall(`/api/kakao/watched-authors/${encodeURIComponent(a.author_id)}/disable`, { method: "POST" });
-        loadKakaoAuthorList();
-      })
-    );
-  }
+  await loadAuthorBoard(KAKAO_AUTHORS);
 }
 
 function renderKakaoAllAuthors() {
-  const container = document.getElementById("kakao-author-all-chips");
-  const query = document.getElementById("kakao-author-candidate-filter").value.trim().toLowerCase();
-
-  // 네이버와 동일한 패턴 — "사용 가능"은 두 종류를 합친다:
-  //  1) 이미 등록했다가 제외한 작가(kakaoWatchedAuthorsCache, enabled=false) — 클릭하면
-  //     바로 재등록(검색 불필요). 이 경로가 없으면 한 번 제외한 카카오 작가는
-  //     후보 캐시에 우연히 다시 안 걸릴 경우 영영 재등록할 방법이 없었다(실제 버그).
-  //  2) 아직 한 번도 등록 안 한 카탈로그 이름 후보 — 클릭하면 검색 확인 후 신규 등록.
-  const disabledKnown = kakaoWatchedAuthorsCache.filter((a) => !a.enabled);
-  const knownNames = new Set(kakaoWatchedAuthorsCache.map((a) => a.author_name).filter(Boolean));
-  const enabledNames = new Set(kakaoWatchedAuthorsCache.filter((a) => a.enabled).map((a) => a.author_name));
-
-  const items = [];
-  for (const a of disabledKnown) {
-    if (query && !a.author_name.toLowerCase().includes(query)) continue;
-    items.push({ label: kakaoAuthorLabel(a.author_name), onClick: () => enableKnownKakaoAuthor(a) });
-  }
-  for (const name of kakaoAuthorCandidatesCache) {
-    if (enabledNames.has(name) || knownNames.has(name)) continue;
-    if (query && !name.toLowerCase().includes(query)) continue;
-    items.push({
-      label: kakaoAuthorLabel(name),
-      onClick: async () => {
-        try {
-          await apiCall("/api/kakao/watched-authors", { method: "POST", body: JSON.stringify({ author_name: name }) });
-          loadKakaoAuthorList();
-        } catch (e) {
-          alert(e.message);
-        }
-      },
-    });
-  }
-
-  container.innerHTML = "";
-  if (items.length === 0) {
-    container.innerHTML = '<p class="chip-empty-message">표시할 후보가 없습니다.</p>';
-    return;
-  }
-  for (const item of items) {
-    container.appendChild(buildChip(item.label, false, item.onClick));
-  }
-}
-
-async function enableKnownKakaoAuthor(author) {
-  await apiCall(`/api/kakao/watched-authors/${encodeURIComponent(author.author_id)}/enable`, { method: "POST" });
-  loadKakaoAuthorList();
+  renderAvailableAuthors(KAKAO_AUTHORS);
 }
 
 document.getElementById("kakao-author-candidate-filter").addEventListener("input", debounce(() => renderKakaoAllAuthors(), SEARCH_DEBOUNCE_MS));
