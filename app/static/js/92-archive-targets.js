@@ -659,15 +659,73 @@ async function refreshBulkMoveJobStatus() {
   }
 }
 
+let archiveHistoryRequest = 0;  // 늦게 도착한 이전 요청의 결과는 버린다
+
+function archiveHistoryFilters() {
+  const params = new URLSearchParams();
+  const values = {
+    status: document.getElementById("archive-history-status").value,
+    search: document.getElementById("archive-history-search").value.trim(),
+    date_from: document.getElementById("archive-history-date-from").value,
+    date_to: document.getElementById("archive-history-date-to").value,
+  };
+  for (const [key, value] of Object.entries(values)) if (value) params.set(key, value);
+  return params;
+}
+
+// 한국 날짜(YYYY-MM-DD) — daysAgo일 전. 아카이빙 이력의 날짜는 모두 한국 시간 기준이다.
+function koreanDate(daysAgo = 0) {
+  return new Date(Date.now() - daysAgo * 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+}
+
+// 보관 기간보다 오래된 기록은 정리되므로, 달력에서는 보관 기간 안의 날짜부터 오늘까지만 고르게 한다. 범위 밖으로 고른 날짜는 범위 안으로 옮긴다.
+// 돌려주는 값: 고른 날짜를 옮겼는지(목록을 다시 불러와야 하는지).
+function applyArchiveHistoryDateLimits(retentionDays) {
+  const earliest = retentionDays > 0 ? koreanDate(retentionDays) : "";
+  let moved = false;
+  for (const id of ["archive-history-date-from", "archive-history-date-to"]) {
+    const input = document.getElementById(id);
+    input.min = earliest;
+    input.max = koreanDate();
+    if (input.value && earliest && input.value < earliest) {
+      input.value = earliest;
+      moved = true;
+    }
+  }
+  const hint = document.getElementById("archive-history-date-hint");
+  hint.classList.toggle("hidden", !earliest);
+  hint.textContent = earliest ? `보관 기간 ${retentionDays}일: ${earliest} 이후 기록만 남습니다` : "";
+  return moved;
+}
+
+function setArchiveHistoryDates(from, to) {
+  document.getElementById("archive-history-date-from").value = from;
+  document.getElementById("archive-history-date-to").value = to;
+  loadArchiveHistory(1);
+}
+
+// 직접 고른 날짜: 보관 기간보다 이르면 범위 안으로, 시작일과 종료일이 뒤바뀌면 방금 고른 쪽에 맞춘다.
+function onArchiveHistoryDateChange(changed) {
+  const from = document.getElementById("archive-history-date-from");
+  const to = document.getElementById("archive-history-date-to");
+  if (changed.value && changed.min && changed.value < changed.min) changed.value = changed.min;
+  if (from.value && to.value && from.value > to.value) (changed === from ? to : from).value = changed.value;
+  loadArchiveHistory(1);
+}
+
 async function loadArchiveHistory(page) {
   loadArchiveHistoryRetentionDays();
   const listContainer = document.getElementById("archive-history-list");
+  const request = ++archiveHistoryRequest;
   listContainer.innerHTML = "";
   try {
-    const status = document.getElementById("archive-history-status").value;
-    const data = await apiCall(`/api/archive/history?page=${page}${status ? `&status=${encodeURIComponent(status)}` : ""}`);
+    const params = archiveHistoryFilters();
+    const filtered = params.toString() !== "";
+    params.set("page", String(page));
+    const data = await apiCall(`/api/archive/history?${params.toString()}`);
+    if (request !== archiveHistoryRequest) return;
     if (data.items.length === 0) {
-      listContainer.innerHTML = "<p>기록이 없습니다.</p>";
+      listContainer.innerHTML = filtered ? "<p>조건에 맞는 기록이 없습니다.</p>" : "<p>기록이 없습니다.</p>";
     }
     for (const item of data.items) {
       const triggerLabel = { periodic: "주기적", manual: "수동", manual_finish: "수동완결", finish_unsubscribe: "완결자동", unsubscribed_all_read: "구독해제 완독", unsubscribed_finished: "구독해제 완결", bulk_move: "일괄이동" }[item.trigger_type] || item.trigger_type;
@@ -701,6 +759,7 @@ async function loadArchiveHistory(page) {
     }
     renderArchiveHistoryPagination(data.page, data.total, data.page_size);
   } catch (e) {
+    if (request !== archiveHistoryRequest) return;
     listContainer.innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
   }
 }
@@ -719,6 +778,13 @@ function renderArchiveHistoryPagination(page, total, pageSize) {
 
 document.getElementById("btn-refresh-archive-history").addEventListener("click", () => loadArchiveHistory(1));
 document.getElementById("archive-history-status").addEventListener("change", () => loadArchiveHistory(1));
+document.getElementById("archive-history-search").addEventListener("input", debounce(() => loadArchiveHistory(1), SEARCH_DEBOUNCE_MS));
+for (const id of ["archive-history-date-from", "archive-history-date-to"]) {
+  document.getElementById(id).addEventListener("change", (event) => onArchiveHistoryDateChange(event.target));
+}
+document.getElementById("btn-archive-history-today").addEventListener("click", () => setArchiveHistoryDates(koreanDate(), koreanDate()));
+document.getElementById("btn-archive-history-yesterday").addEventListener("click", () => setArchiveHistoryDates(koreanDate(1), koreanDate(1)));
+document.getElementById("btn-archive-history-date-clear").addEventListener("click", () => setArchiveHistoryDates("", ""));
 
 document.getElementById("btn-clear-archive-history").addEventListener("click", async () => {
   if (!confirm("아카이빙 이력을 전부 지웁니다 (실제로 옮겨진 파일은 그대로 유지됩니다). 계속할까요?")) return;
@@ -730,6 +796,7 @@ async function loadArchiveHistoryRetentionDays() {
   try {
     const data = await apiCall("/api/archive/history/retention-days");
     document.getElementById("archive-history-retention-days").value = data.retention_days || "";
+    applyArchiveHistoryDateLimits(data.retention_days);
   } catch (e) {
     // 조용히 무시 — 핵심 목록 표시에 지장 없어야 함
   }
@@ -747,6 +814,7 @@ document.getElementById("btn-save-archive-history-retention").addEventListener("
     });
     resultEl.style.color = "";
     resultEl.textContent = days > 0 ? "저장했습니다." : "자동삭제 껐습니다.";
+    if (applyArchiveHistoryDateLimits(days)) loadArchiveHistory(1);
   } catch (e) {
     resultEl.textContent = e.message;
   }

@@ -4,8 +4,10 @@
 import asyncio
 import logging
 import re
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
@@ -34,6 +36,8 @@ from app.api.common import (
 log = logging.getLogger(__name__)
 
 router = APIRouter()
+
+_KST = ZoneInfo("Asia/Seoul")  # 아카이빙 이력의 날짜 기간은 한국 시간 기준
 
 
 def _ensure_local_dest_under_root(archive_root: str, path: str) -> None:
@@ -708,9 +712,22 @@ async def cancel_archive():
     return {"status": "requested"}
 
 
+def _kst_day_start_utc(day: date) -> str:
+    """한국 시간 그 날 0시를 이력에 저장하는 형식(UTC ISO 문자열)으로."""
+    return datetime.combine(day, time.min, tzinfo=_KST).astimezone(timezone.utc).isoformat()
+
+
 @router.get("/archive/history")
-async def get_archive_history(page: int = 1, status: Literal["success", "failed"] | None = None):
-    items, total = await asyncio.to_thread(repository.list_archive_history, page, 30, status)
+async def get_archive_history(
+    page: int = 1, status: Literal["success", "failed"] | None = None, search: str = "",
+    date_from: date | None = None, date_to: date | None = None,
+):
+    """date_from/date_to는 한국 시간 날짜이고 둘 다 그 날을 포함한다(한쪽만 주면 그 날 이후 또는 이전 전부)."""
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=400, detail="시작일이 종료일보다 늦습니다.")
+    since = _kst_day_start_utc(date_from) if date_from else None
+    before = _kst_day_start_utc(date_to + timedelta(days=1)) if date_to else None
+    items, total = await asyncio.to_thread(repository.list_archive_history, page, 30, status, search, since, before)
     return {"items": items, "total": total, "page": page, "page_size": 30}
 
 

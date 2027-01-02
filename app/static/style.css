@@ -996,6 +996,13 @@ input[type="checkbox"]:focus-visible {
   border-radius: 0 0 6px 6px;
 }
 /* 아카이빙 이력의 실패 줄 — 사유 전문(원격/원본 바이트 수 등)을 줄 아래에 바로 보여 준다 */
+/* 실행 이력 검색에 맞은 로그 줄 미리보기(펼치면 전체 로그가 보이므로 감춘다), 아카이빙 이력의 날짜 기간 */
+.job-history-matches { padding: 2px 10px 8px; font-size: 0.85em; overflow-wrap: anywhere; }
+.job-history-entry.expanded .job-history-matches { display: none; }
+.job-history-matches .log-time { margin-right: 6px; color: var(--muted); }
+.toolbar.history-filters > label, .toolbar.history-date-range { align-items: center; align-self: center; }
+.toolbar.history-date-range { align-self: auto; }
+.toolbar.history-date-range input { flex: 0 1 150px; min-width: 0; color: var(--text); background: var(--card); }
 .archive-history-error { color: var(--danger); font-size: 0.85em; padding: 2px 10px 8px; overflow-wrap: anywhere; }
 .job-history-entry.expanded .job-log {
   display: block;

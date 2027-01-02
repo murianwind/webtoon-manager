@@ -46,32 +46,47 @@ def add_job_history(job_name: str, started_at: str, finished_at: str, status: st
         )
 
 
-def list_job_history(limit_per_job: int = 10, trigger_type: str | None = None) -> list[dict]:
-    """실행 이력 — 작업(이름+정기/수동)마다 최근 limit_per_job건씩, 시작 시각 최신순. trigger_type을 주면 그 방식의 기록만."""
+def list_job_history(
+    limit_per_job: int = 10, trigger_type: str | None = None, job_name: str | None = None, status: str | None = None, search: str = "",
+) -> list[dict]:
+    """실행 이력 — 작업(이름+정기/수동)마다 최근 limit_per_job건씩, 시작 시각 최신순.
+
+    trigger_type/job_name/status를 주면 그 조건의 기록만, search를 주면 로그 문장에 그 말이 있는 기록만(대소문자 무시). 작업 종류·결과·검색으로
+    좁혀 볼 때는 limit_per_job 대신 저장해 둔 기록 전부에서 찾는다(최근 10건 밖의 기록을 못 찾는 일이 없게)."""
     _check_trigger(trigger_type, allow_empty=False)
+    needle = search.strip().casefold()
+    if job_name or status or needle:
+        limit_per_job = _JOB_HISTORY_KEEP_PER_JOB
+    filters = [(column, value) for column, value in (("trigger_type", trigger_type), ("job_name", job_name), ("status", status)) if value]
+    conditions = [f"{column} = ?" for column, _ in filters]  # 칼럼 이름은 위에서 고정한 것만
+    params = [value for _, value in filters]
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     with read_lock() as conn:
-        where, params = ("WHERE trigger_type = ?", (trigger_type,)) if trigger_type else ("", ())
         groups = conn.execute(f"SELECT DISTINCT job_name, trigger_type FROM job_history {where}", params).fetchall()
+        group_where = " AND ".join(["job_name = ?", "trigger_type = ?", *conditions])
         results: list[dict] = []
         for group in groups:
             rows = conn.execute(
-                "SELECT * FROM job_history WHERE job_name = ? AND trigger_type = ? ORDER BY started_at DESC LIMIT ?",
-                (group["job_name"], group["trigger_type"], limit_per_job),
+                f"SELECT * FROM job_history WHERE {group_where} ORDER BY started_at DESC LIMIT ?",
+                (group["job_name"], group["trigger_type"], *params, limit_per_job),
             ).fetchall()
-            for r in rows:
-                results.append(
-                    {
-                        "id": r["id"],
-                        "job_name": r["job_name"],
-                        "trigger_type": r["trigger_type"],
-                        "started_at": r["started_at"],
-                        "finished_at": r["finished_at"],
-                        "status": r["status"],
-                        "log": json.loads(r["log"] or "[]"),
-                    }
-                )
+            results.extend(_job_history_row(r) for r in rows)
+    if needle:
+        results = [r for r in results if _log_contains(r["log"], needle)]
     results.sort(key=lambda r: r["started_at"], reverse=True)
     return results
+
+
+def _job_history_row(r) -> dict:
+    return {
+        "id": r["id"], "job_name": r["job_name"], "trigger_type": r["trigger_type"], "started_at": r["started_at"],
+        "finished_at": r["finished_at"], "status": r["status"], "log": json.loads(r["log"] or "[]"),
+    }
+
+
+def _log_contains(log: list[str], needle: str) -> bool:
+    """로그 문장에 needle(casefold된 말)이 있는지 — 줄 앞의 "시각 — "은 빼고 본다. 로그가 JSON(한글은 \\uXXXX)으로 저장돼 SQL LIKE로는 찾을 수 없다."""
+    return any(needle in line.split(" — ", 1)[-1].casefold() for line in log)
 
 
 def delete_job_history_entry(entry_id: int) -> None:

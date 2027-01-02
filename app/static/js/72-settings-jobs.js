@@ -162,15 +162,54 @@ const JOB_NAME_LABEL = { discovery: "신작 스캔", download: "다운로드", m
 
 const JOB_TRIGGER_LABEL = { scheduled: "정기", waitfree: "기다무", manual: "수동" };  // 통합 이력의 실행 방식 표시 — 구분이 없는 옛 기록은 표시하지 않는다
 
+const JOB_HISTORY_MATCH_PREVIEW = 3;  // 검색에 맞는 로그 줄을 기록 아래에 바로 보여 주는 최대 줄 수
+let jobHistoryRequest = 0;  // 늦게 도착한 이전 요청의 결과는 버린다(검색어를 바꾸는 중에 목록이 겹치지 않게)
+
+function jobHistoryFilters() {
+  const params = new URLSearchParams();
+  const values = {
+    trigger_type: document.getElementById("job-history-trigger-filter").value,
+    job_name: document.getElementById("job-history-job-filter").value,
+    status: document.getElementById("job-history-status-filter").value,
+    search: document.getElementById("job-history-search").value.trim(),
+  };
+  for (const [key, value] of Object.entries(values)) if (value) params.set(key, value);
+  return params;
+}
+
+// 로그 한 줄("시각 — 내용")을 화면 조각으로. 내용은 글자로만 넣는다.
+function jobLogLine(line) {
+  const sep = line.indexOf(" — ");
+  const ts = sep >= 0 ? line.slice(0, sep) : "";
+  const msg = sep >= 0 ? line.slice(sep + 3) : line;
+  const timeLabel = ts ? formatKoreanTimeOnly(ts) : "";
+  const isError = /오류|실패/.test(msg);
+  return `<div class="log-line${isError ? " log-error" : ""}"><span class="log-time">${escapeHtml(timeLabel)}</span>${escapeHtml(msg)}</div>`;
+}
+
+// 검색어가 든 로그 줄 미리보기 — 누르지 않고도 결과를 확인할 수 있게.
+function jobHistoryMatches(log, search) {
+  const needle = search.toLowerCase();
+  const matched = log.filter((line) => line.slice(line.indexOf(" — ") < 0 ? 0 : line.indexOf(" — ") + 3).toLowerCase().includes(needle));
+  const box = document.createElement("div");
+  box.className = "job-history-matches";
+  const hidden = matched.length - JOB_HISTORY_MATCH_PREVIEW;
+  box.innerHTML = matched.slice(0, JOB_HISTORY_MATCH_PREVIEW).map(jobLogLine).join("") + (hidden > 0 ? `<div class="log-line">외 ${hidden}줄</div>` : "");
+  return box;
+}
+
 async function loadJobHistory() {
   const container = document.getElementById("job-history-list");
+  const request = ++jobHistoryRequest;
   container.innerHTML = "<p>불러오는 중...</p>";
   try {
-    const trigger = document.getElementById("job-history-trigger-filter").value;
-    const history = await apiCall(trigger ? `/api/jobs/history?trigger_type=${encodeURIComponent(trigger)}` : "/api/jobs/history");
+    const params = jobHistoryFilters();
+    const query = params.toString();
+    const history = await apiCall(query ? `/api/jobs/history?${query}` : "/api/jobs/history");
+    if (request !== jobHistoryRequest) return;
     container.innerHTML = "";
     if (history.length === 0) {
-      container.innerHTML = "<p>아직 실행된 기록이 없습니다.</p>";
+      container.innerHTML = query ? "<p>조건에 맞는 기록이 없습니다.</p>" : "<p>아직 실행된 기록이 없습니다.</p>";
       return;
     }
     for (const entry of history) {
@@ -202,31 +241,31 @@ async function loadJobHistory() {
       summary.addEventListener("click", () => {
         wrap.classList.toggle("expanded");
         if (wrap.classList.contains("expanded") && !logEl.dataset.rendered) {
-          logEl.innerHTML = entry.log
-            .map((line) => {
-              const sep = line.indexOf(" — ");
-              const ts = sep >= 0 ? line.slice(0, sep) : "";
-              const msg = sep >= 0 ? line.slice(sep + 3) : line;
-              const timeLabel = ts ? formatKoreanTimeOnly(ts) : "";
-              const isError = /오류|실패/.test(msg);
-              return `<div class="log-line${isError ? " log-error" : ""}"><span class="log-time">${escapeHtml(timeLabel)}</span>${escapeHtml(msg)}</div>`;
-            })
-            .join("");
+          logEl.innerHTML = entry.log.map(jobLogLine).join("");
           logEl.dataset.rendered = "true";
         }
       });
 
       wrap.appendChild(summary);
+      const search = params.get("search");
+      if (search) wrap.appendChild(jobHistoryMatches(entry.log, search));
       wrap.appendChild(logEl);
       container.appendChild(wrap);
     }
   } catch (e) {
+    if (request !== jobHistoryRequest) return;
     container.innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
   }
 }
 
 document.getElementById("btn-refresh-history").addEventListener("click", loadJobHistory);
-document.getElementById("job-history-trigger-filter").addEventListener("change", loadJobHistory);
+for (const [jobName, label] of Object.entries(JOB_NAME_LABEL)) {
+  document.getElementById("job-history-job-filter").add(new Option(label, jobName));
+}
+for (const id of ["job-history-trigger-filter", "job-history-job-filter", "job-history-status-filter"]) {
+  document.getElementById(id).addEventListener("change", loadJobHistory);
+}
+document.getElementById("job-history-search").addEventListener("input", debounce(loadJobHistory, SEARCH_DEBOUNCE_MS));
 
 document.getElementById("btn-clear-job-history").addEventListener("click", async () => {
   if (!confirm("실행 이력을 전부 지웁니다. 계속할까요?")) return;

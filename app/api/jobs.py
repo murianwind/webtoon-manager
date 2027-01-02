@@ -75,9 +75,13 @@ async def jobs_status():
 
 
 @router.get("/jobs/history")
-async def jobs_history(limit_per_job: int = 10, trigger_type: Literal["scheduled", "manual", "waitfree"] | None = None):
-    """통합 이력 — 정기(스케줄)·기다무 충전 시각으로 돈 실행과 수동 실행이 실제로 돌았는지/성공했는지 나중에 확인할 수 있다. trigger_type으로 정기/기다무/수동만 거를 수 있다."""
-    return await asyncio.to_thread(repository.list_job_history, limit_per_job, trigger_type)
+async def jobs_history(
+    limit_per_job: int = 10, trigger_type: Literal["scheduled", "manual", "waitfree"] | None = None,
+    job_name: str | None = None, status: Literal["success", "error"] | None = None, search: str = "",
+):
+    """통합 이력 — 정기(스케줄)·기다무 충전 시각으로 돈 실행과 수동 실행이 실제로 돌았는지/성공했는지 나중에 확인할 수 있다. trigger_type으로 정기/기다무/수동,
+    job_name으로 작업 종류, status로 결과를 거르고 search로 로그 내용을 찾을 수 있다."""
+    return await asyncio.to_thread(repository.list_job_history, limit_per_job, trigger_type, job_name, status, search)
 
 
 @router.delete("/jobs/history/{entry_id}")

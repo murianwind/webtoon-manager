@@ -188,9 +188,26 @@ def add_archive_history(
         )
 
 
-def list_archive_history(page: int = 1, page_size: int = 30, status: str | None = None) -> tuple[list[dict], int]:
-    """최근 순 목록과 (필터를 건) 전체 개수. status를 주면(success/failed) 그 상태만."""
-    where, params = ("WHERE status = ?", (status,)) if status else ("", ())
+def list_archive_history(
+    page: int = 1, page_size: int = 30, status: str | None = None, search: str = "",
+    since_iso: str | None = None, before_iso: str | None = None,
+) -> tuple[list[dict], int]:
+    """최근 순 목록과 (필터를 건) 전체 개수. status를 주면(success/failed) 그 상태만, search를 주면 작품 이름이나 파일 이름에 그 말이 있는 줄만,
+    since_iso/before_iso를 주면 [since_iso, before_iso) 구간에 남긴 줄만."""
+    conditions, params = [], []
+    if status:
+        conditions.append("status = ?")
+        params.append(status)
+    if search.strip():
+        conditions.append("(title_name LIKE ? ESCAPE '\\' OR file_name LIKE ? ESCAPE '\\')")
+        params.extend([_like_contains(search.strip())] * 2)
+    if since_iso:
+        conditions.append("archived_at >= ?")
+        params.append(since_iso)
+    if before_iso:
+        conditions.append("archived_at < ?")
+        params.append(before_iso)
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     with read_lock() as conn:
         total = conn.execute(f"SELECT COUNT(*) AS c FROM archive_history {where}", params).fetchone()["c"]  # where는 위에서 고정 문자열만 만든다
         rows = conn.execute(
@@ -211,6 +228,12 @@ def list_archive_history(page: int = 1, page_size: int = 30, status: str | None 
         for r in rows
     ]
     return items, total
+
+
+def _like_contains(text: str) -> str:
+    """LIKE에서 text를 글자 그대로 포함하는지 찾는 패턴 — 파일 이름에 흔한 "_"와 "%"가 와일드카드로 읽히지 않게 한다."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
 
 
 def clear_archive_history() -> None:
