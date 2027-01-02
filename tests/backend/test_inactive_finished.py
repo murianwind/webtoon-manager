@@ -8,7 +8,9 @@ import asyncio
 
 import httpx
 
-from app import db, naver_api, repository, tracker
+from app import db, repository
+from app.sites.naver import naver_api
+from app.subscription import tracker
 from app.config import get_settings
 from app.models import TitleInfo
 db.get_connection()

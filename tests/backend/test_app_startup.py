@@ -10,7 +10,11 @@ import os
 
 from starlette.testclient import TestClient
 
-from app import config, db, job_status, kakao_catalog, kakao_records, report_dispatch, repository, waitfree_sync
+from app import config, db, repository
+from app.core import job_status
+from app.catalog import kakao_catalog
+from app.download.kakao import kakao_records, waitfree_sync
+from app.notify import report_dispatch
 db.get_connection()
 import app.main as main
 

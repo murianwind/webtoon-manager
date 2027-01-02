@@ -19,7 +19,8 @@ old.execute("INSERT INTO kakao_seen_titles VALUES ('노경찬', 2155, '관존 �
 old.execute("INSERT INTO kakao_seen_titles VALUES ('노경찬', 88000000, '새번호작품', ?)", (now,))
 old.commit(); old.close()
 
-from app import kakao_api, repository, db
+from app import repository, db
+from app.sites.kakao import kakao_api
 import app.main as m
 
 conn = db.get_connection()  # 앱 시작 시 하는 초기화
@@ -37,7 +38,7 @@ kakao_api.fetch_weekday_catalog = fake_catalog
 async def fake_checked(session, timeout): return await fake_catalog(session, timeout, use_cache=False), True
 kakao_api.fetch_weekday_catalog_checked = fake_checked      # 이전 뒤 시작되는 백그라운드 갱신도 가짜를 쓰게(실제 카카오를 부르지 않도록)
 
-from app import kakao_catalog
+from app.catalog import kakao_catalog
 async def migrate():
     """자동 변환(1회) 함수를 직접 부른다 — force=True는 \"다시 눌러도 안전\"을 확인하려고 플래그를 무시."""
     items = await fake_catalog(None, 1, use_cache=False)
@@ -75,7 +76,7 @@ async def main():
 
         # E) 전체목록: seo_id 없이 나오고, 옮긴 기록의 상태가 붙는다
         # 전체목록은 캐시에서만 읽는다 — 이전(migrate) 뒤 시작된 백그라운드 갱신이 끝난 뒤의 캐시를 읽어 확인한다
-        from app import kakao_catalog
+        from app.catalog import kakao_catalog
         assert await kakao_catalog.refresh() is True                       # 온전한 목록을 받아 캐시를 채운다(이 갱신이 옛 기록 변환도 1회 부른다)
         resp = (await c.get('/api/kakao-list')).json(); lst = resp['items']
         assert resp['refreshing'] is False and resp['refreshed_at'] and resp['version']

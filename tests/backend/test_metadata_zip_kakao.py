@@ -9,9 +9,10 @@ import zipfile
 import aiohttp
 import httpx
 
-from app import comicinfo, db, repository
-from app import kakao_page_download as kp
-from app import kakao_cover
+from app import db, repository
+from app.download import comicinfo
+from app.download.kakao import engine as kp
+from app.download.kakao import kakao_cover
 from fake_kakao_rental_site import JPG, SITE, FakeSession, Site, item
 db.get_connection()
 import app.main as m

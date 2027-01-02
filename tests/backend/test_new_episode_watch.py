@@ -6,9 +6,12 @@
 """
 import asyncio
 
-from app import db, discord_config, discord_notify, naver_api, repository, scheduler, tracker
-from app import kakao_page_download as kp
-from app import new_episode_watch as watch
+from app import db, repository, scheduler
+from app.notify import discord_config, discord_notify
+from app.sites.naver import naver_api
+from app.subscription import tracker
+from app.download.kakao import engine as kp
+from app.subscription import new_episode_watch as watch
 from app.config import get_settings
 from app.models import EpisodeInfo
 db.get_connection()

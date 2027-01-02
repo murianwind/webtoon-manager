@@ -8,7 +8,8 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from app import db, kakao_page_download as kp, kakao_records, repository
+from app import db, repository
+from app.download.kakao import engine as kp, kakao_records
 from app.archiver import _archive_title
 from app.archiver.params import ProgressReport, TitleArchiveJob
 from app.config import get_settings

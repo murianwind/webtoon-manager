@@ -8,14 +8,11 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app import (
-    job_status,
-    kakao_page_download,
-    quick_scan,
-    repository,
-    schedule_config,
-    tracker,
-)
+from app import repository
+from app.core import job_status, schedule_config
+from app.download.kakao import engine as kakao_page_download
+from app.catalog import quick_scan
+from app.subscription import tracker
 from app import scheduler as scheduler_mod
 from app.scheduler import kakao_manual
 from app.scheduler.split_job import JobBusy

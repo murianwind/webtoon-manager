@@ -3,7 +3,8 @@ import asyncio
 
 import discord
 
-from app import db, discord_bot, repository
+from app import db, repository
+from app.notify import discord_bot
 
 db.get_connection()
 

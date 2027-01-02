@@ -4,7 +4,9 @@ import json
 import time
 import httpx
 
-from app import db, repository, kakao_api, kakao_catalog as kc, scheduler as sch
+from app import db, repository, scheduler as sch
+from app.sites.kakao import kakao_api
+from app.catalog import kakao_catalog as kc
 db.get_connection()
 import app.main as m
 

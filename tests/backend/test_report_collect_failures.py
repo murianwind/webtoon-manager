@@ -2,7 +2,10 @@
 import asyncio
 from types import SimpleNamespace as NS
 
-from app import daily_plus, db, job_status, kakao_api, naver_api
+from app import db
+from app.sites.naver import daily_plus, naver_api
+from app.core import job_status
+from app.sites.kakao import kakao_api
 from app.config import get_settings
 db.get_connection()
 from app.scheduler import report_sections as rs

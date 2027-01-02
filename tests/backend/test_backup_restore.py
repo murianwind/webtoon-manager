@@ -5,10 +5,15 @@ from pathlib import Path
 
 import httpx
 
-from app import (backup_restore, db, discord_config, download_roots, kakao_catalog, kakao_page_auth as auth, kakao_page_download as kp,
-                 repository, schedule_config, scheduler as scheduler_mod)
+from app import db, repository, scheduler as scheduler_mod
+from app.core import backup_restore, schedule_config
+from app.notify import discord_config
+from app.download import download_roots
+from app.catalog import kakao_catalog
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import engine as kp
 from app.config import get_settings
-from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
+from app.core.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 db.get_connection()
 import app.main as m
 

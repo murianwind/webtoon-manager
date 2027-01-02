@@ -2,7 +2,9 @@
 백업에 넣지 않고, 복원해도 지금 값을 지우거나 바꾸지 않으며, 백업 파일 안에 들어 있어도 무시한다. 새 환경이면 다시 입력할 항목으로 알려 준다."""
 import json
 
-from app import backup_restore, db, repository, viewer_scan
+from app import db, repository
+from app.core import backup_restore
+from app.viewer import viewer_scan
 from app.config import get_settings
 db.get_connection()
 

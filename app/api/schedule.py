@@ -7,9 +7,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, field_validator
 
-from app import (
-    schedule_config,
-)
+from app.core import schedule_config
 from app import scheduler as scheduler_mod
 
 

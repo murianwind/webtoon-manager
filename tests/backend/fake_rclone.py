@@ -6,7 +6,7 @@
 import os
 from pathlib import Path
 
-from app import rclone_client
+from app.archiver import rclone_client
 
 
 def _join(path: str, name: str = "") -> str:

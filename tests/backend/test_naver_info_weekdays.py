@@ -8,7 +8,10 @@ import asyncio
 import json
 from pathlib import Path
 
-from app import db, naver_api, repository, tracker, weekdays
+from app import db, repository
+from app.sites.naver import naver_api
+from app.subscription import tracker
+from app.catalog import weekdays
 from app.config import get_settings
 from app.models import TitleInfo, TitlePage
 db.get_connection()

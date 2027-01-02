@@ -6,8 +6,8 @@ from pathlib import Path
 
 from app import db
 db.get_connection()
-from app import kakao_page_download as kp
-from app import kakao_cover
+from app.download.kakao import engine as kp
+from app.download.kakao import kakao_cover
 from fake_kakao_rental_site import JPG, R, Site, item
 
 _orig = asyncio.sleep
@@ -18,7 +18,7 @@ kakao_cover.fetch_official_cover_bytes = lambda sid, **k: JPG
 logs = []
 class Capture(logging.Handler):
     def emit(self, record): logs.append(record.getMessage())
-logging.getLogger("app.kakao_page_download").addHandler(Capture()); logging.getLogger("app.kakao_page_download").setLevel(logging.WARNING)
+logging.getLogger("app.download.kakao.engine").addHandler(Capture()); logging.getLogger("app.download.kakao.engine").setLevel(logging.WARNING)
 EPISODE = kp.Episode(product_id=15, title="t", number=15, subtitle="14화", is_free=False, accessible=True, page_count=1, hidden=False)
 
 

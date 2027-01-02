@@ -2,7 +2,12 @@
 import asyncio
 from types import SimpleNamespace as NS
 
-from app import db, repository, tracker, job_status, kakao_api, kakao_page_download, discord_notify
+from app import db, repository
+from app.subscription import tracker
+from app.core import job_status
+from app.sites.kakao import kakao_api
+from app.download.kakao import engine as kakao_page_download
+from app.notify import discord_notify
 from fakes import discord_fake
 
 db.get_connection()

@@ -5,7 +5,10 @@
 import asyncio
 from types import SimpleNamespace as NS
 
-from app import daily_plus, db, discord_notify, naver_api, repository, tracker
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
+from app.notify import discord_notify
+from app.subscription import tracker
 from fakes import discord_fake
 from app.config import get_settings
 db.get_connection()

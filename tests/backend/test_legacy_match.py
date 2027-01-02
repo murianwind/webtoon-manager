@@ -21,8 +21,9 @@ legacy = [
 for tid, t, st in legacy: old.execute("INSERT INTO kakao_webtoons VALUES (?,?,?,?,?,?,?,?)", (tid, t, st, 1 if st == "unsubscribed" else 0, "old", "", now, now))
 old.commit(); old.close()
 
-from app import db, repository, kakao_api
-from app.file_utils import title_key
+from app import db, repository
+from app.sites.kakao import kakao_api
+from app.core.file_utils import title_key
 import app.main as m
 db.get_connection()
 
@@ -79,7 +80,7 @@ class Wrap(Sess):
     async def __aexit__(self, *a): return False
 aiohttp.ClientSession = lambda *a, **k: Wrap()
 
-from app import kakao_catalog
+from app.catalog import kakao_catalog
 async def migrate():
     items = await catalog(None, 1, use_cache=False)
     return await kakao_catalog.migrate_legacy_once(items, force=True)

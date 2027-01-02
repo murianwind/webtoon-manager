@@ -6,7 +6,7 @@
 
 import re
 
-from app.file_utils import remove_forbidden_str
+from app.core.file_utils import remove_forbidden_str
 
 _WORD_RE = re.compile(r"[0-9a-zA-Z가-힣]+")
 _NUMBER_MARK = "0NUMBER0"  # 틀의 {episode_no}/{page_count} 자리 — 파일에서는 아무 숫자나 온다

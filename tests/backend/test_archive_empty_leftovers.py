@@ -6,7 +6,8 @@
 import tempfile
 from pathlib import Path
 
-from app import db, repository, archiver, kakao_cover
+from app import db, repository, archiver
+from app.download.kakao import kakao_cover
 from app.archiver.params import ProgressReport, TitleArchiveJob
 from app.config import get_settings
 from fake_rclone import FakeRclone
@@ -90,7 +91,7 @@ assert moved == 1 and remote(base_dir) == {"0001_1화.zip": 40, "0002_2화.zip":
 print("6) 건너뜀 정책 OK")
 
 # Scenario 7: 크기를 확인하지 못하면(목록 조회 실패) 아무것도 지우지 않는다 — 정리도, 실패 뒤 정리도
-from app import rclone_client
+from app.archiver import rclone_client
 reset(); src = make("묵향", [1, 2]); fake.files[("r", base_dir + "0009_9화.zip")] = b""
 real_purge, real_delete_empty = fake.purge_empty_zip_files, fake.delete_empty_file
 def unknown(*a, **k): raise rclone_client.RcloneError("목록 조회 실패(401)")

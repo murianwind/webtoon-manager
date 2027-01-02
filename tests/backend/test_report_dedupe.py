@@ -5,13 +5,16 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 from fakes import run_manual_report
-from app import db, repository, scheduler, job_status, discord_notify
+from app import db, repository, scheduler
+from app.core import job_status
+from app.notify import discord_notify
 db.get_connection()
-from app import kakao_events, kakao_gifts
+from app.notify import kakao_events
+from app.download.kakao import kakao_gifts
 kakao_events.set_enabled(False)  # 카카오 이벤트·선물 안내는 이 테스트의 관심사가 아니다(메시지 수에 섞이지 않게)
 kakao_gifts.set_enabled(False)
 # 이 테스트는 리포트에 담기는 섹션의 내용/반복 여부를 본다 — 언제 얹히는지(하루 한 번)는 test_list_alert.py/test_list_alert_flow.py가 본다. 그래서 매 묶음에 얹히게 둔다.
-from app import list_alert
+from app.notify import list_alert
 list_alert.should_attach = lambda now: True
 import app.scheduler as _scheduler                                                                                 # 신규 웹툰 수집은 이 테스트의 관심사가 아니라 비워 둔다(실제 네트워크를 부르지 않게)
 async def _no_new_titles(session, settings): return []
@@ -87,7 +90,7 @@ async def main():
     print("6) 테스트 발송 OK (필터/기록 안 함)")
 
     # ── 8. 기억하는 목록은 무한히 커지지 않는다 ──
-    from app import report_seen
+    from app.notify import report_seen
     NAVER[:] = [(str(i), f"작품{i}", 1) for i in range(1000, 1000 + report_seen.MAX_ENTRIES + 50)]
     await report(); import json
     assert len(json.loads(repository.get_setting(report_seen.SETTING_KEY))) <= report_seen.MAX_ENTRIES

@@ -3,10 +3,14 @@
 """
 import asyncio
 
-from app import archiver, db, discord_notify, job_status, rclone_updater, repository, viewer_scan, webtoon_server_client
+from app import archiver, db, repository
+from app.notify import discord_notify
+from app.core import job_status
+from app.archiver import rclone_updater
+from app.viewer import viewer_scan, webtoon_server_client
 db.get_connection()
 import app.scheduler.archive_job as aj
-from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
+from app.core.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from fakes import discord_fake
 
 seen = {}; state = {"update": "rclone 최신", "update_fail": False, "periodic_fail": False, "periodic": 2}

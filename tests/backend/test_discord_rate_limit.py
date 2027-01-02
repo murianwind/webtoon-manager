@@ -1,7 +1,8 @@
-"""긴 알림이 여러 조각으로 나갈 때 디스코드 속도 제한(429)에 걸리면 그 조각만 기다렸다 다시 보낸다(app/discord_notify.py)."""
+"""긴 알림이 여러 조각으로 나갈 때 디스코드 속도 제한(429)에 걸리면 그 조각만 기다렸다 다시 보낸다(app/notify/discord_notify.py)."""
 import asyncio
 
-from app import db, discord_config, discord_notify
+from app import db
+from app.notify import discord_config, discord_notify
 from fakes import AsyncResponse
 
 db.get_connection()

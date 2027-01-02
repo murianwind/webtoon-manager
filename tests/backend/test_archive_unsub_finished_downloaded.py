@@ -11,8 +11,12 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from app import archiver, db, kakao_completion, kakao_cover, naver_api, rclone_client, rclone_updater, repository
-from app import kakao_page_download as kp
+from app import archiver, db, repository
+from app.catalog import kakao_completion
+from app.download.kakao import kakao_cover
+from app.sites.naver import naver_api
+from app.archiver import rclone_client, rclone_updater
+from app.download.kakao import engine as kp
 from app.config import get_settings
 from app.models import EpisodeInfo
 from app.scheduler import archive_job

@@ -4,7 +4,10 @@
 """
 import asyncio
 
-from app import daily_plus, db, discord_config, discord_notify, naver_api, new_episode_watch, repository, scheduler
+from app import db, repository, scheduler
+from app.sites.naver import daily_plus, naver_api
+from app.notify import discord_config, discord_notify
+from app.subscription import new_episode_watch
 from app.config import get_settings
 from app.models import EpisodeInfo, NaverListItem
 db.get_connection()

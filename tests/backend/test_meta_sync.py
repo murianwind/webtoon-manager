@@ -4,7 +4,11 @@ import tempfile
 from pathlib import Path
 import httpx
 
-from app import db, repository, tracker, job_status, kakao_page_download as kp, kakao_cover, naver_api
+from app import db, repository
+from app.subscription import tracker
+from app.core import job_status
+from app.download.kakao import engine as kp, kakao_cover
+from app.sites.naver import naver_api
 db.get_connection()
 import app.main as m
 from app.config import get_settings

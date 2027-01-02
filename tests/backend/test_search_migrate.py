@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import httpx
 
 # ── A. 제목 검색 (kakao_api) ─────────────────────────────────────────────
-from app import kakao_api
+from app.sites.kakao import kakao_api
 kakao_api._REQUEST_INTERVAL_SECONDS = 0
 SAMPLES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "kakao_page_samples.json"), encoding='utf-8'))
 real_search = SAMPLES['search_series']
@@ -77,7 +77,7 @@ async def fake_search(session, titles, timeout):
 kakao_api.fetch_weekday_catalog = fake_catalog
 kakao_api.search_series_by_titles = fake_search
 
-from app import kakao_catalog
+from app.catalog import kakao_catalog
 async def migrate():
     """자동 변환(1회) 함수를 직접 부른다 — force=True는 \"다시 눌러도 안전\"을 확인하려고 플래그를 무시."""
     items = await fake_catalog(None, 1, use_cache=False)

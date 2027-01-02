@@ -9,7 +9,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 
-from app.job_outcome import CONTENT_MARK
+from app.core.job_outcome import CONTENT_MARK
 from app.constants import NAVER_DETAIL_URL_TEMPLATES
 
 

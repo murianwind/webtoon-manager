@@ -8,8 +8,11 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-from app import db, downloader, job_status, manual_download as md, naver_api, repository, scheduler, zipper
-from app.file_utils import EPISODE_INCOMPLETE_MARKER
+from app import db, repository, scheduler
+from app.download.naver import downloader, manual_download as md, zipper
+from app.core import job_status
+from app.sites.naver import naver_api
+from app.core.file_utils import EPISODE_INCOMPLETE_MARKER
 db.get_connection()
 
 

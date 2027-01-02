@@ -12,7 +12,10 @@ from pathlib import Path
 
 import httpx
 
-from app import backup_restore, db, download_roots, kakao_page_download as kp, repository
+from app import db, repository
+from app.core import backup_restore
+from app.download import download_roots
+from app.download.kakao import engine as kp
 from app.config import Settings, get_settings
 db.get_connection()
 import app.main as m

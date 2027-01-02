@@ -1,9 +1,12 @@
-"""카카오페이지 웹툰 이벤트 알림 — 이벤트 목록을 웹툰 전체목록/구독 작품과 대조해서 새로 맞은 이벤트를 디스코드로 알린다(app/kakao_events.py)."""
+"""카카오페이지 웹툰 이벤트 알림 — 이벤트 목록을 웹툰 전체목록/구독 작품과 대조해서 새로 맞은 이벤트를 디스코드로 알린다(app/notify/kakao_events.py)."""
 import asyncio
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from app import db, discord_config, discord_notify, kakao_api, kakao_catalog, kakao_events, report_dispatch, repository
+from app import db, repository
+from app.notify import discord_config, discord_notify, kakao_events, report_dispatch
+from app.sites.kakao import kakao_api
+from app.catalog import kakao_catalog
 from app.scheduler import report_job, report_tick
 from fakes import AsyncResponse, discord_fake
 

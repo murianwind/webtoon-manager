@@ -12,7 +12,9 @@ from pathlib import Path
 
 import httpx
 
-from app import daily_plus, db, naver_api, repository, weekdays
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
+from app.catalog import weekdays
 from app.models import NaverListItem, TitlePage
 from fake_naver_http import FakeResponse, FakeSession
 db.get_connection()
@@ -140,7 +142,7 @@ async def main():
 
         # Scenario 9: 작품 하나의 조회가 예외로 실패해도 나머지는 계속한다(실패한 건 못 알아낸 것으로 기록 → 하루 뒤 재시도).
         # (엔드포인트의 배치 순서(DB 순서)에 기대지 않고 조회 루프를 직접 불러서 결정적으로 만든다)
-        from app import weekday_lookup
+        from app.catalog import weekday_lookup
         if weekday_lookup._task is not None: await weekday_lookup._task                                      # 앞 시나리오의 백그라운드 조회가 끝난 뒤에 시작한다
         for key in (weekdays.LOOKUP_KEY, weekdays.NAVER_MAP_KEY): repository.set_setting(key, None)
         async def half(session, title_id, timeout):

@@ -1,8 +1,10 @@
 """로그 마스킹 — 디스코드 웹훅/봇 토큰 + 카카오페이지의 서명 주소(token/signature/credential)와 로그인 쿠키 값."""
 import json, logging, time
-from app import db, discord_config, kakao_page_auth as auth
+from app import db
+from app.notify import discord_config
+from app.sites.kakao import kakao_page_auth as auth
 db.get_connection()
-from app import log_redaction as lr
+from app.core import log_redaction as lr
 
 def rec(msg, *args):
     return logging.LogRecord("t", logging.WARNING, "f", 1, msg, args, None)

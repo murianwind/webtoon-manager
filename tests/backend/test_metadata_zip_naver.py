@@ -11,9 +11,12 @@ import zipfile
 
 import httpx
 
-from app import comicinfo, db, download_roots, manual_download, metadata_zip, naver_api
+from app import db
+from app.download import comicinfo, download_roots, metadata_zip
+from app.download.naver import manual_download
+from app.sites.naver import naver_api
 from app.config import get_settings
-from app.file_utils import remove_forbidden_str
+from app.core.file_utils import remove_forbidden_str
 from app.models import TitleInfo
 db.get_connection()
 import app.main as m

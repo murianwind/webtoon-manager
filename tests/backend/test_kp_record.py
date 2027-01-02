@@ -5,9 +5,10 @@ from pathlib import Path
 
 import httpx
 
-from app import db, kakao_page_download as kp, kakao_records, repository
+from app import db, repository
+from app.download.kakao import engine as kp, kakao_records
 from app.config import get_settings
-from app.file_utils import remove_forbidden_str_kakao
+from app.core.file_utils import remove_forbidden_str_kakao
 db.get_connection()
 import app.main as m
 

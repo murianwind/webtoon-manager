@@ -6,7 +6,7 @@
 """
 from http.cookies import SimpleCookie
 
-from app import discord_config, discord_notify
+from app.notify import discord_config, discord_notify
 
 
 class AsyncResponse:

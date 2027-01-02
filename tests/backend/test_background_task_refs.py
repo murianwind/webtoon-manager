@@ -3,7 +3,7 @@ https://docs.python.org/3/library/asyncio-task.html#asyncio.create_task"""
 import ast
 from pathlib import Path
 
-# Scenario 1: create_task/ensure_future의 결과를 버리거나 그대로 반환하는 코드가 없다(app/background.py 한 곳만 만든다)
+# Scenario 1: create_task/ensure_future의 결과를 버리거나 그대로 반환하는 코드가 없다(app/core/background.py 한 곳만 만든다)
 ROOT = Path(__file__).resolve().parents[2] / "app"
 loose = []
 for path in ROOT.rglob("*.py"):
@@ -19,7 +19,7 @@ print("1) 버려지는 태스크 없음 OK")
 
 # Scenario 2: 헬퍼는 실행 중에는 참조를 갖고 있다가 끝나면 놓는다
 import asyncio
-from app import background
+from app.core import background
 
 
 async def main():

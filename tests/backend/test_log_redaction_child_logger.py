@@ -4,7 +4,8 @@
 import io
 import logging
 
-from app import db, discord_config
+from app import db
+from app.notify import discord_config
 db.get_connection()
 import app.main as m
 
@@ -20,7 +21,7 @@ discord_config.set_webhook_url("https://discord.com/api/webhooks/1/SECRETHOOK-ab
 
 # Scenario 1: When 앱 모듈의 하위 로거가 비밀값을 남기면 Then 출력에는 가려진 값만 나온다
 logging.getLogger("app.scheduler.naver_download").warning("요청 실패 https://x/y?token=SECRETTOKEN123 웹훅 %s", "https://discord.com/api/webhooks/1/SECRETHOOK-abc")
-logging.getLogger("app.kakao_page_download.client").error("서명 주소 signature=SIGSECRET")
+logging.getLogger("app.download.kakao.engine.client").error("서명 주소 signature=SIGSECRET")
 text = out.getvalue()
 assert "SECRETTOKEN123" not in text and "SECRETHOOK-abc" not in text and "SIGSECRET" not in text, text
 assert "token=***" in text and "signature=***" in text and "요청 실패" in text, text
@@ -56,12 +57,12 @@ assert "TRACESECRET" not in text and "signature=***" in text and "Traceback" in 
 print("4) traceback 마스킹 OK")
 
 # Scenario 5: 비밀 목록을 읽다가 그 안에서 경고 로그를 남겨도(쿠키 복호화 실패 등) 필터가 자기 자신을 다시 부르지 않는다
-from app import log_redaction as lr
+from app.core import log_redaction as lr
 calls = []
 orig = lr._secret_values
 def noisy_secrets():
     calls.append(1)
-    logging.getLogger("app.kakao_page_auth").warning("저장된 쿠키를 읽지 못함 token=INNERSECRET")
+    logging.getLogger("app.sites.kakao.kakao_page_auth").warning("저장된 쿠키를 읽지 못함 token=INNERSECRET")
     return []
 lr._secret_values = noisy_secrets
 out.truncate(0); out.seek(0)

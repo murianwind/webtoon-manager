@@ -8,7 +8,7 @@ from http.cookies import SimpleCookie
 
 from app import db
 db.get_connection()
-from app import kakao_page_download as kp
+from app.download.kakao import engine as kp
 
 
 class R:

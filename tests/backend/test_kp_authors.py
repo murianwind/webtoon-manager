@@ -3,7 +3,9 @@ import asyncio
 import json
 import httpx
 
-from app import db, repository, naver_api, tracker
+from app import db, repository
+from app.sites.naver import naver_api
+from app.subscription import tracker
 db.get_connection()
 import app.main as m
 from app.config import get_settings
@@ -59,7 +61,7 @@ async def t5():
         r = {a["author_id"]: a for a in (await c.get("/api/authors/interested")).json()}
         assert r["3"]["is_origin"] is True and r["3"]["enabled"] is True and r["1"]["is_origin"] is False and r["1"]["enabled"] is False
         # 카카오: 구독하면 정보 탭의 원작자(없으면 글 작가)를 관심 작가로 등록 — 뷰어 서버 설정과 무관
-        from app import kakao_page_download as kpd
+        from app.download.kakao import engine as kpd
         about = {"author_list": [{"name": "글쓴이", "role": "writer"}, {"name": "그린이", "role": "illustrator"}, {"name": "원작가", "role": "original_author"}]}
         async def fake_about(self, series_id): return about
         kpd.KakaoPageClient.fetch_about = fake_about

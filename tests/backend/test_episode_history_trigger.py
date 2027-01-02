@@ -12,10 +12,12 @@ import time
 import aiohttp
 import httpx
 
-from app import db, job_status, repository
-from app import kakao_page_auth as auth
-from app import kakao_page_download as kp
-from app import kakao_cover, scheduler
+from app import db, repository
+from app.core import job_status
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import engine as kp
+from app import scheduler
+from app.download.kakao import kakao_cover
 from app.config import get_settings
 from fake_kakao_rental_site import JPG, SITE, FakeSession, Site, item
 db.get_connection()

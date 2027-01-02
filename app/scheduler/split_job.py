@@ -8,7 +8,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from app import background, job_status
+from app.core import background, job_status
 
 log = logging.getLogger(__name__)
 

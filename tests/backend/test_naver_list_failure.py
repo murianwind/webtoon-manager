@@ -8,7 +8,10 @@ import asyncio
 
 import httpx
 
-from app import db, job_status, manual_download, naver_api, repository
+from app import db, repository
+from app.core import job_status
+from app.download.naver import manual_download
+from app.sites.naver import naver_api
 from app.config import get_settings
 from app.models import TitleInfo
 from app.scheduler import naver_download

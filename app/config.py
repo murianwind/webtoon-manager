@@ -4,7 +4,7 @@
 **환경변수(또는 작업 폴더의 .env)로 바꿀 수 있는 것은 경로 7개뿐이다**(DOWNLOAD_ROOT, WEBTOON_DOWNLOAD_HOST_PATH, ARCHIVE_ROOT, RCLONE_CONFIG_PATH,
 DATABASE_PATH, COOKIE_FILE_PATH, ALLOWED_DOWNLOAD_ROOTS) — README와 docker-compose.yml에 전부 적혀 있고, tests/backend/test_config_options.py가 이 목록과 문서가 어긋나지 않게 검사한다.
 숨겨진 옵션을 두지 않으려고, 나머지 값(요청 간격, 타임아웃, 동시 요청 수, 번호 자릿수, 속도 조절의 기본값)은 환경변수로 읽지 않는 **고정값**이다.
-다운로드 속도(작품당 한 번에 받을 회차, 쉬는 시간)는 설정 화면에서 바꾸고(app/download_pacing.py) 여기 값은 그 기본값이다.
+다운로드 속도(작품당 한 번에 받을 회차, 쉬는 시간)는 설정 화면에서 바꾸고(app/download/download_pacing.py) 여기 값은 그 기본값이다.
 
 디스코드 설정(웹훅/봇토큰/채널ID), 태그 자동추가 목록, 잡 실행 스케줄도 여기(env)에서 관리하지 않는다 — 전부 웹 설정 페이지에서 입력받아 DB(settings/
 watched_tags 테이블)에 저장한다. 이 파일에 남기면 아무도 안 읽는 죽은 값이 되므로 필드 자체를 두지 않는다.

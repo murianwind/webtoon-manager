@@ -2,7 +2,9 @@
 import asyncio
 from types import SimpleNamespace as NS
 
-from app import auto_history, db, repository, tracker, job_status
+from app import db, repository
+from app.core import auto_history, job_status
+from app.subscription import tracker
 
 db.get_connection()
 S = NS(request_timeout_seconds=5, delay_seconds=0, artist_scan_concurrency=2)
@@ -32,7 +34,7 @@ class FakeKakao:
 
 
 async def main():
-    from app import kakao_authors
+    from app.sites.kakao import kakao_authors
     kakao_authors.split_authors = lambda about: ([a["name"] for a in (about or {}).get("authors", [])], [], [])
     kakao_authors.authors_to_register = lambda about: kakao_authors.split_authors(about)[0]
     tracker._store_origin_authors = lambda *a: None

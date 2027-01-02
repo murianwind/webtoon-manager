@@ -3,7 +3,9 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, job_status, kakao_page_download as kp, repository, waitfree_sync
+from app import db, repository
+from app.core import job_status
+from app.download.kakao import engine as kp, waitfree_sync
 from app.scheduler import kakao_download, waitfree_job
 db.get_connection()
 
@@ -97,7 +99,8 @@ print("6) 정기 실행 성공으로 연속 실패 횟수 초기화 OK")
 
 # Scenario 7: 수동 다운로드로 받기에 성공해도 횟수가 초기화된다
 from contextlib import asynccontextmanager
-from app import download_roots, kakao_page_auth
+from app.download import download_roots
+from app.sites.kakao import kakao_page_auth
 from app.api import kakao_download as kakao_download_api
 for _ in range(2):
     tick(NOW)
@@ -115,7 +118,7 @@ class FakeClient:
 
 
 async def fake_selected(client, *, series_id, numbers, **k):
-    from app.kakao_page_download.models import SelectedResult
+    from app.download.kakao.engine.models import SelectedResult
     return SelectedResult(downloaded=list(numbers), downloaded_items=[(n, "") for n in numbers], title="실패작")
 
 
@@ -140,7 +143,7 @@ assert due_ts(601) - NOW == timedelta(minutes=120)
 
 
 async def all_locked(client, *, series_id, numbers, **k):
-    from app.kakao_page_download.models import SelectedResult
+    from app.download.kakao.engine.models import SelectedResult
     return SelectedResult(skipped_locked=list(numbers), title="실패작")
 kp.download_selected = all_locked
 asyncio.run(kakao_download_api._run_kakao_manual_download(601, [9]))

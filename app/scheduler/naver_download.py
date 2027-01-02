@@ -7,13 +7,16 @@ from pathlib import Path
 
 import aiohttp
 
-from app import auto_history, comicinfo, cookie_health, download_pacing, download_roots, job_status, naver_api, repository
+from app import repository
+from app.core import auto_history, job_status
+from app.download import comicinfo, download_pacing, download_roots
+from app.sites.naver import cookie_health, naver_api
 from app.config import Settings
-from app.cookie_loader import get_adult_cookies, get_login_cookies
-from app.downloader import download_single_episode
-from app.file_utils import remove_forbidden_str
-from app.folder_scanner import find_last_downloaded_episode_no
-from app.zipper import ZipEpisodeError, zip_episode_folders
+from app.sites.naver.cookie_loader import get_adult_cookies, get_login_cookies
+from app.download.naver.downloader import download_single_episode
+from app.core.file_utils import remove_forbidden_str
+from app.download.naver.folder_scanner import find_last_downloaded_episode_no
+from app.download.naver.zipper import ZipEpisodeError, zip_episode_folders
 
 @dataclass
 class _NaverDownloadPlan:

@@ -8,11 +8,13 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from app import db, discord_notify, job_status, repository, scheduler
+from app import db, repository, scheduler
+from app.notify import discord_notify
+from app.core import job_status
 db.get_connection()
 import app.main as m
 from app.scheduler import report_job as rj, report_tick
-from app import list_alert
+from app.notify import list_alert
 list_alert.should_attach = lambda now: True          # 정기 발송에도 새 에피소드 수집이 돌게(언제 얹히는지는 test_list_alert*.py가 본다)
 
 snap = lambda name: job_status.snapshot()[name]

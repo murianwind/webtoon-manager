@@ -7,7 +7,10 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, job_status, repository, report_dispatch, viewer_scan, webtoon_server_client
+from app import db, repository
+from app.core import job_status
+from app.notify import report_dispatch
+from app.viewer import viewer_scan, webtoon_server_client
 db.get_connection()
 from app.config import get_settings
 from app.scheduler import archive_job as aj, report_job, report_tick

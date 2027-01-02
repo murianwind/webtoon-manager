@@ -2,7 +2,10 @@
 그리고 카카오 구독해제/제외됨 작품의 완결·서비스 종료 확인(40개씩 묶음으로 끝까지, 카카오 관리를 켰을 때만)."""
 import asyncio
 import httpx
-from app import db, repository, tracker, job_status, kakao_page_download as kp
+from app import db, repository
+from app.subscription import tracker
+from app.core import job_status
+from app.download.kakao import engine as kp
 db.get_connection()
 import app.main as m
 from app.config import get_settings

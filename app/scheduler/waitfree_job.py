@@ -9,7 +9,9 @@
 import logging
 from datetime import datetime, timezone
 
-from app import auto_history, job_status, repository, waitfree_sync
+from app import repository
+from app.core import auto_history, job_status
+from app.download.kakao import waitfree_sync
 from app.config import get_settings
 from app.scheduler.download_job import _download_claimed_platforms, _download_job_lock, waitfree_holds_kakao
 from app.scheduler.kakao_download import _download_kakao_subscriptions

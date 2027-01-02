@@ -9,8 +9,9 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from app import archiver, db, kakao_cover, repository
-from app import kakao_page_download as kp
+from app import archiver, db, repository
+from app.download.kakao import kakao_cover
+from app.download.kakao import engine as kp
 from app.config import get_settings
 
 db.get_connection()

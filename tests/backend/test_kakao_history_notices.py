@@ -1,10 +1,14 @@
-"""카카오 선물 받기·이벤트 알림의 실행 이력(정기/기다무/수동)과 "없음/실패" 디스코드 안내(app/kakao_notices.py)."""
+"""카카오 선물 받기·이벤트 알림의 실행 이력(정기/기다무/수동)과 "없음/실패" 디스코드 안내(app/notify/kakao_notices.py)."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, discord_config, discord_notify, job_status, kakao_events, kakao_gifts, kakao_page_auth, kakao_page_download, repository, waitfree_sync
+from app import db, repository
+from app.notify import discord_config, discord_notify, kakao_events
+from app.core import job_status
+from app.download.kakao import kakao_gifts, engine as kakao_page_download, waitfree_sync
+from app.sites.kakao import kakao_page_auth
 from app.config import get_settings
-from app.kakao_page_download.models import TodayGift
+from app.download.kakao.engine.models import TodayGift
 from app.scheduler import kakao_download, kakao_manual, report_job, waitfree_job
 from fakes import discord_fake
 
@@ -103,7 +107,7 @@ current["login"] = True
 print("3) 로그인 풀림 OK")
 
 # Scenario: 발송하지 않는 시간에는 이력만 남기고, 그 뒤 첫 시도에 보낸다
-from app import report_dispatch
+from app.notify import report_dispatch
 
 reset(); current["gifts"] = []
 real_quiet, report_dispatch.is_quiet = report_dispatch.is_quiet, lambda now: True

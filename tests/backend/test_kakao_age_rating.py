@@ -1,6 +1,6 @@
 """카카오페이지 연령 등급 — 실제 응답의 age_grade는 정수(0/15/19)다. 타입이 바뀌어도(문자열 등) 죽지 않는지도 확인한다."""
 import json, os
-from app import comicinfo
+from app.download import comicinfo
 
 S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "kakao_page_samples.json"), encoding="utf-8"))
 real_item = S["content_product_list"]["result"]["series_item"]

@@ -8,16 +8,13 @@ import aiohttp
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 
-from app import (
-    daily_plus,
-    job_status,
-    manual_download,
-    naver_api,
-    repository,
-)
+from app import repository
+from app.sites.naver import daily_plus, naver_api
+from app.core import job_status
+from app.download.naver import manual_download
 from app.api.common import metadata_zip_response
 from app.config import get_settings
-from app.file_utils import remove_forbidden_str
+from app.core.file_utils import remove_forbidden_str
 
 
 log = logging.getLogger(__name__)

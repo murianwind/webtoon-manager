@@ -1,7 +1,9 @@
 """네이버 완결 알림은 받을 수 있는(무료) 회차를 다 받은 뒤에만 보낸다. 남은 유료 회차가 있으면 알림에 적는다."""
 import asyncio
 
-from app import db, discord_bot, naver_api, repository
+from app import db, repository
+from app.notify import discord_bot
+from app.sites.naver import naver_api
 from app.models import EpisodeInfo
 from app.scheduler import discovery_job
 

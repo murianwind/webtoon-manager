@@ -1,6 +1,7 @@
 """재시작 뒤에도 수동 실행 화면에 "마지막 실행"의 결과와 로그가 남는다 — 메모리 상태가 비어 있을 때(앱 시작) 실행 이력의 가장 최근 줄로 채우고, 다음 실행을 시작하면 지운다.
 이미 실행 중이거나 이번 실행 기록이 있으면 건드리지 않는다. 불러오기만 할 뿐 작업 종료 알림(리포트 등)은 일으키지 않는다."""
-from app import db, job_status, repository
+from app import db, repository
+from app.core import job_status
 db.get_connection()
 import app.main as m
 
@@ -57,7 +58,7 @@ print("4) 이력 읽기 실패해도 계속 OK")
 
 # 5. 앱 시작(lifespan)에서 복원이 불린다 — 실제 서버는 lifespan을 거쳐 시작하므로 여기가 빠지면 화면은 계속 비어 보인다
 from starlette.testclient import TestClient
-from app import kakao_records
+from app.download.kakao import kakao_records
 async def fake_bot(): pass
 m.start_bot, m.stop_bot = fake_bot, fake_bot                                   # 네트워크로 나가는 디스코드 봇은 막는다
 kakao_records.backfill_and_log = lambda settings: None

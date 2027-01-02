@@ -7,7 +7,9 @@ import asyncio
 
 import httpx
 
-from app import db, job_status, new_episode_watch, repository, tracker
+from app import db, repository
+from app.core import job_status
+from app.subscription import new_episode_watch, tracker
 db.get_connection()
 import app.main as m
 from app.scheduler import discovery_job as dj

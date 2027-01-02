@@ -1,6 +1,6 @@
 import os
 import asyncio, json, copy
-from app import kakao_api
+from app.sites.kakao import kakao_api
 
 SAMPLES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "kakao_page_samples.json"), encoding='utf-8'))
 real_day = SAMPLES['landing_dayofweek']

@@ -6,7 +6,8 @@ import time
 
 import httpx
 
-from app import db, kakao_cover
+from app import db
+from app.download.kakao import kakao_cover
 from app.api import kakao_webtoons
 from app.config import get_settings
 db.get_connection()

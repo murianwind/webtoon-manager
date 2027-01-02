@@ -8,11 +8,14 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from app import db, discord_config, discord_notify, job_status, repository, report_dispatch as rd, scheduler, viewer_scan, webtoon_server_client
+from app import db, repository, scheduler
+from app.notify import discord_config, discord_notify, report_dispatch as rd
+from app.core import job_status
+from app.viewer import viewer_scan, webtoon_server_client
 from fakes import discord_fake
 db.get_connection()
 # 이 테스트는 리포트에 담기는 섹션의 내용/반복 여부를 본다 — 언제 얹히는지(하루 한 번)는 test_list_alert.py/test_list_alert_flow.py가 본다. 그래서 매 묶음에 얹히게 둔다.
-from app import list_alert
+from app.notify import list_alert
 list_alert.should_attach = lambda now: True
 import app.scheduler as _scheduler                                                                                 # 신규 웹툰 수집은 이 테스트의 관심사가 아니라 비워 둔다(실제 네트워크를 부르지 않게)
 async def _no_new_titles(session, settings): return []

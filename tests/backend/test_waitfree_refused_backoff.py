@@ -2,7 +2,9 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, job_status, kakao_page_download as kp, repository, waitfree_sync
+from app import db, repository
+from app.core import job_status
+from app.download.kakao import engine as kp, waitfree_sync
 from app.scheduler import waitfree_job
 db.get_connection()
 

@@ -13,7 +13,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from PIL import Image
 
-from app import db, kakao_page_download as kp, repository
+from app import db, repository
+from app.download.kakao import engine as kp
 db.get_connection()
 KROOT = Path(tempfile.mkdtemp()); repository.set_setting(kp.DOWNLOAD_ROOT_SETTING_KEY, str(KROOT))
 
@@ -181,7 +182,7 @@ async def run():
     print("7) 목록 조회마다 키 맵 갱신 OK (옛 키 잔존 없음)")
 
     # ═══ 시나리오 8: 키 길이 24·32바이트(AES-192/256)도 풀린다 ═══
-    from app.kakao_page_download.image_decrypt import decrypt_image
+    from app.download.kakao.engine.image_decrypt import decrypt_image
     for size in (16, 24, 32):
         key = base64.urlsafe_b64encode(os.urandom(size)).decode().rstrip("=")
         assert decrypt_image(encrypt(PLAIN[0], key), key) == PLAIN[0], size

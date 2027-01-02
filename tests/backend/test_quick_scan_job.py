@@ -7,14 +7,16 @@ import asyncio
 import httpx
 from apscheduler.triggers.cron import CronTrigger
 
-from app import db, job_status, quick_scan, repository
+from app import db, repository
+from app.core import job_status
+from app.catalog import quick_scan
 db.get_connection()
 import app.main as m
 import app.api.jobs as jobs_api
 import app.scheduler as scheduler
 from app.scheduler import quick_scan_job as qj
 from app.scheduler.split_job import JobBusy
-from app.quick_scan import ScanStats, Target
+from app.catalog.quick_scan import ScanStats, Target
 
 status = lambda: job_status.snapshot()["quick_scan_manual"]  # 수동 실행의 칸(정기/수동 구분은 test_quick_scan_trigger_split)
 text = lambda: "\n".join(status()["log"])

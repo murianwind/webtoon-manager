@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from app import rclone_client as rc
+from app.archiver import rclone_client as rc
 from app.archiver import transfer
 
 # Scenario 1: 존재 확인 — 시간 초과면 다시 확인하고(최대 3번), 끝내 못 하면 RcloneTimeoutError. 중간에 응답이 오면 그 결과를 쓴다

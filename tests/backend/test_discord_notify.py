@@ -7,7 +7,8 @@ import logging
 
 import aiohttp
 
-from app import db, discord_config, discord_notify, repository
+from app import db, repository
+from app.notify import discord_config, discord_notify
 db.get_connection()
 from fakes import AsyncResponse
 

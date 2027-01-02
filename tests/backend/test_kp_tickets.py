@@ -7,9 +7,10 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 from app import db
 db.get_connection()
-from app import kakao_page_download as kp, comicinfo
-from app import kakao_cover
-from app import kakao_authors
+from app.download.kakao import engine as kp
+from app.download import comicinfo
+from app.download.kakao import kakao_cover
+from app.sites.kakao import kakao_authors
 
 class R:
     def __init__(self, status=200, data=None, body=b"", ctype="application/json"):

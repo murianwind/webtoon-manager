@@ -2,7 +2,10 @@
 import asyncio
 from types import SimpleNamespace as NS
 
-from app import db, repository, scheduler, job_status, comicinfo, naver_api, cookie_health
+from app import db, repository, scheduler
+from app.core import job_status
+from app.download import comicinfo
+from app.sites.naver import naver_api, cookie_health
 db.get_connection()
 
 import tempfile

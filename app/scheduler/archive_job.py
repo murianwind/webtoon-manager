@@ -7,14 +7,19 @@ import logging
 
 import aiohttp
 
-from app import archiver, discord_notify, download_roots, job_status, rclone_updater, repository, retention, viewer_scan, webtoon_server_client
-from app import download_completeness
+from app import archiver, repository
+from app.notify import discord_notify
+from app.download import download_roots
+from app.core import job_status, retention
+from app.archiver import rclone_updater
+from app.viewer import viewer_scan, webtoon_server_client
+from app.download import download_completeness
 from app.archiver import cancel
 from app.archiver.failure_reason import summarize as summarize_failure
 from app.archiver.params import NON_FILE_FAILURE_NAMES
 from app.archiver.title_archive import AllDownloadedProvider, HasEpisodes, ReadNumbersProvider
 from app.config import get_settings
-from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
+from app.core.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 
 log = logging.getLogger(__name__)
 

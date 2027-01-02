@@ -4,8 +4,12 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 import aiohttp
 
-from app import db, repository, kakao_page_auth as auth, kakao_page_download as kp, job_status, scheduler, discord_bot
-from app import kakao_cover
+from app import db, repository, scheduler
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import engine as kp
+from app.core import job_status
+from app.notify import discord_bot
+from app.download.kakao import kakao_cover
 from app.config import get_settings
 db.get_connection()
 

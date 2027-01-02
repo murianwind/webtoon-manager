@@ -12,20 +12,17 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from app import (
-    kakao_completion,
-    kakao_status,
-    kakao_page_download,
-    repository,
-    subscription_history,
-)
-from app import kakao_api
-from app import kakao_catalog
-from app import kakao_cover
+from app import repository
+from app.catalog import kakao_completion, kakao_status
+from app.download.kakao import engine as kakao_page_download
+from app.subscription import subscription_history
+from app.sites.kakao import kakao_api
+from app.catalog import kakao_catalog
+from app.download.kakao import kakao_cover
 from app.config import get_settings
 
-from app import kakao_authors
-from app.kakao_filters import EXCLUDED_MESSAGE, is_excluded_title
+from app.sites.kakao import kakao_authors
+from app.sites.kakao.kakao_filters import EXCLUDED_MESSAGE, is_excluded_title
 from app.api.common import (
     _is_author_auto_register_enabled,
     _render_exclude_confirm_html,

@@ -7,11 +7,13 @@ import shutil
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
 
-from app import kakao_cover, rclone_client, repository
+from app import repository
+from app.download.kakao import kakao_cover
+from app.archiver import rclone_client
 from app.archiver import cancel
 from app.archiver.history_record import record_failed_move
-from app.file_utils import move_file_safely
-from app.zipper import _LEADING_DIGITS_RE
+from app.core.file_utils import move_file_safely
+from app.download.naver.zipper import _LEADING_DIGITS_RE
 
 from app.archiver.naming import (
     _list_episode_files_sorted,

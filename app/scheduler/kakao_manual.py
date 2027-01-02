@@ -8,7 +8,10 @@ from datetime import datetime, timezone
 
 import aiohttp
 
-from app import background, discord_config, job_status, kakao_notices, kakao_page_download, repository
+from app import repository
+from app.core import background, job_status
+from app.notify import discord_config, kakao_notices
+from app.download.kakao import engine as kakao_page_download
 from app.config import get_settings
 from app.scheduler import report_job
 from app.scheduler.kakao_download import claim_gifts_for_active, open_logged_in_client

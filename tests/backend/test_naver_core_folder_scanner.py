@@ -5,7 +5,7 @@ zip 맨 앞 숫자는 끊김 없는 일련번호일 뿐 네이버 회차 번호�
 import tempfile
 from pathlib import Path
 
-from app import folder_scanner
+from app.download.naver import folder_scanner
 from app.models import EpisodeInfo
 
 EPISODES = [EpisodeInfo(1, "1화 시작", False), EpisodeInfo(2, "2화: 두 번째", False), EpisodeInfo(10, "[10화] 열 번째 이야기!", False), EpisodeInfo(11, "11화 마지막", False)]

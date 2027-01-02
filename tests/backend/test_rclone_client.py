@@ -1,4 +1,4 @@
-"""rclone 래퍼(app/rclone_client.py) — rclone 프로그램을 부르는 경계에서 "어떤 명령줄을 만드는지, 결과를 어떻게 읽는지, 실패를 어떻게 다루는지"를 고정한다.
+"""rclone 래퍼(app/archiver/rclone_client.py) — rclone 프로그램을 부르는 경계에서 "어떤 명령줄을 만드는지, 결과를 어떻게 읽는지, 실패를 어떻게 다루는지"를 고정한다.
 subprocess.run을 가짜로 바꿔서 실제 rclone 없이 확인한다(archiver 쪽 테스트는 이 래퍼 위의 FakeRclone을 쓰므로, 명령줄 자체는 여기서만 확인된다).
 """
 import json
@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from app import rclone_client as rc
+from app.archiver import rclone_client as rc
 
 CONFIG = "/cfg/rclone.conf"
 calls = []; outcome = {"stdout": "", "stderr": "", "code": 0, "raise": None}

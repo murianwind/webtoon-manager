@@ -9,7 +9,9 @@ import asyncio
 
 import httpx
 
-from app import db, manual_download, naver_api, repository
+from app import db, repository
+from app.download.naver import manual_download
+from app.sites.naver import naver_api
 from app.models import EpisodeInfo, TitleInfo
 db.get_connection()
 import app.main as m

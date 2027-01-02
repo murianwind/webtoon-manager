@@ -17,12 +17,17 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from app.api.routes import router as api_router
-from app.discord_bot import start_bot, stop_bot
-from app.log_redaction import RedactingFilter
-from app import download_roots, job_status, kakao_catalog, kakao_records, report_dispatch, repository
+from app.notify.discord_bot import start_bot, stop_bot
+from app.core.log_redaction import RedactingFilter
+from app import repository
+from app.download import download_roots
+from app.core import job_status
+from app.catalog import kakao_catalog
+from app.download.kakao import kakao_records
+from app.notify import report_dispatch
 from app.config import get_settings, warn_removed_env_variables
 from app.scheduler import create_scheduler
-from app.tracker import ensure_default_tags_seeded
+from app.subscription.tracker import ensure_default_tags_seeded
 
 
 def _configure_logging() -> None:
@@ -47,7 +52,7 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(job_status.restore_last_runs)  # 재시작해도 수동 실행 화면에 마지막 실행의 결과와 로그가 남게
     await start_bot()
     # rclone 최신화는 이제 컨테이너 시작 시점이 아니라, 아카이빙 잡이 실행될 때마다
-    # 확인한다(app/rclone_updater.py) — "컨테이너를 자주 재시작 안 하니 시작 시점
+    # 확인한다(app/archiver/rclone_updater.py) — "컨테이너를 자주 재시작 안 하니 시작 시점
     # 확인은 사실상 이미지 빌드 시점 고정과 다를 게 없다"는 지적을 반영해 변경.
     # 받은 회차 기록이 없는 카카오 작품은 폴더와 아카이빙 이력으로 한 번 만들어 둔다 — 스케줄이 돌기 전에(아카이빙이 먼저 폴더를 비우기 전에) 끝낸다.
     # 실패해도 시작을 막지 않는다(첫 자동 다운로드 때 같은 방식으로 만든다).

@@ -7,7 +7,8 @@ from pathlib import Path
 
 import httpx
 
-from app import db, repository, rclone_client
+from app import db, repository
+from app.archiver import rclone_client
 from app.config import get_settings
 db.get_connection()
 import app.main as m

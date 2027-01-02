@@ -4,7 +4,10 @@ import asyncio
 
 import httpx
 
-from app import db, job_outcome, job_status, kakao_events, kakao_notices, new_episode_watch, repository, tracker
+from app import db, repository
+from app.core import job_outcome, job_status
+from app.notify import kakao_events, kakao_notices
+from app.subscription import new_episode_watch, tracker
 from app.scheduler import discovery_job, report_job
 from app.scheduler.report_message import report_log_lines
 

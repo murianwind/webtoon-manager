@@ -3,7 +3,9 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from app import comicinfo, db, kakao_cover
+from app import db
+from app.download import comicinfo
+from app.download.kakao import kakao_cover
 
 db.get_connection()
 

@@ -7,11 +7,15 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 import aiohttp
 
-from app import db, repository, kakao_page_auth as auth, kakao_page_download as kp, job_status, scheduler
-from app import kakao_cover
+from app import db, repository, scheduler
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import engine as kp
+from app.core import job_status
+from app.download.kakao import kakao_cover
 from app.config import get_settings
 db.get_connection()
-from app import kakao_events, kakao_gifts
+from app.notify import kakao_events
+from app.download.kakao import kakao_gifts
 kakao_events.set_enabled(False)  # 카카오 이벤트·선물 안내는 이 테스트의 관심사가 아니다(메시지 수에 섞이지 않게)
 kakao_gifts.set_enabled(False)
 

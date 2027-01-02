@@ -3,7 +3,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from app import zipper
+from app.download.naver import zipper
 
 
 def make_episode(parent, name, files):

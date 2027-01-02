@@ -9,16 +9,11 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, field_validator
 
-from app import (
-    daily_plus,
-    naver_api,
-    naver_list_service,
-    repository,
-    subscription_history,
-    tracker,
-    weekdays,
-)
-from app import background
+from app import repository
+from app.sites.naver import daily_plus, naver_api
+from app.catalog import naver_list_service, weekdays
+from app.subscription import subscription_history, tracker
+from app.core import background
 from app.config import get_settings
 
 from app.api.common import (

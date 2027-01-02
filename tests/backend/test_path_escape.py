@@ -7,7 +7,8 @@ from pathlib import Path
 
 import httpx
 
-from app import db, job_status
+from app import db
+from app.core import job_status
 from app.archiver.transfer import _local_archive_path
 from app.config import get_settings
 db.get_connection()

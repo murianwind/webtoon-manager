@@ -7,7 +7,9 @@ import logging
 import aiohttp
 from fastapi import APIRouter, HTTPException
 
-from app import daily_plus, kakao_api, naver_api, repository
+from app import repository
+from app.sites.naver import daily_plus, naver_api
+from app.sites.kakao import kakao_api
 from app.config import get_settings
 
 log = logging.getLogger(__name__)

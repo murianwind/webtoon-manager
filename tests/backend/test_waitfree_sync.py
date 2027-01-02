@@ -12,7 +12,9 @@ from datetime import datetime, timedelta, timezone
 import aiohttp
 import httpx
 
-from app import db, job_status, kakao_page_download as kp, repository, scheduler, waitfree_sync
+from app import db, repository, scheduler
+from app.core import job_status
+from app.download.kakao import engine as kp, waitfree_sync
 from app.config import get_settings
 from app.scheduler import kakao_download, waitfree_job
 db.get_connection()

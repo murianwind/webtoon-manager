@@ -9,7 +9,8 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from app import db, repository, report_dispatch as rd
+from app import db, repository
+from app.notify import report_dispatch as rd
 db.get_connection()
 import app.main as m
 

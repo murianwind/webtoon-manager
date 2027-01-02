@@ -1,4 +1,4 @@
-"""빠른 상태 스캔 작업 — 수동 실행 버튼, 전체목록 새로고침(범위 지정), 매일 새벽 자동 실행이 같이 쓴다(스캔 자체는 app/quick_scan.py).
+"""빠른 상태 스캔 작업 — 수동 실행 버튼, 전체목록 새로고침(범위 지정), 매일 새벽 자동 실행이 같이 쓴다(스캔 자체는 app/catalog/quick_scan.py).
 
 대상 고르기 → 스캔 → 작업 로그(실행 이력)에 결과를 남긴다. 예전에 화면(기타 탭)에 띄우던 두 문구 — "기타 원인 …"과 "완결 웹툰 N개는 제외됨 목록에 표시하지 않습니다" — 도
 화면 대신 이 로그의 마지막 줄들로 남긴다. 정기(매일 새벽)와 수동은 상태 칸·통합 이력 구분이 따로이고 잠금은 같이 쓴다.
@@ -6,7 +6,8 @@
 import asyncio
 import logging
 
-from app import job_status, quick_scan, weekday_diagnostics
+from app.core import job_status
+from app.catalog import quick_scan, weekday_diagnostics
 from app.config import get_settings
 from app.scheduler.split_job import SplitJob
 

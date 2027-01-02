@@ -5,8 +5,9 @@ RunResult.ticket_needed(실행 요약용): 받을 회차를 다 받았고, 남�
 """
 import asyncio
 
-from app import db, discord_config, discord_notify, repository, scheduler
-from app import kakao_page_download as kp
+from app import db, repository, scheduler
+from app.notify import discord_config, discord_notify
+from app.download.kakao import engine as kp
 db.get_connection()
 
 

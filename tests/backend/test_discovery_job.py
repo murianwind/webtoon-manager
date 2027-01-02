@@ -3,7 +3,12 @@
 """
 import asyncio
 
-from app import db, discord_bot, job_status, kakao_catalog, naver_api, new_episode_watch, repository, tracker
+from app import db, repository
+from app.notify import discord_bot
+from app.core import job_status
+from app.catalog import kakao_catalog
+from app.sites.naver import naver_api
+from app.subscription import new_episode_watch, tracker
 from app.models import EpisodeInfo
 db.get_connection()
 import app.scheduler.discovery_job as dj

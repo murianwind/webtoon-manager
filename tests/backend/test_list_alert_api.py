@@ -4,7 +4,8 @@ import asyncio
 
 import httpx
 
-from app import db, discord_config, list_alert, report_dispatch
+from app import db
+from app.notify import discord_config, list_alert, report_dispatch
 db.get_connection()
 import app.main as m
 

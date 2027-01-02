@@ -1,7 +1,7 @@
 """webtoon_server_client.fetch_read_numbers — 뷰어의 /api/lookup/read-state로 읽은 회차 번호 집합을 얻는다. 어떤 실패든 None."""
 import asyncio
 
-from app import webtoon_server_client as client
+from app.viewer import webtoon_server_client as client
 
 
 from fakes import AsyncResponse

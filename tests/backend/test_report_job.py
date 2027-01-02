@@ -3,7 +3,10 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, repository, scheduler, job_status, discord_notify, webtoon_server_client
+from app import db, repository, scheduler
+from app.core import job_status
+from app.notify import discord_notify
+from app.viewer import webtoon_server_client
 from fakes import discord_fake, run_manual_report
 from app.scheduler.split_job import JobBusy
 db.get_connection()

@@ -8,8 +8,8 @@ from http.cookies import SimpleCookie
 from app import repository, db
 from fakes import discord_fake
 db.get_connection()
-from app import kakao_page_auth as auth
-from app import kakao_page_download as kp
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import engine as kp
 
 # ── 공용 가짜 HTTP ────────────────────────────────────────────────────
 class FakeResp:
