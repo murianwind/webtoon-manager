@@ -2,6 +2,7 @@
 실행 이력("subscription") 한 건으로 남긴다. 네이버/카카오가 같은 문구로 남기도록 문구 만들기는 여기에 모은다."""
 
 from app import job_status, kakao_authors, repository
+from app.author_registry import register_authors
 from app.author_rules import role_label
 from app.auto_history import PLATFORM_CODE
 
@@ -13,11 +14,6 @@ _STATE_LABEL = {
     repository.AUTHOR_ALREADY_ON: "이미 등록됨",
     repository.AUTHOR_USER_DISABLED: "직접 꺼 둔 작가라 켜지 않음",
 }
-
-
-def register_authors(authors: list[tuple[str, str]], enabled: bool, platform: str = "naver") -> list[tuple[str, str]]:
-    """(id, 이름) 작가들을 관심 작가에 올리고 (보일 이름, 상태)를 같은 순서로 돌려준다. 카카오는 이름이 id다."""
-    return [(name or author_id, repository.upsert_watched_author(author_id, name, enabled, platform)) for author_id, name in authors]
 
 
 def describe_registration(label: str, results: list[tuple[str, str]], enabled: bool) -> str:
