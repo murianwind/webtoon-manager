@@ -39,6 +39,7 @@ async def main():
             r = await c.delete(f"{base}/3"); assert r.status_code == 400 and r.json()["detail"] == "구독 중인 웹툰은 완전 삭제할 수 없습니다.", r.text
             assert get(3) is not None
             r = await c.delete(f"{base}/2"); assert r.status_code == 200 and r.json() == {"status": "deleted"} and get(2) is None, r.text
+            add(ident(4), EX); r = await c.delete(f"{base}/4"); assert r.status_code == 200 and r.json() == {"status": "deleted"} and get(4) is None, r.text
             print(f"{base} OK")
 
 
