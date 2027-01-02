@@ -68,6 +68,11 @@ async def main():
     assert hist("3") == [(1, "success"), (2, "failed"), (3, "success"), (4, "success")] and len(state["zips"]) == 3
     print("4) 실패해도 계속 OK")
 
+    # ── 4-1. 받은 회차가 하나도 없으면 정보 파일/커버를 쓰지 않는다(카카오·자동 다운로드와 같은 규칙) ──
+    reset(episodes=[EP(1), EP(2)], fail={1, 2}); s = await run("3", [1, 2]); assert s["status"] == "error" and state["xml"] == [] and state["cover"] == 0
+    reset(episodes=[EP(1, locked=True)]); await run("3", [1]); assert state["xml"] == [], "잠겨서 건너뛴 것만 있으면 받은 것이 없다"
+    print("4-1) 받은 것이 없으면 정보 파일 안 씀 OK")
+
     # ── 5. 구독 중인 작품이면 마지막 회차를 폴더 기준으로 갱신(앞설 때만), 구독 안 한 작품이면 건드리지 않는다 ──
     repository.upsert_new(title_id="10", title="구독작"); repository.update_last_downloaded_no("10", 2)
     reset(episodes=[EP(n) for n in range(1, 6)], folder_last=4); await run("10", [3, 4]); assert repository.get("10").last_downloaded_no == 4
