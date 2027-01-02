@@ -84,15 +84,18 @@ async def kakao_scenarios():
         assert e["status"] == "success" and "[카카오] 작가 없는 작품 — 작가 정보 없음 (글/원작 작가가 없음)" in text(e), text(e)
         print("5) 작가 정보 없음 이력 OK")
 
-        # ── 6. 자동 등록 설정이 꺼져 있으면 등록하지 않았다고 남긴다 ──
+        # ── 6. 자동 등록 설정이 꺼져 있으면 네이버처럼 켜지 않고 "사용 가능"에만 올린다 ──
         repository.set_setting("auto_register_author_on_subscribe", "0")
-        before = {a.author_id for a in repository.list_watched_authors("kakao")}
         ABOUT[6] = kakao_about(("새작가", "writer"))
         await c.post("/api/kakao-webtoons/6/subscribe", json={**KAKAO_BODY, "title": "설정 끈 작품"})
-        assert "[카카오] 설정 끈 작품 — 작가 자동 등록 설정이 꺼져 있어 등록하지 않음" in text(last())
-        assert {a.author_id for a in repository.list_watched_authors("kakao")} == before
+        assert "[카카오] 설정 끈 작품 — 작가 자동 등록 설정이 꺼져 있어 켜지 않고 전체 작가 목록에만 올림: 새작가" in text(last()), text(last())
+        assert {a.author_id: a.enabled for a in repository.list_watched_authors("kakao")}["새작가"] is False
+        # 이미 선택된 작가는 설정이 꺼져 있어도 끄지 않는다
+        ABOUT[7] = kakao_about(("후보원작가", "original_author"))
+        await c.post("/api/kakao-webtoons/7/subscribe", json={**KAKAO_BODY, "title": "선택된 작가 작품"})
+        assert {a.author_id: a.enabled for a in repository.list_watched_authors("kakao")}["후보원작가"] is True
         repository.set_setting("auto_register_author_on_subscribe", None)
-        print("6) 자동 등록 설정 끔 이력 OK")
+        print("6) 자동 등록 설정 끔 → 사용 가능에만 올림 OK")
 
         # ── 7. 제외/구독해제는 구독 이력이 아니다 ──
         count = len(entries())
