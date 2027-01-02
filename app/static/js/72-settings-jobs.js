@@ -163,6 +163,7 @@ const JOB_NAME_LABEL = { discovery: "신작 스캔", download: "다운로드", m
 const JOB_TRIGGER_LABEL = { scheduled: "정기", waitfree: "기다무", manual: "수동" };  // 통합 이력의 실행 방식 표시 — 구분이 없는 옛 기록은 표시하지 않는다
 
 const JOB_HISTORY_MATCH_PREVIEW = 3;  // 검색에 맞는 로그 줄을 기록 아래에 바로 보여 주는 최대 줄 수
+const JOB_HISTORY_CONTENT_PREVIEW = 5;  // "처리 내용: 있음"일 때 보여 주는 최대 줄 수
 let jobHistoryRequest = 0;  // 늦게 도착한 이전 요청의 결과는 버린다(검색어를 바꾸는 중에 목록이 겹치지 않게)
 
 function jobHistoryFilters() {
@@ -171,6 +172,7 @@ function jobHistoryFilters() {
     trigger_type: document.getElementById("job-history-trigger-filter").value,
     job_name: document.getElementById("job-history-job-filter").value,
     status: document.getElementById("job-history-status-filter").value,
+    result: document.getElementById("job-history-result-filter").value,
     search: document.getElementById("job-history-search").value.trim(),
   };
   for (const [key, value] of Object.entries(values)) if (value) params.set(key, value);
@@ -187,15 +189,19 @@ function jobLogLine(line) {
   return `<div class="log-line${isError ? " log-error" : ""}"><span class="log-time">${escapeHtml(timeLabel)}</span>${escapeHtml(msg)}</div>`;
 }
 
-// 검색어가 든 로그 줄 미리보기 — 누르지 않고도 결과를 확인할 수 있게.
-function jobHistoryMatches(log, search) {
-  const needle = search.toLowerCase();
-  const matched = log.filter((line) => line.slice(line.indexOf(" — ") < 0 ? 0 : line.indexOf(" — ") + 3).toLowerCase().includes(needle));
+// 누르지 않고도 확인할 수 있게 기록 아래에 보여 주는 로그 줄 미리보기.
+function jobHistoryPreview(lines, limit) {
   const box = document.createElement("div");
   box.className = "job-history-matches";
-  const hidden = matched.length - JOB_HISTORY_MATCH_PREVIEW;
-  box.innerHTML = matched.slice(0, JOB_HISTORY_MATCH_PREVIEW).map(jobLogLine).join("") + (hidden > 0 ? `<div class="log-line">외 ${hidden}줄</div>` : "");
+  const hidden = lines.length - limit;
+  box.innerHTML = lines.slice(0, limit).map(jobLogLine).join("") + (hidden > 0 ? `<div class="log-line">외 ${hidden}줄</div>` : "");
   return box;
+}
+
+// 검색어가 든 로그 줄(줄 앞의 "시각 — "은 빼고 본다).
+function jobHistoryMatches(log, search) {
+  const needle = search.toLowerCase();
+  return log.filter((line) => line.slice(line.indexOf(" — ") < 0 ? 0 : line.indexOf(" — ") + 3).toLowerCase().includes(needle));
 }
 
 async function loadJobHistory() {
@@ -248,7 +254,8 @@ async function loadJobHistory() {
 
       wrap.appendChild(summary);
       const search = params.get("search");
-      if (search) wrap.appendChild(jobHistoryMatches(entry.log, search));
+      if (search) wrap.appendChild(jobHistoryPreview(jobHistoryMatches(entry.log, search), JOB_HISTORY_MATCH_PREVIEW));
+      else if (params.get("result") === "yes" && entry.highlights.length) wrap.appendChild(jobHistoryPreview(entry.highlights, JOB_HISTORY_CONTENT_PREVIEW));
       wrap.appendChild(logEl);
       container.appendChild(wrap);
     }
@@ -262,7 +269,7 @@ document.getElementById("btn-refresh-history").addEventListener("click", loadJob
 for (const [jobName, label] of Object.entries(JOB_NAME_LABEL)) {
   document.getElementById("job-history-job-filter").add(new Option(label, jobName));
 }
-for (const id of ["job-history-trigger-filter", "job-history-job-filter", "job-history-status-filter"]) {
+for (const id of ["job-history-trigger-filter", "job-history-job-filter", "job-history-status-filter", "job-history-result-filter"]) {
   document.getElementById(id).addEventListener("change", loadJobHistory);
 }
 document.getElementById("job-history-search").addEventListener("input", debounce(loadJobHistory, SEARCH_DEBOUNCE_MS));

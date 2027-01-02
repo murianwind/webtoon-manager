@@ -4,6 +4,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 
+from app import job_outcome
 from app.db import fetchall, read_lock, write_transaction
 
 from app.repository.common import (
@@ -48,6 +49,7 @@ def add_job_history(job_name: str, started_at: str, finished_at: str, status: st
 
 def list_job_history(
     limit_per_job: int = 10, trigger_type: str | None = None, job_name: str | None = None, status: str | None = None, search: str = "",
+    result: str | None = None,
 ) -> list[dict]:
     """실행 이력 — 작업(이름+정기/수동)마다 최근 limit_per_job건씩, 시작 시각 최신순.
 
@@ -55,7 +57,7 @@ def list_job_history(
     좁혀 볼 때는 limit_per_job 대신 저장해 둔 기록 전부에서 찾는다(최근 10건 밖의 기록을 못 찾는 일이 없게)."""
     _check_trigger(trigger_type, allow_empty=False)
     needle = search.strip().casefold()
-    if trigger_type or job_name or status or needle:
+    if trigger_type or job_name or status or needle or result:
         limit_per_job = _JOB_HISTORY_KEEP_PER_JOB
     filters = [(column, value) for column, value in (("trigger_type", trigger_type), ("job_name", job_name), ("status", status)) if value]
     conditions = [f"{column} = ?" for column, _ in filters]  # 칼럼 이름은 위에서 고정한 것만
@@ -73,14 +75,18 @@ def list_job_history(
             results.extend(_job_history_row(r) for r in rows)
     if needle:
         results = [r for r in results if _log_contains(r["log"], needle)]
+    if result:
+        results = [r for r in results if r["result"] == result]
     results.sort(key=lambda r: r["started_at"], reverse=True)
     return results
 
 
 def _job_history_row(r) -> dict:
+    log = json.loads(r["log"] or "[]")
+    result, highlights = job_outcome.classify(r["job_name"], log)
     return {
         "id": r["id"], "job_name": r["job_name"], "trigger_type": r["trigger_type"], "started_at": r["started_at"],
-        "finished_at": r["finished_at"], "status": r["status"], "log": json.loads(r["log"] or "[]"),
+        "finished_at": r["finished_at"], "status": r["status"], "log": log, "result": result, "highlights": highlights,
     }
 
 

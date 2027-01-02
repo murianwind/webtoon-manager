@@ -634,11 +634,11 @@ async def exclude_auto_added_daily_plus(session: aiohttp.ClientSession, settings
     return excluded
 
 
-async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, settings: Settings) -> None:
-    """구독 중인(status=active) 모든 웹툰의 완결/휴재/장르 갱신 + 등록된 작가 신작 자동추가."""
+async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, settings: Settings) -> list[str]:
+    """구독 중인(status=active) 모든 웹툰의 완결/휴재/장르 갱신 + 등록된 작가 신작 자동추가. 새로 추가한 작품의 "- 제목 (`id`)" 줄을 돌려준다."""
     active_webtoons = repository.list_by_status(repository.STATUS_ACTIVE)
     if not active_webtoons:
-        return
+        return []
 
     semaphore = asyncio.Semaphore(settings.artist_scan_concurrency)
     tasks = [
@@ -678,6 +678,7 @@ async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, setting
     if new_entry_lines:
         message = "🆕 **작가 신작 자동 추가**\n" + "\n".join(new_entry_lines)
         await send_webhook_notification(session, message)
+    return new_entry_lines
 
 
 async def discover_titles_for_unlinked_watched_authors(session: aiohttp.ClientSession, settings: Settings) -> list[str]:
@@ -728,8 +729,8 @@ async def discover_titles_for_unlinked_watched_authors(session: aiohttp.ClientSe
     return new_entry_lines
 
 
-async def scan_curation_tags(session: aiohttp.ClientSession, settings: Settings) -> None:
-    """등록된(watched_tags, enabled=1) 태그(큐레이션)에 새로 편입된 완결되지 않은 작품을 자동 구독에 추가한다."""
+async def scan_curation_tags(session: aiohttp.ClientSession, settings: Settings) -> list[str]:
+    """등록된(watched_tags, enabled=1) 태그(큐레이션)에 새로 편입된 완결되지 않은 작품을 자동 구독에 추가한다. 추가한 작품의 줄을 돌려준다."""
     tag_ids = repository.get_enabled_tag_ids()
     new_entry_lines: list[str] = []
     hidden = await daily_plus.current_ids(settings.request_timeout_seconds, session) if tag_ids else set()  # 매일+ 작품은 새로 구독하지 않는다
@@ -777,3 +778,4 @@ async def scan_curation_tags(session: aiohttp.ClientSession, settings: Settings)
     if new_entry_lines:
         message = "🆕 **태그 신작 자동 추가**\n" + "\n".join(new_entry_lines)
         await send_webhook_notification(session, message)
+    return new_entry_lines

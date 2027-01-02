@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import aiohttp
 
-from app import daily_plus, discord_notify, job_status, kakao_page_download, naver_api, repository
+from app import daily_plus, discord_notify, job_outcome, job_status, kakao_page_download, naver_api, repository
 from app.config import Settings
 from app.cookie_loader import get_adult_cookies
 from app.kakao_filters import is_excluded_title
@@ -120,4 +120,5 @@ async def run(session: aiohttp.ClientSession, settings: Settings, job: str = "di
         return 0
     for item in items:
         record_seen(item)
+        job_status.log_line(job, f"{job_outcome.CONTENT_MARK}새 에피소드 알림: [{item.platform}] {item.title} · {item.detail}")
     return len(items)

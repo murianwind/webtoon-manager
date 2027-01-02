@@ -8,7 +8,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from app import daily_schedule, discord_config, discord_notify, job_status, list_alert, report_dispatch, repository
+from app import daily_schedule, discord_config, discord_notify, job_outcome, job_status, list_alert, report_dispatch, repository
 from app.json_setting import JsonSetting
 
 GIFT = "kakao_gift"  # 실행 이력의 작업 이름
@@ -55,11 +55,19 @@ def event_failure(reason: str) -> Outcome:
     return Outcome([f"이벤트 알림 실패: {reason}"], FAILED, reason)
 
 
-def event_outcome(count: int, complete: bool, sent_how: str = "이벤트 알림 발송 완료") -> Outcome:
+def event_content_lines(events: list) -> list[str]:
+    """보낸 이벤트(kakao_events.Event) 한 건에 한 줄 — 실행 이력에서 무엇을 보냈는지 알 수 있게."""
+    return [
+        f"{job_outcome.CONTENT_MARK}[{e.status}] {e.title}{'' if e.event_title == e.title else f' · {e.event_title}'} · {e.caption}"
+        for e in events
+    ]
+
+
+def event_outcome(count: int, complete: bool, sent_how: str = "이벤트 알림 발송 완료", events: list = ()) -> Outcome:
     """보낸 이벤트 수와 빠짐없이 확인했는지를 이력에 남길 모양으로."""
     partial = [] if complete else ["일부 작품 모음을 받지 못했습니다"]
     if count:
-        return Outcome([*partial, f"{sent_how} ({count}건)"], delivered=True)
+        return Outcome([*partial, *event_content_lines(events), f"{sent_how} ({count}건)"], delivered=True)
     if complete:
         return Outcome(["새 이벤트가 없습니다"], NONE)
     return Outcome(partial, FAILED, partial[0])

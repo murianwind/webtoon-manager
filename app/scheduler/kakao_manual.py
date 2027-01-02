@@ -78,13 +78,13 @@ async def _send_events(slot: str) -> None:
         job_status.finish(slot, success=False)
         return
     try:
-        count, complete = await report_job.send_new_events(datetime.now(timezone.utc), slot)
+        events, complete = await report_job.send_new_events(datetime.now(timezone.utc), slot)
     except Exception as e:
         await _tell_event(kakao_notices.event_failure(str(e)))
         raise  # run_guarded가 오류 줄을 남기고 실패로 마무리한다
     if not complete:
         job_status.log_line(slot, "일부 작품 모음을 받지 못했습니다 — 잠시 뒤 다시 눌러 주세요")
-    outcome = kakao_notices.event_outcome(count, complete)
+    outcome = kakao_notices.event_outcome(len(events), complete)
     await _tell_event(outcome)
     job_status.finish(slot, success=outcome.success)
 
