@@ -106,12 +106,17 @@ async def list_watched_authors():
     return [WatchedAuthorOut(author_id=r.author_id, author_name=r.author_name, enabled=r.enabled) for r in rows]
 
 
+async def _set_author(author_id: str, enabled: bool, author_name: str, platform: str = "naver") -> WatchedAuthorOut:
+    """작가를 선택/해제하고 저장된 상태를 돌려준다 — 네이버와 카카오가 같이 쓴다(카카오는 이름이 author_id다)."""
+    await asyncio.to_thread(repository.set_watched_author_enabled, author_id, enabled, author_name, platform)
+    rows = await asyncio.to_thread(repository.list_watched_authors, platform)
+    match = next(r for r in rows if r.author_id == author_id)
+    return WatchedAuthorOut(author_id=match.author_id, author_name=match.author_name, enabled=match.enabled)
+
+
 @router.post("/watched-authors", response_model=WatchedAuthorOut)
 async def add_watched_author(payload: WatchedAuthorIn):
-    await asyncio.to_thread(repository.set_watched_author_enabled, payload.author_id, True, payload.author_name)
-    rows = await asyncio.to_thread(repository.list_watched_authors)
-    match = next(r for r in rows if r.author_id == payload.author_id)
-    return WatchedAuthorOut(author_id=match.author_id, author_name=match.author_name, enabled=match.enabled)
+    return await _set_author(payload.author_id, True, payload.author_name)
 
 
 class AuthorEnableIn(BaseModel):
@@ -121,19 +126,13 @@ class AuthorEnableIn(BaseModel):
 @router.post("/watched-authors/{author_id}/enable", response_model=WatchedAuthorOut)
 async def enable_watched_author(author_id: str, payload: AuthorEnableIn | None = None):
     author_name = payload.author_name if payload else ""
-    await asyncio.to_thread(repository.set_watched_author_enabled, author_id, True, author_name)
-    rows = await asyncio.to_thread(repository.list_watched_authors)
-    match = next(r for r in rows if r.author_id == author_id)
-    return WatchedAuthorOut(author_id=match.author_id, author_name=match.author_name, enabled=match.enabled)
+    return await _set_author(author_id, True, author_name)
 
 
 @router.post("/watched-authors/{author_id}/disable", response_model=WatchedAuthorOut)
 async def disable_watched_author(author_id: str, payload: AuthorEnableIn | None = None):
     author_name = payload.author_name if payload else ""
-    await asyncio.to_thread(repository.set_watched_author_enabled, author_id, False, author_name)
-    rows = await asyncio.to_thread(repository.list_watched_authors)
-    match = next(r for r in rows if r.author_id == author_id)
-    return WatchedAuthorOut(author_id=match.author_id, author_name=match.author_name, enabled=match.enabled)
+    return await _set_author(author_id, False, author_name)
 
 
 @router.delete("/watched-authors/{author_id}")
@@ -178,26 +177,17 @@ async def add_kakao_watched_author(payload: KakaoWatchedAuthorIn):
     if not results:
         raise HTTPException(status_code=404, detail=f"'{payload.author_name}' 이름으로 카카오웹툰에서 작품을 찾지 못했습니다.")
 
-    await asyncio.to_thread(repository.set_watched_author_enabled, payload.author_name, True, payload.author_name, "kakao")
-    rows = await asyncio.to_thread(repository.list_watched_authors, "kakao")
-    match = next(r for r in rows if r.author_id == payload.author_name)
-    return WatchedAuthorOut(author_id=match.author_id, author_name=match.author_name, enabled=match.enabled)
+    return await _set_author(payload.author_name, True, payload.author_name, "kakao")
 
 
 @router.post("/kakao/watched-authors/{author_name}/enable", response_model=WatchedAuthorOut)
 async def enable_kakao_watched_author(author_name: str):
-    await asyncio.to_thread(repository.set_watched_author_enabled, author_name, True, author_name, "kakao")
-    rows = await asyncio.to_thread(repository.list_watched_authors, "kakao")
-    match = next(r for r in rows if r.author_id == author_name)
-    return WatchedAuthorOut(author_id=match.author_id, author_name=match.author_name, enabled=match.enabled)
+    return await _set_author(author_name, True, author_name, "kakao")
 
 
 @router.post("/kakao/watched-authors/{author_name}/disable", response_model=WatchedAuthorOut)
 async def disable_kakao_watched_author(author_name: str):
-    await asyncio.to_thread(repository.set_watched_author_enabled, author_name, False, author_name, "kakao")
-    rows = await asyncio.to_thread(repository.list_watched_authors, "kakao")
-    match = next(r for r in rows if r.author_id == author_name)
-    return WatchedAuthorOut(author_id=match.author_id, author_name=match.author_name, enabled=match.enabled)
+    return await _set_author(author_name, False, author_name, "kakao")
 
 
 @router.delete("/kakao/watched-authors/{author_name}")
