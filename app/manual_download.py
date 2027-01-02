@@ -14,7 +14,7 @@ from pathlib import Path
 
 import aiohttp
 
-from app import download_roots, job_status, naver_api, repository
+from app import auto_history, download_roots, job_status, naver_api, repository
 from app.comicinfo import build_comicinfo_xml, download_cover_image, fetch_cover_image, needs_comicinfo, write_comicinfo_file
 from app.config import Settings
 from app.cookie_loader import get_adult_cookies, get_login_cookies
@@ -131,6 +131,7 @@ async def _refresh_metadata(session: aiohttp.ClientSession, settings: Settings, 
     """작품 폴더를 만들고 info.xml을 갱신한다(커버는 없을 때만 받음 — 수동 다운로드 중에는 기존 동작 그대로)."""
     webtoon_dir.mkdir(parents=True, exist_ok=True)
     write_comicinfo_file(webtoon_dir, info)
+    auto_history.note_metadata("네이버", info.title_name)
     if needs_comicinfo(webtoon_dir):  # 지금은 커버 유무만 확인 — 커버는 없을 때만 받음
         await download_cover_image(session, webtoon_dir, info, settings.request_timeout_seconds)
     job_status.log_line(JOB_NAME, f"[{info.title_name}] info.xml 갱신 / 커버 이미지 확인")
@@ -197,7 +198,8 @@ async def download_selected(title_id: str, episode_nos: list[int], settings: Set
     """고른 회차를 받는다. 어떤 예외가 나도 수동 다운로드 칸을 '실행 중'으로 남기지 않는다 — 남으면 재시작 전까지 네이버/카카오 수동 다운로드가 모두 막힌다."""
     job_status.start(JOB_NAME)
     try:
-        await _download_selected(title_id, episode_nos, settings)
+        with auto_history.collect(job_status.TRIGGER_MANUAL):
+            await _download_selected(title_id, episode_nos, settings)
     except Exception as e:
         log.exception("네이버 수동 다운로드 중 예외")
         job_status.log_line(JOB_NAME, f"예기치 못한 오류: {e}")

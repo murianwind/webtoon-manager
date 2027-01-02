@@ -292,12 +292,15 @@ async def resync_registry():
     완결·서비스 종료를 40개씩 쉬어 가며 끝까지 확인한다."""
     async def _run():
         settings = get_settings()
+        job_status.mark_platform("registry", "naver")
         job_status.log_line("registry", "작가/태그 동기화 시작")
         try:
             async with aiohttp.ClientSession() as session:
                 count = await tracker.resync_registry(session, settings)
+            job_status.log_line("registry", f"{count}개 웹툰 처리 완료")
             kakao_count = None
             if await asyncio.to_thread(repository.get_setting, "kakao_webtoons_enabled") == "1":
+                job_status.mark_platform("registry", "kakao")
                 job_status.log_line("registry", "카카오 작가 동기화 시작")
                 async with kakao_page_download.new_session() as kakao_session:
                     kakao_client = kakao_page_download.client_or_anonymous(kakao_session, settings.request_timeout_seconds)
@@ -306,7 +309,8 @@ async def resync_registry():
                 # 구독해제/제외됨 카카오 작품의 완결·서비스 종료도 같이 확인한다 — 40개씩 쉬어 가며 끝까지(제외됨에서 가릴 대상을 알아내는 일)
                 job_status.log_line("registry", "카카오 구독해제/제외됨 완결·서비스 종료 확인 시작 (40개씩 쉬어 가며 끝까지 확인합니다)")
                 await tracker.refresh_inactive_kakao_status(settings, all_batches=True, progress=lambda message: job_status.log_line("registry", message))
-            job_status.log_line("registry", f"{count}개 웹툰 처리 완료" + ("" if kakao_count is None else f", 카카오 {kakao_count}개 처리 완료"))
+            if kakao_count is not None:
+                job_status.log_line("registry", f"카카오 {kakao_count}개 처리 완료")
             job_status.finish("registry", success=True)
         except Exception as e:
             job_status.log_line("registry", f"오류: {e}")

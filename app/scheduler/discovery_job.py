@@ -6,7 +6,7 @@ import logging
 
 import aiohttp
 
-from app import discord_bot, job_outcome, job_status, kakao_catalog, naver_api, new_episode_watch, repository, tracker
+from app import auto_history, discord_bot, job_outcome, job_status, kakao_catalog, kakao_page_download, naver_api, new_episode_watch, repository, tracker
 from app.config import get_settings
 from app.cookie_loader import get_adult_cookies
 
@@ -84,6 +84,11 @@ async def start_discovery_manual() -> asyncio.Task:
 
 
 async def _run_discovery_job_impl(slot: str = "discovery") -> None:
+    with auto_history.collect(job_status.current_trigger(slot)):  # 바뀐 작가/태그를 플랫폼별 "작가/태그 동기화" 이력으로
+        await _scan(slot)
+
+
+async def _scan(slot: str) -> None:
     """slot: 로그를 남기고 결과를 끝낼 상태 칸(칸의 시작은 부른 쪽이 한다)."""
     settings = get_settings()
     had_error = False
@@ -153,6 +158,19 @@ async def _run_discovery_job_impl(slot: str = "discovery") -> None:
                 had_error = True
                 log.error("카카오 구독해제/제외됨 상태 확인 중 예외: %s", e)
                 job_status.log_line(slot, f"카카오 구독해제/제외됨 상태 확인 오류: {e}")
+
+        if repository.get_setting("kakao_webtoons_enabled") == "1":
+            try:
+                job_status.log_line(slot, "카카오 작가 확인 시작")
+                async with kakao_page_download.new_session() as kakao_session:
+                    kakao_client = kakao_page_download.client_or_anonymous(kakao_session, settings.request_timeout_seconds)
+                    await tracker.refresh_kakao_authors(kakao_client, settings)
+                    kakao_page_download.persist_refreshed_cookies(kakao_client)
+                job_status.log_line(slot, "카카오 작가 확인 완료")
+            except Exception as e:
+                had_error = True
+                log.error("카카오 작가 확인 중 예외: %s", e)
+                job_status.log_line(slot, f"카카오 작가 확인 오류: {e}")
 
         try:
             job_status.log_line(slot, "구독해제 웹툰 새 에피소드 확인 시작")

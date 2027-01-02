@@ -8,7 +8,7 @@ from contextlib import contextmanager
 
 import aiohttp
 
-from app import background, cookie_health, daily_plus, job_status, repository, retention, waitfree_sync
+from app import auto_history, background, cookie_health, daily_plus, job_status, repository, retention, waitfree_sync
 from app.config import get_settings
 from app.scheduler.split_job import JobBusy, run_guarded
 
@@ -73,10 +73,16 @@ async def _run_claimed(platforms: set[str], partial: bool, scheduled: bool) -> N
     try:
         async with _download_job_lock:
             with job_status.download_slot(slot):  # 작품 안쪽에서 남기는 로그도 이 실행의 칸으로 간다
-                await run_guarded(LABEL, slot, lambda slot: _run_download_job_impl(platforms, scheduled, partial, slot))
+                await run_guarded(LABEL, slot, lambda slot: _run_collected(platforms, scheduled, partial, slot))
     finally:
         for platform in platforms:
             _download_claimed_platforms.pop(platform, None)
+
+
+async def _run_collected(platforms: set[str], scheduled: bool, partial: bool, slot: str) -> None:
+    trigger = job_status.TRIGGER_SCHEDULED if scheduled else job_status.TRIGGER_MANUAL
+    with auto_history.collect(trigger):  # 갱신한 정보 파일을 플랫폼별 "메타 동기화" 이력으로
+        await _run_download_job_impl(platforms, scheduled, partial, slot)
 
 
 async def start_download_manual(target: str = "naver") -> asyncio.Task:

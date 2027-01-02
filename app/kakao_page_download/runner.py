@@ -9,7 +9,7 @@ import os
 import zipfile
 from pathlib import Path
 
-from app import comicinfo, kakao_cover, kakao_records, repository, waitfree_sync
+from app import auto_history, comicinfo, kakao_cover, kakao_records, repository, waitfree_sync
 from app.kakao_authors import split_authors
 from app.kakao_filters import EXCLUDED_MESSAGE, is_excluded_title
 from app.metadata_zip import COVER_MISSING, MetadataBundle
@@ -430,6 +430,7 @@ async def write_series_metadata(series_item: dict, series_id: int, folder: Path,
     카카오페이지 공식 표지를 받아 저장한다. 실패해도 다운로드 결과에는 영향을 주지 않는다."""
     try:
         write_info_xml(series_item, series_id, folder, about)
+        auto_history.note_metadata("카카오", series_item.get("title") or str(series_id))
         if not any(folder.glob("cover.*")):
             cover = await asyncio.to_thread(kakao_cover.fetch_official_cover_bytes, str(series_id))
             if cover:

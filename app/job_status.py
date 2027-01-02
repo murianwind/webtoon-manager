@@ -28,6 +28,7 @@ class _JobStatus:
     finished_at: str | None = None
     log: list[str] = field(default_factory=list)
     trigger: str = ""  # 이번 실행의 구분 — start에서 정한다
+    platform_marks: list[tuple[str, int]] = field(default_factory=list)  # (플랫폼, 그 플랫폼 로그가 시작하는 줄) — mark_platform
 
 
 # ── 정기/수동 구분 ──
@@ -95,6 +96,13 @@ def start(job_name: str, trigger: str | None = None) -> None:
         st.finished_at = None
         st.log = []
         st.trigger = trigger or trigger_of(job_name)
+        st.platform_marks = []
+
+
+def mark_platform(job_name: str, platform: str) -> None:
+    """이 뒤의 로그는 platform("naver"/"kakao")의 것 — 끝날 때 플랫폼마다 한 건씩 이력을 남긴다(화면의 진행 로그는 하나 그대로)."""
+    with _lock:
+        _statuses[job_name].platform_marks.append((platform, len(_statuses[job_name].log)))
 
 
 def log_line(job_name: str, line: str) -> None:
@@ -102,7 +110,9 @@ def log_line(job_name: str, line: str) -> None:
         st = _statuses[job_name]
         st.log.append(f"{_now()} — {line}")
         if len(st.log) > _MAX_LOG_LINES:
+            dropped = len(st.log) - _MAX_LOG_LINES
             st.log = st.log[-_MAX_LOG_LINES:]
+            st.platform_marks = [(p, max(0, i - dropped)) for p, i in st.platform_marks]
 
 
 # 다운로드는 안쪽 깊은 곳(네이버/카카오 작품 처리)에서 로그를 남긴다 — 칸 이름을 일일이 넘기지 않고, 지금 도는 실행이 정해 둔 칸으로 가게 한다.
@@ -129,14 +139,14 @@ def log_download(line: str) -> None:
     log_line(_download_slot.get(), line)
 
 
-def record_event(job_name: str, lines: list[str], success: bool = True, trigger: str | None = None) -> None:
+def record_event(job_name: str, lines: list[str], success: bool = True, trigger: str | None = None, platform: str = "") -> None:
     """한 번에 끝나는 일(구독 한 건 등)을 실시간 상태(start/finish)를 거치지 않고 바로 실행 이력 한 건으로 남긴다 —
     같은 이름의 다른 실행이 진행 중이어도 그 로그를 건드리지 않는다."""
     from app import repository  # 순환 import 방지용 지연 import
 
     now = _now()
     try:
-        repository.add_job_history(history_name(job_name), now, now, "success" if success else "error", [f"{now} — {line}" for line in lines], trigger or trigger_of(job_name))
+        repository.add_job_history(history_name(job_name), now, now, "success" if success else "error", [f"{now} — {line}" for line in lines], trigger or trigger_of(job_name), platform=platform)
     except Exception as e:
         log.warning("실행 이력 저장 실패 (%s): %s", job_name, e)
 
@@ -150,6 +160,16 @@ def add_finish_listener(listener) -> None:
         _finish_listeners.append(listener)
 
 
+def _platform_parts(lines: list[str], marks: list[tuple[str, int]], status: str) -> list[tuple[str, list[str], str]]:
+    """(플랫폼, 로그, 결과) 목록. 나눈 표시가 없으면 통째로 한 건. 실패는 멈춘 곳(마지막 플랫폼)에만 남긴다."""
+    if not marks:
+        return [("", lines, status)]
+    starts = [0] + [index for _, index in marks[1:]]
+    ends = starts[1:] + [len(lines)]
+    return [(platform, lines[a:b], status if n == len(marks) - 1 else "success")
+            for n, ((platform, _), a, b) in enumerate(zip(marks, starts, ends))]
+
+
 def finish(job_name: str, success: bool) -> None:
     with _lock:
         st = _statuses[job_name]
@@ -157,13 +177,15 @@ def finish(job_name: str, success: bool) -> None:
         st.finished_at = _now()
         started_at, finished_at, log_copy = st.started_at, st.finished_at, list(st.log)
         trigger = st.trigger or trigger_of(job_name)
+        parts = _platform_parts(log_copy, st.platform_marks, st.status)
 
     # DB 쓰기는 락 밖에서 — repository의 write_transaction이 자체적으로 직렬화하므로
     # job_status의 락을 오래 붙잡을 필요가 없다.
     from app import repository  # 순환 import 방지용 지연 import
 
     try:
-        repository.add_job_history(history_name(job_name), started_at or finished_at, finished_at, st.status, log_copy, trigger)
+        for platform, lines, status in parts:
+            repository.add_job_history(history_name(job_name), started_at or finished_at, finished_at, status, lines, trigger, platform=platform)
     except Exception as e:
         log.warning("실행 이력 저장 실패 (%s): %s", job_name, e)  # 이력 저장 실패가 잡 자체의 실행 결과에 영향을 주면 안 되지만, 흔적은 남긴다
 

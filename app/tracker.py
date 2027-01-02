@@ -19,7 +19,7 @@ from pathlib import Path
 
 import aiohttp
 
-from app import kakao_catalog, kakao_completion, kakao_status, weekdays, daily_plus, download_roots, comicinfo, discord_notify, job_status, kakao_api, kakao_cover, kakao_page_download, naver_api, repository
+from app import auto_history, kakao_catalog, kakao_completion, kakao_status, weekdays, daily_plus, download_roots, comicinfo, discord_notify, job_status, kakao_api, kakao_cover, kakao_page_download, naver_api, repository
 from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from app.config import Settings
 from app.discord_notify import send_webhook_notification
@@ -152,6 +152,27 @@ async def backfill_missing_thumbnails(session: aiohttp.ClientSession, settings: 
     return filled
 
 
+def _update_genres_and_tags(title_id: str, info: TitleInfo) -> None:
+    before = repository.get(title_id)
+    repository.update_genres_and_tags(title_id, info.genres_ko, info.tags)
+    if before is not None:
+        auto_history.note_tags("네이버", before.title, before.tags, info.tags)
+
+
+def _note_author(state: str, enabled: bool, title: str, author_name: str, platform_label: str = "네이버") -> None:
+    if enabled and state in (repository.AUTHOR_ADDED, repository.AUTHOR_ENABLED):
+        auto_history.note_author(platform_label, title, author_name)
+
+
+async def _enrich_and_record_auto_subscription(session: aiohttp.ClientSession, title_id: str, title: str, settings: Settings) -> None:
+    """신작 스캔이 자동 구독한 네이버 작품 — 정보/작가를 채우고 "구독/작가 등록" 이력을 남긴다(카카오 자동 구독과 같다)."""
+    report: list[str] = []
+    success, message = await enrich_one(
+        session, title_id, settings, register_authors_enabled=repository.is_author_auto_register_enabled(), report=report
+    )
+    subscription_history.record("네이버", title, report or [message], success, action="신작 스캔으로 자동 구독", trigger=auto_history.trigger())
+
+
 async def enrich_one(
     session: aiohttp.ClientSession, title_id: str, settings: Settings, register_authors_enabled: bool = True,
     report: list[str] | None = None,
@@ -178,7 +199,7 @@ async def enrich_one(
 
     repository.update_is_adult(title_id, info.is_adult)
     repository.update_thumbnail_url(title_id, info.thumbnail_url)
-    repository.update_genres_and_tags(title_id, info.genres_ko, info.tags)
+    _update_genres_and_tags(title_id, info)
     repository.update_is_paused(title_id, info.is_paused)
     repository.update_is_new(title_id, info.is_new)
     # 연재 요일(작품 정보 API)도 조회 결과로 저장한다 — 요일별 목록에서 빠진 휴재 작품의 요일을 작가/태그 동기화/신작 스캔이 한 번에 채운다(목록에 있으면 목록의 요일이 우선).
@@ -197,6 +218,7 @@ async def enrich_one(
     results = []
     for author_id, author_name in authors_to_register(info):
         state = repository.upsert_watched_author(author_id, author_name, enabled=register_authors_enabled)
+        _note_author(state, register_authors_enabled, info.title_name, author_name or author_id)
         results.append((author_name or author_id, state))
 
     if results:
@@ -586,6 +608,29 @@ async def resync_kakao_registry(client: kakao_page_download.KakaoPageClient, set
     return sum(1 for r in results if r)
 
 
+async def refresh_kakao_authors(client: kakao_page_download.KakaoPageClient, settings: Settings) -> None:
+    """정기 신작 스캔의 카카오 작가 갱신 — 네이버와 같은 규칙: 구독 중인 작품의 작가만 (자동 등록 설정이 켜져 있으면) 관심 작가로 켜고,
+    그 밖의 작품은 전체 작가 목록에만 올린다. 동기화 버튼처럼 40개마다 쉰다. 한 작품이 실패해도 나머지는 계속한다."""
+    auto_register = repository.is_author_auto_register_enabled()
+    for index, row in enumerate(list(repository.get_kakao_webtoons_map().values())):
+        if index and index % kakao_status.LOOKUP_BATCH == 0:
+            await asyncio.sleep(kakao_status.BATCH_REST_SECONDS)
+        try:
+            about = await client.fetch_about(row["title_id"])
+        except Exception as e:
+            log.warning("카카오 작품 정보(series_id=%s) 조회 예외: %s", row["title_id"], e)
+            about = None
+        await asyncio.sleep(settings.delay_seconds)
+        if about is None:
+            continue
+        writers, _, originals = kakao_authors.split_authors(about)
+        repository.set_kakao_authors(row["title_id"], writers, originals)
+        enabled = auto_register and row["status"] == repository.STATUS_ACTIVE
+        for name in kakao_authors.authors_to_register(about):
+            state = repository.upsert_watched_author(name, name, enabled=enabled, platform="kakao")
+            _note_author(state, enabled, row["title"], name, "카카오")
+
+
 def _is_exclusion_without_history(status: str, ever_subscribed: bool) -> bool:
     """제외됨인데 구독한 이력이 없다 — 구독하지 않은 채 "목록제외"로 보낸 작품. 이런 작품은 사용자가 "이건 싫다"고 고른 게 아니라 목록에서 치워 둔 것이라서,
     등록한 작가/태그에 해당하고 완결이 아니면 신작 스캔이 구독한다. 구독 중에 "제외됨으로"를 눌렀거나 구독했다가 제외한 작품(이력 있음)은 다시 구독하지 않는다."""
@@ -620,7 +665,7 @@ async def _add_discovered_titles(
         else:
             repository.upsert_new(title_id=other_title_id, title=other_title_name, added_source=repository.SOURCE_ARTIST)
             display_name = other_title_name
-        await enrich_one(session, other_title_id, settings)  # writer_ids/tags 없이 들어가는 것 방지
+        await _enrich_and_record_auto_subscription(session, other_title_id, other_title_name or other_title_id, settings)  # writer_ids/tags 없이 들어가는 것 방지
         added.append((other_title_id, display_name))
     return added
 
@@ -658,7 +703,7 @@ async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, setting
 
         repository.update_is_adult(title_id, info.is_adult)
         repository.update_thumbnail_url(title_id, info.thumbnail_url)
-        repository.update_genres_and_tags(title_id, info.genres_ko, info.tags)
+        _update_genres_and_tags(title_id, info)
         repository.update_is_paused(title_id, info.is_paused)
         repository.update_is_new(title_id, info.is_new)
 
@@ -670,7 +715,8 @@ async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, setting
 
         # 구독중인 작품의 작가(원작자가 있으면 원작자)는 자동으로 레지스트리에 등록된다 (이미 있으면 enabled는 안 건드림).
         for author_id, author_name in authors_to_register(info):
-            repository.upsert_watched_author(author_id, author_name, enabled=True)
+            state = repository.upsert_watched_author(author_id, author_name, enabled=True)
+            _note_author(state, True, info.title_name, author_name or author_id)
 
         enabled_author_ids = repository.get_enabled_author_ids()
         added = await _add_discovered_titles(session, settings, others, enabled_author_ids)
@@ -770,7 +816,7 @@ async def scan_curation_tags(session: aiohttp.ClientSession, settings: Settings)
                     title=other_title_name,
                     added_source=repository.SOURCE_TAG,
                 )
-            await enrich_one(session, other_title_id, settings)  # writer_ids/tags 없이 들어가는 것 방지
+            await _enrich_and_record_auto_subscription(session, other_title_id, other_title_name or other_title_id, settings)  # writer_ids/tags 없이 들어가는 것 방지
             new_entry_lines.append(
                 f"- {other_title_name} (`{other_title_id}`) [태그: {tag_name}]" + (" — 제외됨에서 구독" if resubscribe else "")
             )

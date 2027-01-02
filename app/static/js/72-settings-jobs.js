@@ -163,6 +163,7 @@ const JOB_NAME_LABEL = { discovery: "신작 스캔", download: "다운로드", m
 const JOB_TRIGGER_LABEL = { scheduled: "정기", waitfree: "기다무", manual: "수동" };  // 통합 이력의 실행 방식 표시 — 구분이 없는 옛 기록은 표시하지 않는다
 
 const JOB_HISTORY_MATCH_PREVIEW = 3;  // 검색에 맞는 로그 줄을 기록 아래에 바로 보여 주는 최대 줄 수
+const JOB_PLATFORM_LABEL = { naver: "네이버", kakao: "카카오" };
 const JOB_HISTORY_CONTENT_PREVIEW = 5;  // "처리 내용: 있음"일 때 보여 주는 최대 줄 수
 let jobHistoryRequest = 0;  // 늦게 도착한 이전 요청의 결과는 버린다(검색어를 바꾸는 중에 목록이 겹치지 않게)
 
@@ -170,6 +171,7 @@ function jobHistoryFilters() {
   const params = new URLSearchParams();
   const values = {
     trigger_type: document.getElementById("job-history-trigger-filter").value,
+    platform: document.getElementById("job-history-platform-filter").value,
     job_name: document.getElementById("job-history-job-filter").value,
     status: document.getElementById("job-history-status-filter").value,
     result: document.getElementById("job-history-result-filter").value,
@@ -227,8 +229,11 @@ async function loadJobHistory() {
       summary.className = "job-history-summary";
       const triggerLabel = JOB_TRIGGER_LABEL[entry.trigger_type];
       const triggerBadge = triggerLabel ? `<span class="badge job-history-trigger trigger-${entry.trigger_type}">${triggerLabel}</span>` : "";
+      const platformLabel = JOB_PLATFORM_LABEL[entry.platform];
+      const platformBadge = platformLabel ? `<span class="badge job-history-platform">${platformLabel}</span>` : "";
       summary.innerHTML = `
         ${triggerBadge}
+        ${platformBadge}
         <span class="job-history-name">${escapeHtml(JOB_NAME_LABEL[entry.job_name] || entry.job_name)}</span>
         <span class="job-history-time">${escapeHtml(startedLabel || "")}</span>
         <span class="badge job-${entry.status}">${escapeHtml(jobStatusLabel(entry.status))}</span>
@@ -269,7 +274,7 @@ document.getElementById("btn-refresh-history").addEventListener("click", loadJob
 for (const [jobName, label] of Object.entries(JOB_NAME_LABEL)) {
   document.getElementById("job-history-job-filter").add(new Option(label, jobName));
 }
-for (const id of ["job-history-trigger-filter", "job-history-job-filter", "job-history-status-filter", "job-history-result-filter"]) {
+for (const id of ["job-history-trigger-filter", "job-history-job-filter", "job-history-status-filter", "job-history-result-filter", "job-history-platform-filter"]) {
   document.getElementById(id).addEventListener("change", loadJobHistory);
 }
 document.getElementById("job-history-search").addEventListener("input", debounce(loadJobHistory, SEARCH_DEBOUNCE_MS));
