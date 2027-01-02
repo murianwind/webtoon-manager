@@ -23,6 +23,7 @@ from urllib.parse import urlparse
 import requests
 
 from app import kakao_api
+from app.cover_file import save_cover
 
 try:
     from PIL import Image
@@ -147,10 +148,7 @@ def replace_cover(webtoon_dir: Path, series_id: int | str, *, timeout: int = 15)
     if jpeg_bytes is None:
         return False
     try:
-        (webtoon_dir / "cover.jpg").write_bytes(jpeg_bytes)
-        for old in webtoon_dir.glob("cover.*"):
-            if old.name != "cover.jpg":
-                old.unlink(missing_ok=True)
+        save_cover(webtoon_dir, ".jpg", jpeg_bytes)
     except OSError as e:
         log.warning("카카오 표지 저장 실패 (%s): %s", webtoon_dir, e)
         return False
