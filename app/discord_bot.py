@@ -11,6 +11,8 @@ REST 폴링 대신 discord.py로 Gateway(웹소켓)에 상시 연결해서 버�
 
 import asyncio
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import discord
 
@@ -18,10 +20,50 @@ from app import discord_config, repository
 
 log = logging.getLogger(__name__)
 
-_CUSTOM_ID_UNSUBSCRIBE_PREFIX = "webtoon_unsubscribe:"
-_CUSTOM_ID_ACKNOWLEDGE_PREFIX = "webtoon_ack:"
-_CUSTOM_ID_KAKAO_UNSUBSCRIBE_PREFIX = "kakao_unsubscribe:"
-_CUSTOM_ID_KAKAO_ACKNOWLEDGE_PREFIX = "kakao_ack:"
+
+def _naver_title(title_id: str) -> str | None:
+    webtoon = repository.get(title_id)
+    return None if webtoon is None else webtoon.title
+
+
+def _kakao_title(series_id: int) -> str | None:
+    webtoon = repository.get_kakao_webtoon(series_id)
+    return None if webtoon is None else webtoon["title"]
+
+
+@dataclass(frozen=True)
+class _ButtonPlatform:
+    """완결 알림 버튼에서 플랫폼마다 다른 부분. 버튼 처리 규칙은 하나다.
+    prefix는 이미 보낸 디스코드 메시지의 버튼에 박혀 있으므로 바꾸지 않는다."""
+
+    unsubscribe_prefix: str
+    ack_prefix: str
+    label: str
+    parse_id: Callable[[str], str | int]
+    title_of: Callable[[str | int], str | None]
+    unsubscribe: Callable[[str | int], None]
+    acknowledge: Callable[[str | int], None]
+
+
+_NAVER = _ButtonPlatform(
+    unsubscribe_prefix="webtoon_unsubscribe:",
+    ack_prefix="webtoon_ack:",
+    label="",
+    parse_id=str,
+    title_of=_naver_title,
+    unsubscribe=lambda title_id: repository.set_status(title_id, repository.STATUS_UNSUBSCRIBED),
+    acknowledge=lambda title_id: repository.acknowledge_finish(title_id),
+)
+_KAKAO = _ButtonPlatform(
+    unsubscribe_prefix="kakao_unsubscribe:",
+    ack_prefix="kakao_ack:",
+    label="[카카오] ",
+    parse_id=int,
+    title_of=_kakao_title,
+    unsubscribe=lambda series_id: repository.set_kakao_webtoon_status(series_id, repository.STATUS_UNSUBSCRIBED),
+    acknowledge=lambda series_id: repository.acknowledge_kakao_finish(series_id),
+)
+_PLATFORMS = {"naver": _NAVER, "kakao": _KAKAO}
 
 _client: "CompletionBotClient | None" = None
 _run_task: asyncio.Task | None = None
@@ -42,16 +84,12 @@ class CompletionBotClient(discord.Client):
         custom_id = (interaction.data or {}).get("custom_id", "")
 
         try:
-            if custom_id.startswith(_CUSTOM_ID_UNSUBSCRIBE_PREFIX):
-                title_id = custom_id[len(_CUSTOM_ID_UNSUBSCRIBE_PREFIX):]
-                await self._handle_unsubscribe(interaction, title_id)
-            elif custom_id.startswith(_CUSTOM_ID_ACKNOWLEDGE_PREFIX):
-                title_id = custom_id[len(_CUSTOM_ID_ACKNOWLEDGE_PREFIX):]
-                await self._handle_acknowledge(interaction, title_id)
-            elif custom_id.startswith(_CUSTOM_ID_KAKAO_UNSUBSCRIBE_PREFIX):
-                await self._handle_kakao(interaction, int(custom_id[len(_CUSTOM_ID_KAKAO_UNSUBSCRIBE_PREFIX):]), unsubscribe=True)
-            elif custom_id.startswith(_CUSTOM_ID_KAKAO_ACKNOWLEDGE_PREFIX):
-                await self._handle_kakao(interaction, int(custom_id[len(_CUSTOM_ID_KAKAO_ACKNOWLEDGE_PREFIX):]), unsubscribe=False)
+            for platform in _PLATFORMS.values():
+                for prefix, unsubscribe in ((platform.unsubscribe_prefix, True), (platform.ack_prefix, False)):
+                    if custom_id.startswith(prefix):
+                        title_id = platform.parse_id(custom_id[len(prefix):])
+                        await self._handle_button(interaction, platform, title_id, unsubscribe=unsubscribe)
+                        return
         except Exception as e:
             # 여기서 안 잡으면 사용자는 "상호작용 실패"만 보고 원인을 알 방법이 없다.
             log.error("완결 확인 버튼 처리 중 예외 (custom_id=%s): %s", custom_id, e)
@@ -61,37 +99,19 @@ class CompletionBotClient(discord.Client):
             except Exception as notify_error:
                 log.warning("오류 안내 메시지 전송도 실패 (custom_id=%s): %s", custom_id, notify_error)  # 알림 시도 자체가 실패해도 봇이 죽으면 안 됨
 
-    async def _handle_unsubscribe(self, interaction: discord.Interaction, title_id: str) -> None:
-        webtoon = await asyncio.to_thread(repository.get, title_id)
-        if webtoon is None:
-            await interaction.response.send_message("이미 처리된 웹툰입니다.", ephemeral=True)
-            return
-        await asyncio.to_thread(repository.set_status, title_id, repository.STATUS_UNSUBSCRIBED)
-        await interaction.response.edit_message(
-            content=f"✅ **{webtoon.title}** 구독해제했습니다.", view=None
-        )
-
-    async def _handle_acknowledge(self, interaction: discord.Interaction, title_id: str) -> None:
-        webtoon = await asyncio.to_thread(repository.get, title_id)
-        if webtoon is None:
-            await interaction.response.send_message("이미 처리된 웹툰입니다.", ephemeral=True)
-            return
-        await asyncio.to_thread(repository.acknowledge_finish, title_id)
-        await interaction.response.edit_message(
-            content=f"🔕 **{webtoon.title}** 완결 알림을 껐습니다 (구독은 유지됩니다).", view=None
-        )
-
-    async def _handle_kakao(self, interaction: discord.Interaction, series_id: int, *, unsubscribe: bool) -> None:
-        webtoon = await asyncio.to_thread(repository.get_kakao_webtoon, series_id)
-        if webtoon is None:
+    async def _handle_button(
+        self, interaction: discord.Interaction, platform: _ButtonPlatform, title_id: str | int, *, unsubscribe: bool
+    ) -> None:
+        title = await asyncio.to_thread(platform.title_of, title_id)
+        if title is None:
             await interaction.response.send_message("이미 처리된 웹툰입니다.", ephemeral=True)
             return
         if unsubscribe:
-            await asyncio.to_thread(repository.set_kakao_webtoon_status, series_id, repository.STATUS_UNSUBSCRIBED)
-            content = f"✅ **[카카오] {webtoon['title']}** 구독해제했습니다."
+            await asyncio.to_thread(platform.unsubscribe, title_id)
+            content = f"✅ **{platform.label}{title}** 구독해제했습니다."
         else:
-            await asyncio.to_thread(repository.acknowledge_kakao_finish, series_id)
-            content = f"🔕 **[카카오] {webtoon['title']}** 완결 알림을 껐습니다 (구독은 유지됩니다)."
+            await asyncio.to_thread(platform.acknowledge, title_id)
+            content = f"🔕 **{platform.label}{title}** 완결 알림을 껐습니다 (구독은 유지됩니다)."
         await interaction.response.edit_message(content=content, view=None)
 
     async def send_completion_prompt(self, title_id: str, title: str, platform: str = "naver", note: str = "") -> None:
@@ -99,18 +119,15 @@ class CompletionBotClient(discord.Client):
         if channel is None:
             channel = await self.fetch_channel(self.notify_channel_id)
 
-        kakao = platform == "kakao"
-        unsubscribe_prefix = _CUSTOM_ID_KAKAO_UNSUBSCRIBE_PREFIX if kakao else _CUSTOM_ID_UNSUBSCRIBE_PREFIX
-        ack_prefix = _CUSTOM_ID_KAKAO_ACKNOWLEDGE_PREFIX if kakao else _CUSTOM_ID_ACKNOWLEDGE_PREFIX
+        buttons = _PLATFORMS.get(platform, _NAVER)
         view = discord.ui.View(timeout=None)
         view.add_item(
-            discord.ui.Button(label="구독해제", style=discord.ButtonStyle.danger, custom_id=f"{unsubscribe_prefix}{title_id}")
+            discord.ui.Button(label="구독해제", style=discord.ButtonStyle.danger, custom_id=f"{buttons.unsubscribe_prefix}{title_id}")
         )
         view.add_item(
-            discord.ui.Button(label="알람 제외", style=discord.ButtonStyle.secondary, custom_id=f"{ack_prefix}{title_id}")
+            discord.ui.Button(label="알람 제외", style=discord.ButtonStyle.secondary, custom_id=f"{buttons.ack_prefix}{title_id}")
         )
-        label = "[카카오] " if kakao else ""
-        await channel.send(content=f"📗 **{label}{title}** 완결되었습니다. 구독을 해제할까요?" + (f"\n{note}" if note else ""), view=view)
+        await channel.send(content=f"📗 **{buttons.label}{title}** 완결되었습니다. 구독을 해제할까요?" + (f"\n{note}" if note else ""), view=view)
 
     async def send_plain_message(self, content: str) -> None:
         channel = self.get_channel(self.notify_channel_id)
