@@ -728,7 +728,9 @@ async def get_archive_history(
     since = _kst_day_start_utc(date_from) if date_from else None
     before = _kst_day_start_utc(date_to + timedelta(days=1)) if date_to else None
     items, total = await asyncio.to_thread(repository.list_archive_history, page, 30, status, search, since, before)
-    return {"items": items, "total": total, "page": page, "page_size": 30}
+    oldest = await asyncio.to_thread(repository.oldest_archive_history_at)
+    oldest_date = datetime.fromisoformat(oldest).astimezone(_KST).date().isoformat() if oldest else None
+    return {"items": items, "total": total, "page": page, "page_size": 30, "oldest_date": oldest_date}
 
 
 @router.delete("/archive/history")

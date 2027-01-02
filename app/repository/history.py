@@ -51,11 +51,11 @@ def list_job_history(
 ) -> list[dict]:
     """실행 이력 — 작업(이름+정기/수동)마다 최근 limit_per_job건씩, 시작 시각 최신순.
 
-    trigger_type/job_name/status를 주면 그 조건의 기록만, search를 주면 로그 문장에 그 말이 있는 기록만(대소문자 무시). 작업 종류·결과·검색으로
+    trigger_type/job_name/status를 주면 그 조건의 기록만, search를 주면 로그 문장에 그 말이 있는 기록만(대소문자 무시). 구분·작업 종류·결과·검색으로
     좁혀 볼 때는 limit_per_job 대신 저장해 둔 기록 전부에서 찾는다(최근 10건 밖의 기록을 못 찾는 일이 없게)."""
     _check_trigger(trigger_type, allow_empty=False)
     needle = search.strip().casefold()
-    if job_name or status or needle:
+    if trigger_type or job_name or status or needle:
         limit_per_job = _JOB_HISTORY_KEEP_PER_JOB
     filters = [(column, value) for column, value in (("trigger_type", trigger_type), ("job_name", job_name), ("status", status)) if value]
     conditions = [f"{column} = ?" for column, _ in filters]  # 칼럼 이름은 위에서 고정한 것만

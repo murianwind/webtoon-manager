@@ -5,10 +5,10 @@ const { makeApp, idle, ok, done } = require("./harness");
   const log = (...lines) => lines.map((l) => `${T} — ${l}`);
   const row = (id, job_name, status, lines) => ({ id, job_name, trigger_type: "scheduled", status, started_at: T, finished_at: T, log: lines });
   let jobs = [row(1, "download", "error", log("시작", "[무적자] 1", "[무적자] 2", "[다른] 3", "[무적자] 4", "[무적자] 5", "[<b>무적자</b>] 6"))];
-  let retention = 0;
+  let retention = 0, oldest = null;
   const routes = {
     "/api/jobs/history": () => jobs,
-    "/api/archive/history": () => ({ items: [], total: 0, page: 1, page_size: 30 }),
+    "/api/archive/history": () => ({ items: [], total: 0, page: 1, page_size: 30, oldest_date: oldest }),
     "/api/archive/history/retention-days": (opts) => { if (opts.method === "POST") retention = JSON.parse(opts.body).retention_days; return { retention_days: retention }; },
     "/api/settings/kakao-webtoons-enabled": { enabled: false }, "/api/settings/webtoon-server": { webtoon_server_url: "" },
   };
@@ -58,10 +58,17 @@ const { makeApp, idle, ok, done } = require("./harness");
   ok(archive().get("search") === "무적" && archive().get("page") === "1", "이름 검색");
   await change("archive-history-date-from", "2026-12-07"); await change("archive-history-date-to", "2026-12-08");
   ok(archive().get("date_from") === "2026-12-07" && archive().get("date_to") === "2026-12-08" && archive().get("search") === "무적", "기간 전달");
-  await change("archive-history-date-from", "2026-12-09");
-  ok($("archive-history-date-to").value === "2026-12-09", "시작일이 종료일을 넘으면 종료일을 맞춘다");
+  const leave = async (id) => { $(id).dispatchEvent(new w.Event("blur")); await idle(); };
+  // 키보드로 고치는 중의 값(중간값)은 다른 칸을 건드리지 않고, 뒤바뀐 기간으로는 조회하지 않는다
+  calls.length = 0; await change("archive-history-date-to", "2026-12-01");
+  ok($("archive-history-date-from").value === "2026-12-07" && params("/api/archive/history").length === 0, "입력 중: 시작일 유지, 조회 안 함");
+  await change("archive-history-date-to", "2026-12-15"); await leave("archive-history-date-to");
+  ok($("archive-history-date-from").value === "2026-12-07" && archive().get("date_to") === "2026-12-15", "다 친 뒤의 값으로 조회");
+  await change("archive-history-date-from", "2026-12-20"); await leave("archive-history-date-from");
+  ok($("archive-history-date-to").value === "2026-12-20" && archive().get("date_from") === "2026-12-20", "칸을 벗어날 때 시작일이 더 늦으면 종료일을 맞춘다");
   await change("archive-history-date-to", "2026-12-05");
-  ok($("archive-history-date-from").value === "2026-12-05", "종료일이 시작일보다 이르면 시작일을 맞춘다");
+  $("archive-history-date-to").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" })); await idle();
+  ok($("archive-history-date-from").value === "2026-12-05" && archive().get("date_from") === "2026-12-05", "Enter: 종료일이 더 이르면 시작일을 맞춘다");
   $("btn-archive-history-today").click(); await idle();
   ok(archive().get("date_from") === "2026-12-10" && archive().get("date_to") === "2026-12-10", "오늘(한국 날짜)");
   $("btn-archive-history-yesterday").click(); await idle();
@@ -75,10 +82,13 @@ const { makeApp, idle, ok, done } = require("./harness");
   $("archive-history-retention-days").value = "7"; $("btn-save-archive-history-retention").click(); await idle();
   ok($("archive-history-date-from").min === "2026-12-03" && $("archive-history-date-to").min === "2026-12-03", "최소 날짜 = 7일 전");
   const hint = $("archive-history-date-hint");
-  ok(!hint.classList.contains("hidden") && hint.textContent.includes("보관 기간 7일") && hint.textContent.includes("2026-12-03"), "안내: " + hint.textContent);
+  ok(!hint.classList.contains("hidden") && hint.textContent.includes("보관 기간 7일") && hint.textContent.includes("2026-12-03 이전 기록은 정기 아카이빙 때 정리됩니다"), "안내: " + hint.textContent);
   ok($("archive-history-date-from").value === "2026-12-03" && archive().get("date_from") === "2026-12-03", "범위 밖 시작일은 최소 날짜로");
-  await change("archive-history-date-from", "2026-10-01");
+  await change("archive-history-date-from", "2026-10-01"); await leave("archive-history-date-from");
   ok($("archive-history-date-from").value === "2026-12-03", "직접 입력도 범위 안으로");
+  // 아직 정리되지 않은 더 오래된 기록이 있으면 그 날짜부터 고를 수 있다
+  oldest = "2026-11-20"; run("loadArchiveHistory(1);"); await idle();
+  ok($("archive-history-date-from").min === "2026-11-20", "남아 있는 가장 오래된 날짜: " + $("archive-history-date-from").min);
   $("archive-history-retention-days").value = "0"; $("btn-save-archive-history-retention").click(); await idle();
   ok($("archive-history-date-from").min === "" && hint.classList.contains("hidden"), "끄면 제한 해제");
   done();

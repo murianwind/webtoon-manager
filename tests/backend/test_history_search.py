@@ -45,6 +45,7 @@ assert [r["started_at"] for r in got] == sorted((r["started_at"] for r in got), 
 got = history(job_name="download", status="error", trigger_type="scheduled")
 assert [(r["job_name"], r["status"], r["trigger_type"]) for r in got] == [("download", "error", "scheduled")], got
 assert client_get("/api/jobs/history", status="oops").status_code == 422
+assert sum(r["job_name"] == "kakao_event" for r in history(trigger_type="manual")) == 30, "구분만 골라도 저장된 기록 전부"
 print("1) 작업·결과·구분 OK")
 
 # ── 2. 실행 이력: 로그 내용 검색 (AC-002-F1) — 한글, 대소문자 무시, 시각은 검색 대상이 아니다 ──
@@ -72,6 +73,8 @@ elapsed = time.perf_counter() - start
 assert elapsed < 2.0, f"검색 {elapsed:.2f}초"
 print(f"3) 응답 시간 OK ({elapsed:.2f}초)")
 
+
+assert client_get("/api/archive/history").json()["oldest_date"] is None, "기록이 없으면 없음"
 
 # ── 4. 아카이빙 이력: 이름 검색 (AC-003-F1) ──
 def archive(title, file_name, at, status="success"):
@@ -120,4 +123,5 @@ for i in range(35):
 body = archived(search="쪽나눔", date_from="2026-12-03", date_to="2026-12-03", page=2)
 assert body["total"] == 35 and len(body["items"]) == 5, (body["total"], len(body["items"]))
 assert archived()["total"] == 41, "조건이 없으면 전부"
+assert archived(search="없는 말")["oldest_date"] == "2026-12-03", "조건과 상관없이 남아 있는 가장 오래된 기록의 한국 날짜"
 print("5) 날짜 기간 OK")

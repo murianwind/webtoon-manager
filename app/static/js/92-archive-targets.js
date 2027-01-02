@@ -678,23 +678,29 @@ function koreanDate(daysAgo = 0) {
   return new Date(Date.now() - daysAgo * 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
 }
 
-// 보관 기간보다 오래된 기록은 정리되므로, 달력에서는 보관 기간 안의 날짜부터 오늘까지만 고르게 한다. 범위 밖으로 고른 날짜는 범위 안으로 옮긴다.
-// 돌려주는 값: 고른 날짜를 옮겼는지(목록을 다시 불러와야 하는지).
-function applyArchiveHistoryDateLimits(retentionDays) {
-  const earliest = retentionDays > 0 ? koreanDate(retentionDays) : "";
+// 날짜를 고를 수 있는 범위를 정하는 두 값 — 보관 기간 설정과, 아직 남아 있는 가장 오래된 기록(정리는 정기 아카이빙 때만 돈다).
+let archiveHistoryRetentionDays = 0;
+let archiveHistoryOldestDate = null;
+
+// 달력에서는 보관 기간 안의 날짜부터 오늘까지만 고르게 하되, 아직 정리되지 않은 더 오래된 기록이 있으면 그 날짜부터 고를 수 있다.
+// 이미 고른 날짜가 범위보다 이르면 범위 안으로 옮긴다. 돌려주는 값: 옮겼는지(목록을 다시 불러와야 하는지).
+function applyArchiveHistoryDateLimits() {
+  const days = archiveHistoryRetentionDays;
+  const cutoff = days > 0 ? koreanDate(days) : "";
+  const earliest = cutoff && archiveHistoryOldestDate && archiveHistoryOldestDate < cutoff ? archiveHistoryOldestDate : cutoff;
   let moved = false;
   for (const id of ["archive-history-date-from", "archive-history-date-to"]) {
     const input = document.getElementById(id);
     input.min = earliest;
     input.max = koreanDate();
-    if (input.value && earliest && input.value < earliest) {
+    if (input.value && earliest && input.value < earliest && input !== document.activeElement) {  // 입력 중인 칸은 벗어날 때 맞춘다
       input.value = earliest;
       moved = true;
     }
   }
   const hint = document.getElementById("archive-history-date-hint");
-  hint.classList.toggle("hidden", !earliest);
-  hint.textContent = earliest ? `보관 기간 ${retentionDays}일: ${earliest} 이후 기록만 남습니다` : "";
+  hint.classList.toggle("hidden", !cutoff);
+  hint.textContent = cutoff ? `보관 기간 ${days}일: ${cutoff} 이전 기록은 정기 아카이빙 때 정리됩니다` : "";
   return moved;
 }
 
@@ -704,13 +710,27 @@ function setArchiveHistoryDates(from, to) {
   loadArchiveHistory(1);
 }
 
-// 직접 고른 날짜: 보관 기간보다 이르면 범위 안으로, 시작일과 종료일이 뒤바뀌면 방금 고른 쪽에 맞춘다.
-function onArchiveHistoryDateChange(changed) {
+// date 입력은 키보드로 치는 중간값(일 "15"의 "1", 연도의 "0002")에도 change를 낸다. 그래서 입력 중에는 값을 고치지 않고,
+// 기간이 뒤바뀐 동안은 조회만 건너뛴다. 범위와 시작·종료 맞추기는 칸을 벗어나거나 Enter를 누를 때 한다.
+function onArchiveHistoryDateChange() {
+  const from = document.getElementById("archive-history-date-from").value;
+  const to = document.getElementById("archive-history-date-to").value;
+  if (!(from && to && from > to)) loadArchiveHistory(1);
+}
+
+function settleArchiveHistoryDate(changed) {
   const from = document.getElementById("archive-history-date-from");
   const to = document.getElementById("archive-history-date-to");
-  if (changed.value && changed.min && changed.value < changed.min) changed.value = changed.min;
-  if (from.value && to.value && from.value > to.value) (changed === from ? to : from).value = changed.value;
-  loadArchiveHistory(1);
+  let moved = false;
+  if (changed.value && changed.min && changed.value < changed.min) {
+    changed.value = changed.min;
+    moved = true;
+  }
+  if (from.value && to.value && from.value > to.value) {
+    (changed === from ? to : from).value = changed.value;
+    moved = true;
+  }
+  if (moved) loadArchiveHistory(1);
 }
 
 async function loadArchiveHistory(page) {
@@ -724,6 +744,8 @@ async function loadArchiveHistory(page) {
     params.set("page", String(page));
     const data = await apiCall(`/api/archive/history?${params.toString()}`);
     if (request !== archiveHistoryRequest) return;
+    archiveHistoryOldestDate = data.oldest_date;
+    applyArchiveHistoryDateLimits();
     if (data.items.length === 0) {
       listContainer.innerHTML = filtered ? "<p>조건에 맞는 기록이 없습니다.</p>" : "<p>기록이 없습니다.</p>";
     }
@@ -780,7 +802,10 @@ document.getElementById("btn-refresh-archive-history").addEventListener("click",
 document.getElementById("archive-history-status").addEventListener("change", () => loadArchiveHistory(1));
 document.getElementById("archive-history-search").addEventListener("input", debounce(() => loadArchiveHistory(1), SEARCH_DEBOUNCE_MS));
 for (const id of ["archive-history-date-from", "archive-history-date-to"]) {
-  document.getElementById(id).addEventListener("change", (event) => onArchiveHistoryDateChange(event.target));
+  const input = document.getElementById(id);
+  input.addEventListener("change", onArchiveHistoryDateChange);
+  input.addEventListener("blur", () => settleArchiveHistoryDate(input));
+  input.addEventListener("keydown", (event) => { if (event.key === "Enter") settleArchiveHistoryDate(input); });
 }
 document.getElementById("btn-archive-history-today").addEventListener("click", () => setArchiveHistoryDates(koreanDate(), koreanDate()));
 document.getElementById("btn-archive-history-yesterday").addEventListener("click", () => setArchiveHistoryDates(koreanDate(1), koreanDate(1)));
@@ -796,7 +821,8 @@ async function loadArchiveHistoryRetentionDays() {
   try {
     const data = await apiCall("/api/archive/history/retention-days");
     document.getElementById("archive-history-retention-days").value = data.retention_days || "";
-    applyArchiveHistoryDateLimits(data.retention_days);
+    archiveHistoryRetentionDays = data.retention_days;
+    applyArchiveHistoryDateLimits();
   } catch (e) {
     // 조용히 무시 — 핵심 목록 표시에 지장 없어야 함
   }
@@ -814,7 +840,8 @@ document.getElementById("btn-save-archive-history-retention").addEventListener("
     });
     resultEl.style.color = "";
     resultEl.textContent = days > 0 ? "저장했습니다." : "자동삭제 껐습니다.";
-    if (applyArchiveHistoryDateLimits(days)) loadArchiveHistory(1);
+    archiveHistoryRetentionDays = days;
+    if (applyArchiveHistoryDateLimits()) loadArchiveHistory(1);
   } catch (e) {
     resultEl.textContent = e.message;
   }

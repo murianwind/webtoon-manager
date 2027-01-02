@@ -230,6 +230,11 @@ def list_archive_history(
     return items, total
 
 
+def oldest_archive_history_at() -> str | None:
+    """남아 있는 가장 오래된 아카이빙 이력의 시각(저장 형식 그대로). 없으면 None."""
+    return fetchone("SELECT MIN(archived_at) AS oldest FROM archive_history")["oldest"]
+
+
 def _like_contains(text: str) -> str:
     """LIKE에서 text를 글자 그대로 포함하는지 찾는 패턴 — 파일 이름에 흔한 "_"와 "%"가 와일드카드로 읽히지 않게 한다."""
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
