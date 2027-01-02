@@ -9,6 +9,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 
+from app.job_outcome import CONTENT_MARK
 from app.constants import NAVER_DETAIL_URL_TEMPLATES
 
 
@@ -97,6 +98,21 @@ def _event_section(events: list | None) -> list[str]:
         name = event.title if event.event_title == event.title else f"{event.title} · {event.event_title}"
         lines.append(f"• [{event.status}] {name} · {event.caption} [바로가기](<{event.url}>)")
     return [f"🎁 카카오 웹툰 이벤트 ({len(lines)}):", *lines]
+
+
+def report_log_lines(
+    *, rows: list[dict] = (), naver_new=(), kakao_new=(), naver_episodes=(), kakao_episodes=(), stalled: list[dict] = (),
+) -> list[str]:
+    """보낸 리포트/알림에 담긴 작품을 실행 이력에 남기는 줄 — 받은/실패한 회차는 작품마다 한 줄로 묶는다."""
+    episodes: dict[tuple[str, str, str], list[int]] = {}
+    for row in rows:
+        key = (_platform_label(row.get("platform") or "naver"), row["title_name"], "받음" if row["status"] == "success" else "실패")
+        episodes.setdefault(key, []).append(row["episode_no"])
+    lines = [f"[{platform}] {title}: {', '.join(f'{no}화' for no in numbers)} {verb}" for (platform, title, verb), numbers in episodes.items()]
+    for label, items in (("신규 웹툰", (("네이버", naver_new), ("카카오", kakao_new))), ("새 에피소드", (("네이버", naver_episodes), ("카카오", kakao_episodes)))):
+        lines.extend(f"[{platform}] {label}: {item[1]}" for platform, found in items for item in found or [])
+    lines.extend(f"[카카오] 회차가 늘지 않음: {item['title']} ({item['count']}화, {item['days']}일째)" for item in stalled or [])
+    return [CONTENT_MARK + line for line in lines]
 
 
 def build_event_message(events: list) -> str:
