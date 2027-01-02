@@ -122,6 +122,18 @@ async def main():
     assert len(rows("subscription", "kakao")) == 1 and rows("subscription", "naver") == []
     print("7) 옛 기록 분류 OK")
 
+    # ── 8. 앱을 다시 켜면 수동 실행 화면에는 네이버·카카오 로그가 함께, 한쪽이 실패했으면 실패로 돌아온다 ──
+    repository.clear_job_history()
+    job_status.start("metadata_sync")
+    job_status.mark_platform("metadata_sync", "naver"); job_status.log_line("metadata_sync", "네이버 줄")
+    job_status.mark_platform("metadata_sync", "kakao"); job_status.log_line("metadata_sync", "카카오 줄")
+    job_status.finish("metadata_sync", success=False)
+    job_status._statuses["metadata_sync"] = job_status._JobStatus()
+    job_status.restore_last_runs()
+    restored = job_status.snapshot()["metadata_sync"]
+    assert restored["status"] == "error" and [l.split(" — ")[1] for l in restored["log"]] == ["네이버 줄", "카카오 줄"], restored
+    print("8) 재시작 복원 OK")
+
 
 asyncio.run(main())
 print("\n전부 통과")

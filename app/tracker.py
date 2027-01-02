@@ -700,6 +700,8 @@ async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, setting
 
         if info.is_finished:
             repository.mark_finished(title_id)
+        else:
+            repository.clear_finished(title_id)
 
         repository.update_is_adult(title_id, info.is_adult)
         repository.update_thumbnail_url(title_id, info.thumbnail_url)
@@ -713,10 +715,11 @@ async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, setting
 
         _store_origin_authors(title_id, info)
 
-        # 구독중인 작품의 작가(원작자가 있으면 원작자)는 자동으로 레지스트리에 등록된다 (이미 있으면 enabled는 안 건드림).
+        # 구독중인 작품의 작가(원작자가 있으면 원작자)는 레지스트리에 등록된다. "작가 자동 등록"이 꺼져 있으면 후보로만 올리고 켜지 않는다(사용자가 직접 끈 작가는 어느 경우에도 켜지 않는다).
+        register_enabled = repository.is_author_auto_register_enabled()
         for author_id, author_name in authors_to_register(info):
-            state = repository.upsert_watched_author(author_id, author_name, enabled=True)
-            _note_author(state, True, info.title_name, author_name or author_id)
+            state = repository.upsert_watched_author(author_id, author_name, enabled=register_enabled)
+            _note_author(state, register_enabled, info.title_name, author_name or author_id)
 
         enabled_author_ids = repository.get_enabled_author_ids()
         added = await _add_discovered_titles(session, settings, others, enabled_author_ids)

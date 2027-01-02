@@ -217,12 +217,18 @@ def restore_last_runs() -> None:
     except Exception as e:
         log.warning("마지막 실행 복원 실패(건너뜀): %s", e)
         return
+    latest.sort(key=lambda entry: entry.get("platform") == "kakao")  # 플랫폼별로 나뉜 실행은 네이버 → 카카오 순서로 이어 붙인다
     latest.sort(key=lambda entry: entry["started_at"], reverse=True)  # 같은 칸에 후보가 둘 이상이면(정기/수동이 섞인 이력) 가장 최근 것이 먼저 오게
     with _lock:
         restored: set[str] = set()
         for entry in latest:
             target = _restore_target(entry)
             st = _statuses.get(target) if target else None
+            if st is not None and target in restored and entry.get("platform") and entry["started_at"] == st.started_at:
+                # 한 번의 실행이 플랫폼별 두 건으로 남은 것 — 로그를 합치고, 한쪽이라도 실패면 실패
+                st.log = (st.log + list(entry["log"]))[-_MAX_LOG_LINES:]
+                st.status = "error" if "error" in (st.status, entry["status"]) else st.status
+                continue
             if st is None or target in restored or st.status != "idle" or entry["status"] not in ("success", "error"):
                 continue
             st.status, st.started_at, st.finished_at, st.log = entry["status"], entry["started_at"], entry["finished_at"], list(entry["log"])[-_MAX_LOG_LINES:]
