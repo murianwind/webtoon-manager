@@ -25,6 +25,7 @@ from app.api.common import (
     _is_author_auto_register_enabled,
     _render_exclude_confirm_html,
 )
+from app.api import status_actions
 
 
 log = logging.getLogger(__name__)
@@ -85,6 +86,20 @@ def _get_or_404(title_id: str):
     if wt is None:
         raise HTTPException(status_code=404, detail="해당 titleId를 목록에서 찾을 수 없습니다.")
     return wt
+
+
+async def _get_or_404_async(title_id: str):
+    return await asyncio.to_thread(_get_or_404, title_id)
+
+
+_STATUS = status_actions.StatusPlatform(
+    get_or_404=_get_or_404_async,
+    status_of=lambda wt: wt.status,
+    ever_subscribed_of=lambda wt: wt.ever_subscribed,
+    set_status=lambda title_id, status: repository.set_status(title_id, status),
+    hard_delete=lambda title_id: repository.hard_delete(title_id),
+    never_subscribed_message="구독한 적 없는 작품은 완전 삭제를 사용하세요.",
+)
 
 
 def _trigger_enrich(title_id: str, register_authors_enabled: bool = True, record_history: bool = False) -> None:
@@ -159,8 +174,7 @@ async def subscribe(title_id: str):
 
 @router.post("/webtoons/{title_id}/unsubscribe", response_model=WebtoonOut)
 async def unsubscribe(title_id: str):
-    await asyncio.to_thread(_get_or_404, title_id)
-    await asyncio.to_thread(repository.set_status, title_id, repository.STATUS_UNSUBSCRIBED)
+    await status_actions.unsubscribe(_STATUS, title_id)
     return _to_out(await asyncio.to_thread(repository.get, title_id))
 
 
@@ -216,28 +230,15 @@ async def register_unsubscribed_webtoon(title_id: str):
 
 @router.post("/webtoons/{title_id}/unregister", response_model=WebtoonOut)
 async def unregister_webtoon(title_id: str):
-    """"목록으로" — 구독 이력이 있는 작품 전용. 완전 삭제 대신 이 전용 상태로 옮겨서
-    DB 기록(과 ever_subscribed 이력)을 남긴다 — 구독해제/제외됨 어느 탭에도 안 뜨고,
-    네이버 전체목록에서는(완결/휴재라 요일별 목록엔 없어도) 계속 보인다. 구독 이력이
-    없는 작품은 이 상태를 쓸 이유가 없으니(그런 건 완전 삭제로 충분) 400으로 막는다."""
-    wt = await asyncio.to_thread(_get_or_404, title_id)
-    if not wt.ever_subscribed:
-        raise HTTPException(status_code=400, detail="구독한 적 없는 작품은 완전 삭제를 사용하세요.")
-    await asyncio.to_thread(repository.set_status, title_id, repository.STATUS_UNREGISTERED)
+    """"목록으로" — 구독해제/제외됨 어느 탭에도 안 뜨고, 네이버 전체목록에서는(완결/휴재라 요일별 목록엔 없어도) 계속 보인다."""
+    await status_actions.unregister(_STATUS, title_id)
     return _to_out(await asyncio.to_thread(repository.get, title_id))
 
 
 @router.delete("/webtoons/{title_id}")
 async def delete_webtoon_permanently(title_id: str):
-    """구독해제/제외됨 탭에서 "목록으로"(완결작이면 별도 "완전 삭제")로 DB 기록을
-    완전히 지운다 — 구독 중(active)인 것만 막는다. 실수로 지금 받고 있는 작품을
-    지우는 사고를 막는 게 목적이라, 구독을 안 하고 있는 상태(구독해제/제외됨)는
-    둘 다 똑같이 안전하게 완전 삭제할 수 있다."""
-    webtoon = await asyncio.to_thread(_get_or_404, title_id)
-    if webtoon.status == repository.STATUS_ACTIVE:
-        raise HTTPException(status_code=400, detail="구독 중인 웹툰은 완전 삭제할 수 없습니다.")
-    await asyncio.to_thread(repository.hard_delete, title_id)
-    return {"status": "deleted"}
+    """구독해제/제외됨 탭의 "목록으로"(완결작이면 별도 "완전 삭제")."""
+    return await status_actions.delete_permanently(_STATUS, title_id)
 
 
 class NaverListEntryIn(BaseModel):
