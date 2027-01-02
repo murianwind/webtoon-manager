@@ -620,7 +620,7 @@ async def _add_discovered_titles(
         else:
             repository.upsert_new(title_id=other_title_id, title=other_title_name, added_source=repository.SOURCE_ARTIST)
             display_name = other_title_name
-        await enrich_one(session, other_title_id, settings)  # writer_ids/tags 없이 들어가는 것 방지
+        await enrich_one(session, other_title_id, settings, register_authors_enabled=repository.is_author_auto_register_enabled())  # writer_ids/tags 없이 들어가는 것 방지
         added.append((other_title_id, display_name))
     return added
 
@@ -655,6 +655,8 @@ async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, setting
 
         if info.is_finished:
             repository.mark_finished(title_id)
+        else:
+            repository.clear_finished(title_id)
 
         repository.update_is_adult(title_id, info.is_adult)
         repository.update_thumbnail_url(title_id, info.thumbnail_url)
@@ -668,9 +670,10 @@ async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, setting
 
         _store_origin_authors(title_id, info)
 
-        # 구독중인 작품의 작가(원작자가 있으면 원작자)는 자동으로 레지스트리에 등록된다 (이미 있으면 enabled는 안 건드림).
+        # 구독중인 작품의 작가(원작자가 있으면 원작자)는 레지스트리에 등록된다. "작가 자동 등록"이 꺼져 있으면 후보로만 올리고 켜지 않는다(사용자가 직접 끈 작가는 어느 경우에도 켜지 않는다).
+        register_enabled = repository.is_author_auto_register_enabled()
         for author_id, author_name in authors_to_register(info):
-            repository.upsert_watched_author(author_id, author_name, enabled=True)
+            repository.upsert_watched_author(author_id, author_name, enabled=register_enabled)
 
         enabled_author_ids = repository.get_enabled_author_ids()
         added = await _add_discovered_titles(session, settings, others, enabled_author_ids)
@@ -770,7 +773,7 @@ async def scan_curation_tags(session: aiohttp.ClientSession, settings: Settings)
                     title=other_title_name,
                     added_source=repository.SOURCE_TAG,
                 )
-            await enrich_one(session, other_title_id, settings)  # writer_ids/tags 없이 들어가는 것 방지
+            await enrich_one(session, other_title_id, settings, register_authors_enabled=repository.is_author_auto_register_enabled())  # writer_ids/tags 없이 들어가는 것 방지
             new_entry_lines.append(
                 f"- {other_title_name} (`{other_title_id}`) [태그: {tag_name}]" + (" — 제외됨에서 구독" if resubscribe else "")
             )
