@@ -85,6 +85,7 @@ async def _download_pending_batches(
     너무 오래 걸리기 때문. 하나라도 실패하면 그 즉시 이 작품은 전부 멈추고(실패 이력/알림 목록에 기록) 다음 실행에서 재시도한다."""
     info, pending = plan.info, list(plan.pending)
     total_pending = len(pending)
+    metadata_written = False
     job_status.log_download(f"[{info.title_name}] 새 회차 {total_pending}개 다운로드 시작")
 
     while pending:
@@ -129,6 +130,12 @@ async def _download_pending_batches(
             repository.update_last_downloaded_no(title_id, episode.episode_no)
             repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success", trigger_type=trigger_type)
             job_status.log_download(f"[{info.title_name}] {episode.episode_no}화 완료 (압축 후 폴더 삭제)")
+            if not metadata_written:  # 카카오와 같이 새 회차를 받은 작품만 — 배치 휴식/중단에도 남도록 첫 회차를 받자마자 쓴다
+                metadata_written = True
+                try:
+                    await _write_metadata(session, settings, plan)
+                except Exception as e:  # 카카오와 같이, 정보 파일/커버 저장 실패가 남은 회차 받기를 멈추지 않는다
+                    job_status.log_download(f"[{info.title_name}] 정보 파일/커버 저장 실패: {e}")
             await asyncio.sleep(settings.delay_seconds)
 
         if pending:
@@ -162,10 +169,7 @@ async def _download_new_episodes_for_one(
     plan = await _plan_naver_download(session, settings, webtoon, adult_tracker)
     if plan is None or not plan.pending:
         return
-    before = repository.get(title_id).last_downloaded_no
     await _download_pending_batches(session, settings, title_id, plan, failures, trigger_type)
-    if repository.get(title_id).last_downloaded_no > before:  # 카카오와 같이, 새 회차를 받은 작품만 정보 파일을 갱신한다
-        await _write_metadata(session, settings, plan)
 
 
 async def _write_metadata(session: aiohttp.ClientSession, settings: Settings, plan: _NaverDownloadPlan) -> None:

@@ -38,7 +38,7 @@ def collect(run_trigger: str) -> Iterator[None]:
     finally:  # 작업이 중간에 실패해도 이미 바꾼 것은 남긴다
         _current.reset(token)
         for (job, platform), lines in changes.lines.items():
-            job_status.record_event(job, lines, trigger=changes.trigger, platform=platform)
+            job_status.record_event(job, lines, trigger=changes.trigger, platform=platform, auto=True)
 
 
 def _note(job: str, platform_label: str, line: str) -> None:

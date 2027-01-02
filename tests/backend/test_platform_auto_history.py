@@ -134,6 +134,39 @@ async def main():
     assert restored["status"] == "error" and [l.split(" — ")[1] for l in restored["log"]] == ["네이버 줄", "카카오 줄"], restored
     print("8) 재시작 복원 OK")
 
+    # ── 9. 두 플랫폼이 섞인 옛 버튼 기록은 분류하지 않는다 ──
+    repository.clear_job_history()
+    old = "2026-01-01T00:00:00+00:00"
+    repository.add_job_history("registry", old, old, "success", ["t — 작가/태그 동기화 시작", "t — [N작품] 작가 등록: a", "t — [카카오] K작품 — 작가 등록: b"], "manual")
+    assert rows("registry")[0]["platform"] == "" and rows("registry", "kakao") == []
+    print("9) 섞인 옛 기록 OK")
+
+    # ── 10. 자동 처리 기록은 버튼 실행 화면에 복원되지 않고, 버튼 기록을 밀어내지 않는다 ──
+    repository.clear_job_history()
+    job_status.start("metadata_sync"); job_status.mark_platform("metadata_sync", "naver"); job_status.log_line("metadata_sync", "버튼 실패"); job_status.finish("metadata_sync", success=False)
+    for n in range(31):
+        with auto_history.collect(repository.JOB_TRIGGER_MANUAL):
+            auto_history.note_metadata("네이버", f"자동{n}")
+    job_status._statuses["metadata_sync"] = job_status._JobStatus()
+    job_status.restore_last_runs()
+    restored = job_status.snapshot()["metadata_sync"]
+    assert restored["status"] == "error" and "버튼 실패" in restored["log"][0], restored
+    assert len(rows("metadata_sync")) == 31, "버튼 1건 + 자동 30건"
+    print("10) 자동 기록 분리 OK")
+
+    # ── 11. 카카오 로그가 길어도 네이버 로그는 잘리지 않는다 ──
+    repository.clear_job_history()
+    job_status.start("registry"); job_status.mark_platform("registry", "naver"); job_status.log_line("registry", "1개 웹툰 처리 완료")
+    job_status.mark_platform("registry", "kakao")
+    for n in range(350):
+        job_status.log_line("registry", f"카카오 줄 {n}")
+    job_status.finish("registry", success=True)
+    assert "1개 웹툰 처리 완료" in text(rows("registry", "naver")[0]) and len(rows("registry", "kakao")[0]["log"]) == 300
+    job_status._statuses["registry"] = job_status._JobStatus()
+    job_status.restore_last_runs()
+    assert "1개 웹툰 처리 완료" in job_status.snapshot()["registry"]["log"][0]
+    print("11) 플랫폼별 로그 상한 OK")
+
 
 asyncio.run(main())
 print("\n전부 통과")
