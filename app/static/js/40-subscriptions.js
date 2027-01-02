@@ -123,11 +123,7 @@ for (const status of ["unsubscribed", "excluded"]) {
 async function subscriptionAction(titleId, action, currentTab) {
   try {
     await apiCall(`/api/webtoons/${titleId}/${action}`, { method: "POST" });
-    const listEl = document.getElementById(`${currentTab}-list`);
-    const card = listEl.querySelector(`.webtoon-card[data-title-id="${titleId}"]`);
-    card?.remove();
-    document.getElementById(`${currentTab}-empty`).classList.toggle("hidden", listEl.children.length > 0);
-    subscriptionCache[currentTab] = (subscriptionCache[currentTab] || []).filter((w) => w.title_id !== titleId);
+    removeCardFromTab(titleId, currentTab);
   } catch (e) {
     alert(e.message);
   }

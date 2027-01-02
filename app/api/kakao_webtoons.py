@@ -30,6 +30,7 @@ from app.api.common import (
     _is_author_auto_register_enabled,
     _render_exclude_confirm_html,
 )
+from app.api import status_actions
 
 
 log = logging.getLogger(__name__)
@@ -258,6 +259,16 @@ async def _get_or_404_kakao(title_id: int) -> dict:
     return wt
 
 
+_STATUS = status_actions.StatusPlatform(
+    get_or_404=lambda title_id: _get_or_404_kakao(title_id),
+    status_of=lambda wt: wt["status"],
+    ever_subscribed_of=lambda wt: wt["ever_subscribed"],
+    set_status=lambda title_id, status: repository.set_kakao_webtoon_status(title_id, status),
+    hard_delete=lambda title_id: repository.hard_delete_kakao_webtoon(title_id),
+    never_subscribed_message="구독 이력이 없는 작품은 완전 삭제를 사용하세요.",
+)
+
+
 async def _kakao_about(series_id: int) -> dict | None:
     """작품 "정보"(글/그림/원작 작가 등). 못 받으면 None — 호출부가 등록/저장을 건너뛴다."""
     settings = get_settings()
@@ -302,8 +313,7 @@ async def subscribe_kakao_webtoon(title_id: int, payload: KakaoWebtoonEntryIn):
 
 @router.post("/kakao-webtoons/{title_id}/unsubscribe", response_model=KakaoWebtoonOut)
 async def unsubscribe_kakao_webtoon(title_id: int):
-    await _get_or_404_kakao(title_id)
-    await asyncio.to_thread(repository.set_kakao_webtoon_status, title_id, repository.STATUS_UNSUBSCRIBED)
+    await status_actions.unsubscribe(_STATUS, title_id)
     return KakaoWebtoonOut(**await asyncio.to_thread(repository.get_kakao_webtoon, title_id))
 
 
@@ -321,23 +331,14 @@ async def exclude_kakao_webtoon(title_id: int, payload: KakaoWebtoonEntryIn):
 
 @router.post("/kakao-webtoons/{title_id}/unregister", response_model=KakaoWebtoonOut)
 async def unregister_kakao_webtoon(title_id: int):
-    """"목록으로" — 구독 이력이 있으면(webtoons.unregister와 같은 규칙) 완전 삭제
-    대신 전용 상태로 옮겨서 기록을 남긴다. 구독 이력이 없는 건 이 엔드포인트 대신
-    DELETE로 완전히 지운다(프론트엔드가 ever_subscribed 값으로 어느 쪽을 부를지 정함)."""
-    wt = await _get_or_404_kakao(title_id)
-    if not wt["ever_subscribed"]:
-        raise HTTPException(status_code=400, detail="구독 이력이 없는 작품은 완전 삭제를 사용하세요.")
-    await asyncio.to_thread(repository.set_kakao_webtoon_status, title_id, repository.STATUS_UNREGISTERED)
+    """"목록으로" — 구독 이력이 없는 건 이 엔드포인트 대신 DELETE로 완전히 지운다(프론트엔드가 ever_subscribed 값으로 어느 쪽을 부를지 정함)."""
+    await status_actions.unregister(_STATUS, title_id)
     return KakaoWebtoonOut(**await asyncio.to_thread(repository.get_kakao_webtoon, title_id))
 
 
 @router.delete("/kakao-webtoons/{title_id}")
 async def delete_kakao_webtoon(title_id: int):
-    wt = await _get_or_404_kakao(title_id)
-    if wt["status"] == repository.STATUS_ACTIVE:
-        raise HTTPException(status_code=400, detail="구독 중인 웹툰은 완전 삭제할 수 없습니다.")
-    await asyncio.to_thread(repository.hard_delete_kakao_webtoon, title_id)
-    return {"status": "deleted"}
+    return await status_actions.delete_permanently(_STATUS, title_id)
 
 
 @router.get("/kakao-webtoons/{title_id}/exclude-confirm", response_class=HTMLResponse)
