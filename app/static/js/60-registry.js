@@ -84,7 +84,7 @@ function renderRegisteredAuthors() {
   container.innerHTML = "";
   if (registered.length === 0) {
     container.innerHTML =
-      '<p class="chip-empty-message">구독중인 웹툰이 없거나, 아직 저자 정보를 확인하지 못했습니다. "수동 실행" 탭의 "작가/태그 동기화"를 눌러보세요.</p>';
+      '<p class="chip-empty-message">선택된 작가가 없습니다. 아래 "사용 가능"에서 눌러 선택하세요. "사용 가능"이 비어 있으면 "수동 실행" 탭의 "작가/태그 동기화"를 눌러보세요.</p>';
     return;
   }
   for (const a of registered) {

@@ -532,10 +532,9 @@ async def refresh_one_kakao_status(client, series_id: int, listed_ids: set[int])
 
 async def resync_registry(session: aiohttp.ClientSession, settings: Settings) -> int:
     """
-    지금 추적 중인(구독중/구독해제) 모든 웹툰을 한 번에 훑어서 작가/태그 레지스트리를
-    채운다. enrich_one은 구독하는 "그 순간"에만 동작하는데, 그 기능이 생기기 전에
-    이미 구독해뒀던 웹툰들은 정기 스캔이 돌기 전까지 계속 비어있는 문제가 있어서
-    — 설정 페이지에서 사용자가 바로 눌러서 즉시 채울 수 있게 하는 수동 트리거다.
+    지금 추적 중인 모든 웹툰을 한 번에 훑어서 작품 정보(작가/태그)를 채우고, 작가를
+    작가/태그 관리의 "사용 가능"에 올린다 — 수동 트리거. "선택됨"은 건드리지 않는다
+    ("선택됨"에 올리는 것은 구독할 때의 "작가 자동 등록"과 사용자의 직접 선택뿐이다).
 
     각 웹툰의 처리 결과(성공/실패 이유)를 job_status 로그에 남겨서, "재동기화는
     끝났다는데 왜 목록이 비었지?"를 실행 이력에서 바로 진단할 수 있게 한다.
@@ -549,15 +548,13 @@ async def resync_registry(session: aiohttp.ClientSession, settings: Settings) ->
 
     async def _run_one(wt) -> bool:
         async with semaphore:
-            # 제외된 웹툰의 정보는 채우되(썸네일/장르/태그 등), 그 저자를 "등록된 작가"로
-            # 올리진 않는다 — 목록제외한 웹툰의 작가가 관심작가가 되면 안 되기 때문.
-            register_authors_enabled = wt.status != repository.STATUS_EXCLUDED
-            success, message = await enrich_one(
-                session, wt.title_id, settings, register_authors_enabled=register_authors_enabled
-            )
+            success, message = await enrich_one(session, wt.title_id, settings, register_authors_enabled=False)
+            found = success and message.startswith(("작가 등록:", "원작자 등록:"))
+            if found:
+                message = message.replace(" 등록:", " 확인:", 1)  # 버튼은 "선택됨"에 올리지 않는다
             job_status.log_line("registry", f"[{wt.title}] {message}")
             await asyncio.sleep(settings.delay_seconds)
-            return success and message.startswith(("작가 등록", "원작자 등록")) and register_authors_enabled
+            return found
 
     results = await asyncio.gather(*(_run_one(wt) for wt in targets))
     return sum(1 for r in results if r)
@@ -566,11 +563,10 @@ async def resync_registry(session: aiohttp.ClientSession, settings: Settings) ->
 async def resync_kakao_registry(client: kakao_page_download.KakaoPageClient, settings: Settings) -> int:
     """
     지금 추적 중인 모든 카카오페이지 웹툰(구독/구독해제/목록/제외됨 전부)의 작품 "정보"(글/그림/원작)를 받아서
-    ① 아카이빙 파일명 템플릿 {author}용 글 작가를 저장하고 ② 관심 작가로 등록한다(네이버 재동기화와 같은 규칙):
-    원작자가 있으면 원작자, 없으면 글 작가(그림 작가는 안 함). 제외된 작품의 작가는 "전체 작가 목록"에만 올리고(꺼진 채)
-    관심 작가로 켜지 않는다. 이미 있는 항목의 켜짐/꺼짐은 그대로 둔다(사용자가 꺼 둔 걸 되돌리지 않음). 구독할 때 작품 정보를
+    ① 아카이빙 파일명 템플릿 {author}용 글 작가를 저장하고 ② 작가를 "사용 가능"에 올린다(네이버 재동기화와 같은 규칙):
+    원작자가 있으면 원작자, 없으면 글 작가(그림 작가는 안 함). "선택됨"은 건드리지 않는다. 구독할 때 작품 정보를
     못 받았거나, 이 기능이 생기기 전에 구독해 둔 작품을 채우는 수동 트리거다.
-    작품 하나가 실패해도(조회 실패/예외) 나머지는 계속하고, 결과를 작품마다 실행 이력에 남긴다. 처리된(제외 아님) 작품 수를 돌려준다.
+    작품 하나가 실패해도(조회 실패/예외) 나머지는 계속하고, 결과를 작품마다 실행 이력에 남긴다. 작가를 확인한 작품 수를 돌려준다.
     """
     rows = list(repository.get_kakao_webtoons_map().values())
     if not rows:
@@ -597,12 +593,11 @@ async def resync_kakao_registry(client: kakao_page_download.KakaoPageClient, set
             if not names:
                 job_status.log_line("registry", f"[카카오] {title} — 작가 정보 없음")
                 return False
-            registered = row["status"] != repository.STATUS_EXCLUDED
             for name in names:
-                repository.upsert_watched_author(name, name, enabled=registered, platform="kakao")
-            label = ("원작자 등록" if originals else "작가 등록") + ("" if registered else "(전체 작가 목록만)")
+                repository.upsert_watched_author(name, name, enabled=False, platform="kakao")  # 이미 "선택됨"이면 그대로 남는다
+            label = "원작자 확인" if originals else "작가 확인"
             job_status.log_line("registry", f"[카카오] {title} — {label}: {', '.join(names)}")
-            return registered
+            return True
 
     results = await asyncio.gather(*(_run_one(row) for row in rows))
     return sum(1 for r in results if r)

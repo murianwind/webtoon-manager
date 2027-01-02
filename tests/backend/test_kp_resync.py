@@ -1,4 +1,4 @@
-"""작가/태그 동기화 — 카카오: 작품 정보(글/그림/원작)로 관심 작가 등록 + 글 작가 저장, 상태별 규칙, 실패 격리, 네이버와 함께 실행.
+"""작가/태그 동기화 — 카카오: 작품 정보(글/그림/원작)의 작가를 "사용 가능"에만 채우고("선택됨"은 건드리지 않는다) 글 작가 저장, 실패 격리, 네이버와 함께 실행.
 그리고 카카오 구독해제/제외됨 작품의 완결·서비스 종료 확인(40개씩 묶음으로 끝까지, 카카오 관리를 켰을 때만)."""
 import asyncio
 import httpx
@@ -38,22 +38,23 @@ def log_text(): return "\n".join(job_status.snapshot()["registry"]["log"])
 async def main():
     setup_rows(); settings = get_settings()
     repository.set_watched_author_enabled("꺼둔작가", False, "꺼둔작가", "kakao")                                  # 사용자가 직접 꺼 둔 작가
-    repository.set_setting("auto_register_author_on_subscribe", "0")                                                # 구독 시 자동 등록 설정이 꺼져 있어도, 재동기화는 사용자가 직접 누른 것이라 등록한다
+    repository.set_watched_author_enabled("글2", True, "글2", "kakao")                                                 # 이미 "선택됨"인 작가는 그대로 남는다
+    repository.set_setting("auto_register_author_on_subscribe", "1")                                                # 자동 등록이 켜져 있어도 버튼은 "선택됨"에 올리지 않는다(자동 등록은 구독할 때의 일)
     job_status.start("registry")
 
     # ── 1. 카카오 재동기화 ──
     client = kp.KakaoPageClient(None, {}, 10)
     count = await tracker.resync_kakao_registry(client, settings)
     w = watched()
-    assert w == {"원작1": True, "글2": True, "제외작가": False, "글4": True, "꺼둔작가": False}, w                    # 원작자 우선, 없으면 글 / 제외됨은 "전체 작가 목록"(꺼짐)으로만 / 꺼 둔 것은 그대로 / 그림 작가는 없음
-    assert count == 4, count                                                                                          # 제외되지 않은 채로 작가 등록이 처리된 작품 수(1·2·4·6 — 6은 사용자가 꺼 둔 작가라 켜지진 않지만 처리는 됨)
+    assert w == {"원작1": False, "글2": True, "제외작가": False, "글4": False, "꺼둔작가": False}, w               # 원작자 우선, 없으면 글 / 상태와 무관하게 "사용 가능" / 그림 작가는 없음
+    assert count == 5, count                                                                                          # 작가를 확인한 작품 수(1·2·3·4·6)
     g = repository.get_kakao_webtoon
     assert g(1)["writer_names"] == ["글1"] and g(2)["writer_names"] == ["글2"] and g(3)["writer_names"] == ["제외작가"] and g(7)["writer_names"] == []     # {author}용 글 작가 저장, 정보 없으면 그대로
     assert sorted(calls) == [1, 2, 3, 4, 5, 6, 7]                                                                     # 상태와 무관하게 모두 훑는다
     t = log_text()
-    assert "[카카오] 원작있는작품 — 원작자 등록: 원작1" in t and "[카카오] 글만있는작품 — 작가 등록: 글2" in t and "[카카오] 제외된작품 — 작가 등록(전체 작가 목록만): 제외작가" in t
-    assert "[카카오] 예외작품 — 작품 정보 조회 실패" in t and "[카카오] 정보없는작품 — 작품 정보 조회 실패" in t and "[카카오] 꺼둔작가작품 — 작가 등록: 꺼둔작가" in t
-    print("1) 카카오 재동기화 OK (원작자 우선, 상태별 규칙, 꺼 둔 작가 유지, 글 작가 저장, 실패 격리, 로그)")
+    assert "[카카오] 원작있는작품 — 원작자 확인: 원작1" in t and "[카카오] 글만있는작품 — 작가 확인: 글2" in t and "[카카오] 제외된작품 — 작가 확인: 제외작가" in t
+    assert "[카카오] 예외작품 — 작품 정보 조회 실패" in t and "[카카오] 정보없는작품 — 작품 정보 조회 실패" in t and "[카카오] 꺼둔작가작품 — 작가 확인: 꺼둔작가" in t
+    print("1) 카카오 재동기화 OK (원작자 우선, 사용 가능에만 채움, 선택됨 유지, 글 작가 저장, 실패 격리, 로그)")
 
     # ── 2. 다시 눌러도 같은 결과(멱등) ──
     before = watched(); await tracker.resync_kakao_registry(client, settings); assert watched() == before
