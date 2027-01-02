@@ -280,6 +280,16 @@ def mark_finished(title_id: str) -> None:
         )
 
 
+def clear_finished(title_id: str) -> None:
+    """연재를 재개한 작품의 완결 표시와 알림 기록(finish_notified/finish_ack)을 풀어서 다음 완결 때 다시 알린다(카카오 set_kakao_finished(False)와 같은 규칙). 남은 것이 없으면 쓰지 않는다."""
+    with write_transaction() as conn:
+        conn.execute(
+            "UPDATE webtoons SET is_finished = 0, finish_notified = 0, finish_ack = 0, updated_at = ? "
+            "WHERE title_id = ? AND (is_finished = 1 OR finish_notified = 1 OR finish_ack = 1)",
+            (_now(), title_id),
+        )
+
+
 def update_is_finished(title_id: str, finished: bool) -> None:
     """완결 여부를 그대로 저장한다(다시 연재하면 해제). 완결 알림 기록(finish_notified/finish_ack)은 건드리지 않는다 —
     구독 중이 아닌 작품(제외됨/구독해제)의 정보를 갱신할 때 쓴다. 구독 중인 작품은 신작 스캔이 mark_finished로 맡는다."""
