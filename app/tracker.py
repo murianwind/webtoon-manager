@@ -207,7 +207,7 @@ async def enrich_one(
     return True, "작가 정보 없음 (API 응답에 작가 필드가 비어있음)"
 
 
-async def _record_kakao_title_authors(series_id: int, settings) -> None:
+async def _record_kakao_title_authors(series_id: int, settings, job: str = "discovery") -> None:
     """신작 스캔으로 자동 추가한 카카오 작품의 작가 정보(글/그림/원작 구분)를 작품 정보에서 받아 저장하고, 구독할 때와 같은 규칙(원작자가
     있으면 원작자, 없으면 글 작가)으로 관심 작가를 등록한다(구독 시 작가 자동 등록 설정이 켜져 있을 때). 사용자가 꺼 둔 작가는 다시 켜지
     않는다. 작품 정보를 못 받으면 작가는 건드리지 않고 실행 이력에만 남긴다 — 작품 추가와 알림은 이미 끝났고, 작가 정보는 다음 다운로드/재동기화 때 채워진다."""
@@ -223,6 +223,7 @@ async def _record_kakao_title_authors(series_id: int, settings) -> None:
     subscription_history.record_kakao_subscription(
         (repository.get_kakao_webtoon(series_id) or {}).get("title") or str(series_id), about,
         repository.is_author_auto_register_enabled(), action="신작 스캔으로 자동 구독",
+        trigger=job_status.current_trigger(job),  # 이 스캔이 정기인지 수동인지
     )
 
 
@@ -286,7 +287,7 @@ async def scan_kakao_authors_for_new_titles(session: aiohttp.ClientSession, sett
                 # 제외됨인데 구독 이력이 없고 완결이 아닌 등록 작가의 작품 → 구독한다(이미 본 작품이어도, 처음 스캔하는 작가여도)
                 repository.set_kakao_webtoon_status(title_id, repository.STATUS_ACTIVE)
                 new_titles_found += 1
-                await _record_kakao_title_authors(title_id, settings)
+                await _record_kakao_title_authors(title_id, settings, job)
                 await _notify_kakao_auto_add(session, author.author_name, f"{item['title_name']} (제외됨에서 구독)", title_id)
                 job_status.log_line(job, f"[카카오/{author.author_name}] 제외됨에서 구독: {item['title_name']} (id={title_id})")
                 continue
@@ -305,7 +306,7 @@ async def scan_kakao_authors_for_new_titles(session: aiohttp.ClientSession, sett
                 title_id, item["title_name"], item.get("thumbnail_url") or "", repository.STATUS_ACTIVE,
                 ", ".join(item.get("author_names") or []),
             )
-            await _record_kakao_title_authors(title_id, settings)
+            await _record_kakao_title_authors(title_id, settings, job)
             await _notify_kakao_auto_add(session, author.author_name, item["title_name"], title_id)
             job_status.log_line(job, f"[카카오/{author.author_name}] 신작 자동 추가: {item['title_name']} (id={title_id})")
 
