@@ -175,6 +175,8 @@ CREATE INDEX IF NOT EXISTS idx_episode_history_status ON episode_history(status,
 # 기존에 이미 만들어진 DB(위 스키마에 없던 컬럼이 있던 버전)를 위한 마이그레이션.
 # CREATE TABLE IF NOT EXISTS는 이미 있는 테이블의 컬럼을 추가해주지 않기 때문에 별도로 처리한다.
 _MIGRATIONS = [
+    ("job_history", "auto", "ALTER TABLE job_history ADD COLUMN auto INTEGER NOT NULL DEFAULT 0"),
+    ("job_history", "platform", "ALTER TABLE job_history ADD COLUMN platform TEXT NOT NULL DEFAULT ''"),
     ("job_history", "trigger_type", "ALTER TABLE job_history ADD COLUMN trigger_type TEXT NOT NULL DEFAULT ''"),
     ("webtoons", "thumbnail_url", "ALTER TABLE webtoons ADD COLUMN thumbnail_url TEXT NOT NULL DEFAULT ''"),
     ("webtoons", "finish_notified", "ALTER TABLE webtoons ADD COLUMN finish_notified INTEGER NOT NULL DEFAULT 0"),

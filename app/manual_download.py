@@ -14,7 +14,7 @@ from pathlib import Path
 
 import aiohttp
 
-from app import download_roots, job_status, naver_api, repository
+from app import auto_history, download_roots, job_status, naver_api, repository
 from app.comicinfo import build_comicinfo_xml, download_cover_image, fetch_cover_image, needs_comicinfo, write_comicinfo_file
 from app.config import Settings
 from app.cookie_loader import get_adult_cookies, get_login_cookies
@@ -128,9 +128,10 @@ def _fail(message: str) -> None:
 
 
 async def _refresh_metadata(session: aiohttp.ClientSession, settings: Settings, webtoon_dir: Path, info: TitleInfo) -> None:
-    """작품 폴더를 만들고 info.xml을 갱신한다(커버는 없을 때만 받음 — 수동 다운로드 중에는 기존 동작 그대로)."""
+    """작품 폴더를 만들고 info.xml을 갱신한다(커버는 없을 때만 받음). 새 회차를 실제로 받은 뒤에 부른다."""
     webtoon_dir.mkdir(parents=True, exist_ok=True)
     write_comicinfo_file(webtoon_dir, info)
+    auto_history.note_metadata("네이버", info.title_name)
     if needs_comicinfo(webtoon_dir):  # 지금은 커버 유무만 확인 — 커버는 없을 때만 받음
         await download_cover_image(session, webtoon_dir, info, settings.request_timeout_seconds)
     job_status.log_line(JOB_NAME, f"[{info.title_name}] info.xml 갱신 / 커버 이미지 확인")
@@ -139,10 +140,7 @@ async def _refresh_metadata(session: aiohttp.ClientSession, settings: Settings, 
 async def _download_episode(
     session: aiohttp.ClientSession, settings: Settings, title_id: str, info: TitleInfo, cookies: dict, page_cookies: dict, webtoon_dir: Path, episode
 ) -> bool:
-    """회차 하나를 받아 압축하고 이력을 남긴다(잠긴 회차는 건너뜀 → True로 취급). 실패하면 False — 호출부는 실패해도 다음 회차를 계속 받는다."""
-    if episode.is_locked:
-        job_status.log_line(JOB_NAME, f"{episode.episode_no}화: 유료/잠김 — 건너뜀")
-        return True
+    """회차 하나를 받아 압축하고 이력을 남긴다. 실패하면 False — 호출부는 실패해도 다음 회차를 계속 받는다. 잠긴 회차는 호출부가 거른다."""
     success, episode_dir = await download_single_episode(
         session=session,
         title_id=title_id,
@@ -197,7 +195,8 @@ async def download_selected(title_id: str, episode_nos: list[int], settings: Set
     """고른 회차를 받는다. 어떤 예외가 나도 수동 다운로드 칸을 '실행 중'으로 남기지 않는다 — 남으면 재시작 전까지 네이버/카카오 수동 다운로드가 모두 막힌다."""
     job_status.start(JOB_NAME)
     try:
-        await _download_selected(title_id, episode_nos, settings)
+        with auto_history.collect(job_status.TRIGGER_MANUAL):
+            await _download_selected(title_id, episode_nos, settings)
     except Exception as e:
         log.exception("네이버 수동 다운로드 중 예외")
         job_status.log_line(JOB_NAME, f"예기치 못한 오류: {e}")
@@ -234,13 +233,23 @@ async def _download_selected(title_id: str, episode_nos: list[int], settings: Se
             return
 
         webtoon_dir = Path(download_roots.naver_root(settings)) / remove_forbidden_str(info.title_name)
-        await _refresh_metadata(session, settings, webtoon_dir, info)
+        webtoon_dir.mkdir(parents=True, exist_ok=True)
 
         job_status.log_line(JOB_NAME, f"[{info.title_name}] {len(target_episodes)}개 회차 다운로드 시작")
         had_failure = False
+        metadata_written = False
         for episode in target_episodes:
+            if episode.is_locked:
+                job_status.log_line(JOB_NAME, f"{episode.episode_no}화: 유료/잠김 — 건너뜀")
+                continue
             if not await _download_episode(session, settings, title_id, info, cookies, page_cookies, webtoon_dir, episode):
                 had_failure = True  # 실패해도 나머지 회차는 계속 받는다(직접 고른 것이라 순서를 끊을 이유가 없다)
+            elif not metadata_written:  # 새 회차를 받은 작품만 — 첫 회차를 받자마자 한 번
+                metadata_written = True
+                try:
+                    await _refresh_metadata(session, settings, webtoon_dir, info)
+                except Exception as e:
+                    job_status.log_line(JOB_NAME, f"[{info.title_name}] 정보 파일/커버 저장 실패: {e}")
 
         _sync_last_downloaded_no(title_id, webtoon_dir, all_episodes)
         job_status.log_line(JOB_NAME, "수동 다운로드 종료")

@@ -18,6 +18,7 @@ from app import (
 from app import kakao_api, kakao_records
 from app import kakao_page_auth
 from app import kakao_page_download
+from app import auto_history
 from app.kakao_filters import EXCLUDED_MESSAGE, is_excluded_title
 from app.api.common import metadata_zip_response
 from app.config import get_settings
@@ -259,10 +260,11 @@ async def _run_kakao_manual_download(series_id: int, numbers: list[int], use_ren
                     log_line("카카오페이지 로그인이 풀려 있어서 받지 않았습니다. 쿠키를 다시 export해서 붙여넣어 주세요.")
                     return
                 log_line(f"{len(numbers)}개 회차 다운로드 시작 (저장 폴더: {root})")
-                result = await kakao_page_download.download_selected(
-                    client, series_id=series_id, title=None, numbers=numbers, download_root=root, on_progress=log_line,
-                    use_rental_tickets=use_rental_tickets,
-                )
+                with auto_history.collect(job_status.TRIGGER_MANUAL):
+                    result = await kakao_page_download.download_selected(
+                        client, series_id=series_id, title=None, numbers=numbers, download_root=root, on_progress=log_line,
+                        use_rental_tickets=use_rental_tickets,
+                    )
                 kakao_page_download.persist_refreshed_cookies(client)
         for number, subtitle in result.downloaded_items:
             repository.add_episode_history(str(series_id), result.title, number, subtitle, "success", platform="kakao", trigger_type=repository.JOB_TRIGGER_MANUAL)

@@ -2,6 +2,7 @@
 실행 이력("subscription") 한 건으로 남긴다. 네이버/카카오가 같은 문구로 남기도록 문구 만들기는 여기에 모은다."""
 
 from app import job_status, kakao_authors, repository
+from app.auto_history import PLATFORM_CODE
 
 JOB_NAME = "subscription"
 
@@ -23,7 +24,7 @@ def describe_registration(role_label: str, results: list[tuple[str, str]], enabl
 def record(platform: str, title: str, details: list[str], success: bool = True, action: str = "구독", trigger: str | None = None) -> None:
     """"[플랫폼] 제목 — 구독" 줄과 그 뒤 세부 줄들을 실행 이력 한 건으로 남긴다. trigger는 정기/수동 구분(없으면 사용자가 누른 수동)."""
     prefix = f"[{platform}] {title} — "
-    job_status.record_event(JOB_NAME, [prefix + action] + [prefix + d for d in details], success, trigger)
+    job_status.record_event(JOB_NAME, [prefix + action] + [prefix + d for d in details], success, trigger, PLATFORM_CODE.get(platform, ""))
 
 
 def record_kakao_subscription(title: str, about: dict | None, auto_register_enabled: bool, action: str = "구독", trigger: str | None = None) -> None:

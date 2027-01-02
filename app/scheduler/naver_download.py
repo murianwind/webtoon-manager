@@ -7,7 +7,7 @@ from pathlib import Path
 
 import aiohttp
 
-from app import comicinfo, cookie_health, download_pacing, download_roots, job_status, naver_api, repository
+from app import auto_history, comicinfo, cookie_health, download_pacing, download_roots, job_status, naver_api, repository
 from app.config import Settings
 from app.cookie_loader import get_adult_cookies, get_login_cookies
 from app.downloader import download_single_episode
@@ -29,7 +29,7 @@ class _NaverDownloadPlan:
 async def _plan_naver_download(
     session: aiohttp.ClientSession, settings: Settings, webtoon, adult_tracker: cookie_health.AdultFetchTracker
 ) -> "_NaverDownloadPlan | None":
-    """정보/회차 목록을 확인하고, 폴더 기준으로 마지막 회차를 바로잡고, 정보 파일/커버를 갱신한 뒤 받을 회차를 계산한다. 이번에 할 일이 없는
+    """정보/회차 목록을 확인하고, 폴더 기준으로 마지막 회차를 바로잡고 받을 회차를 계산한다. 이번에 할 일이 없는
     경우(정보 조회 실패, 성인 쿠키 없음)는 None. 받을 회차가 없어도 계획은 돌려준다(pending이 빈 목록)."""
     title_id = webtoon.title_id
     info = await naver_api.fetch_title_info(session, title_id, settings.request_timeout_seconds)
@@ -71,10 +71,6 @@ async def _plan_naver_download(
         repository.update_last_downloaded_no(title_id, last_no)
 
     webtoon_dir.mkdir(parents=True, exist_ok=True)
-    comicinfo.write_comicinfo_file(webtoon_dir, info)
-    if comicinfo.needs_comicinfo(webtoon_dir):  # 지금은 커버 유무만 확인 — 커버는 없을 때만 받음
-        await comicinfo.download_cover_image(session, webtoon_dir, info, settings.request_timeout_seconds)
-    job_status.log_download(f"[{info.title_name}] ComicInfo.xml 갱신 / 커버 이미지 확인")
 
     page_cookies = cookies or get_login_cookies(settings.cookie_file_path)
     return _NaverDownloadPlan(info, cookies, webtoon_dir, [ep for ep in free_episodes if ep.episode_no > last_no], page_cookies)
@@ -89,6 +85,7 @@ async def _download_pending_batches(
     너무 오래 걸리기 때문. 하나라도 실패하면 그 즉시 이 작품은 전부 멈추고(실패 이력/알림 목록에 기록) 다음 실행에서 재시도한다."""
     info, pending = plan.info, list(plan.pending)
     total_pending = len(pending)
+    metadata_written = False
     job_status.log_download(f"[{info.title_name}] 새 회차 {total_pending}개 다운로드 시작")
 
     while pending:
@@ -133,6 +130,12 @@ async def _download_pending_batches(
             repository.update_last_downloaded_no(title_id, episode.episode_no)
             repository.add_episode_history(title_id, info.title_name, episode.episode_no, episode.subtitle, "success", trigger_type=trigger_type)
             job_status.log_download(f"[{info.title_name}] {episode.episode_no}화 완료 (압축 후 폴더 삭제)")
+            if not metadata_written:  # 카카오와 같이 새 회차를 받은 작품만 — 배치 휴식/중단에도 남도록 첫 회차를 받자마자 쓴다
+                metadata_written = True
+                try:
+                    await _write_metadata(session, settings, plan)
+                except Exception as e:  # 카카오와 같이, 정보 파일/커버 저장 실패가 남은 회차 받기를 멈추지 않는다
+                    job_status.log_download(f"[{info.title_name}] 정보 파일/커버 저장 실패: {e}")
             await asyncio.sleep(settings.delay_seconds)
 
         if pending:
@@ -167,3 +170,12 @@ async def _download_new_episodes_for_one(
     if plan is None or not plan.pending:
         return
     await _download_pending_batches(session, settings, title_id, plan, failures, trigger_type)
+
+
+async def _write_metadata(session: aiohttp.ClientSession, settings: Settings, plan: _NaverDownloadPlan) -> None:
+    info = plan.info
+    comicinfo.write_comicinfo_file(plan.webtoon_dir, info)
+    if comicinfo.needs_comicinfo(plan.webtoon_dir):  # 지금은 커버 유무만 확인 — 커버는 없을 때만 받음
+        await comicinfo.download_cover_image(session, plan.webtoon_dir, info, settings.request_timeout_seconds)
+    job_status.log_download(f"[{info.title_name}] ComicInfo.xml 갱신 / 커버 이미지 확인")
+    auto_history.note_metadata("네이버", info.title_name)

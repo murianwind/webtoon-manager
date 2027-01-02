@@ -39,11 +39,13 @@ async def sync_metadata():
     """추적 중인 웹툰 폴더를 스캔해서 info.xml/cover.jpg 누락분만 다시 만든다. 이미 돌고 있으면 409(같은 파일을 동시에 고치지 않게)."""
     async def _run():
         settings = get_settings()
+        job_status.mark_platform("metadata_sync", "naver")
         job_status.log_line("metadata_sync", "메타 동기화 시작")
         try:
             count = await tracker.sync_metadata_for_all(settings)
             job_status.log_line("metadata_sync", f"{count}개 웹툰 정리 완료")
             if await asyncio.to_thread(repository.get_setting, "kakao_webtoons_enabled") == "1":
+                job_status.mark_platform("metadata_sync", "kakao")
                 job_status.log_line("metadata_sync", "카카오 메타 동기화 시작")
                 async with kakao_page_download.new_session() as kakao_session:
                     kakao_client = kakao_page_download.client_or_anonymous(kakao_session, settings.request_timeout_seconds)
@@ -78,11 +80,11 @@ async def jobs_status():
 async def jobs_history(
     limit_per_job: int = 10, trigger_type: Literal["scheduled", "manual", "waitfree"] | None = None,
     job_name: str | None = None, status: Literal["success", "error"] | None = None, search: str = "",
-    result: Literal["yes", "none"] | None = None,
+    result: Literal["yes", "none"] | None = None, platform: Literal["naver", "kakao"] | None = None,
 ):
     """통합 이력 — 정기(스케줄)·기다무 충전 시각으로 돈 실행과 수동 실행이 실제로 돌았는지/성공했는지 나중에 확인할 수 있다. trigger_type으로 정기/기다무/수동,
-    job_name으로 작업 종류, status로 결과를 거르고 search로 로그 내용을 찾고, result로 처리한 내용이 있었던 실행(yes)/없었던 실행(none)을 거른다."""
-    return await asyncio.to_thread(repository.list_job_history, limit_per_job, trigger_type, job_name, status, search, result)
+    job_name으로 작업 종류, status로 결과를 거르고 search로 로그 내용을 찾고, result로 처리한 내용이 있었던 실행(yes)/없었던 실행(none)을, platform으로 네이버/카카오 기록만 거른다."""
+    return await asyncio.to_thread(repository.list_job_history, limit_per_job, trigger_type, job_name, status, search, result, platform)
 
 
 @router.delete("/jobs/history/{entry_id}")

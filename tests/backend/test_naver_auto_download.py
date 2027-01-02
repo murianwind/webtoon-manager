@@ -18,7 +18,9 @@ async def fake_single(**kw):
     return kw["episode"].episode_no not in state["fail"], None
 async def fake_cover(session, d, info, t): state["cover"] += 1
 sleeps = []
-async def fake_sleep(x): sleeps.append(x)
+async def fake_sleep(x):
+    sleeps.append(x)
+    if x: state.setdefault("xml_at_rest", list(state["xml"]))
 naver_api.fetch_title_info = fake_info; naver_api.fetch_all_episodes = fake_all; naver_api.free_episodes_only = lambda eps: list(eps)
 scheduler.naver_download.download_single_episode = fake_single; scheduler.naver_download.zip_episode_folders = lambda d: state["zips"].append(str(d))
 scheduler.naver_download.find_last_downloaded_episode_no = lambda d, eps, **kw: state["folder_last"]
@@ -30,7 +32,7 @@ asyncio.sleep = fake_sleep
 
 def reset(**kw):
     state.update(info=NS(title_name="작품", is_adult=False, webtoon_type="WEBTOON"), episodes=[], fail=set(), attempts=[], zips=[], xml=[], cover=0, folder_last=0, adult_cookies={}, login_cookies={}, cookies_used=None, download_kw=None)
-    state.update(kw); sleeps.clear(); job_status.start("download")
+    state.update(kw); state.pop("xml_at_rest", None); sleeps.clear(); job_status.start("download")
 async def run(title_id="1", tracker=None, failures=None):
     failures = [] if failures is None else failures
     await scheduler._download_new_episodes_for_one(None, S, title_id, tracker or cookie_health.AdultFetchTracker(), failures); return failures
@@ -72,19 +74,20 @@ async def main():
     repository.update_last_downloaded_no("1", 0); repository.update_is_adult("1", False)
     print("2-1) 감상 기록용 로그인 쿠키 OK")
 
-    # ── 3. 받을 게 없으면: 폴더 기준으로 마지막 회차 갱신 + 정보 파일/표지만 갱신 ──
+    # ── 3. 받을 게 없으면: 폴더 기준으로 마지막 회차만 갱신 — 정보 파일/표지는 새 회차를 받았을 때만(카카오와 같은 규칙) ──
     repository.update_last_downloaded_no("1", 1)
     reset(episodes=[EP(1), EP(2), EP(3)], folder_last=3); await run()
     assert state["attempts"] == [] and get().last_downloaded_no == 3 and get().latest_episode_no == 3                # DB(1)보다 폴더(3)가 앞서면 폴더 기준으로
-    assert "폴더 확인 결과 3화까지 완료 (DB 기록 1화에서 갱신)" in logs() and state["xml"] == ["작품"] and state["cover"] == 1 and "새 회차" not in logs()
+    assert "폴더 확인 결과 3화까지 완료 (DB 기록 1화에서 갱신)" in logs() and state["xml"] == [] and state["cover"] == 0 and "새 회차" not in logs()
     print("3) 받을 게 없을 때 OK")
 
     # ── 4. 새 회차: 번호순으로 받고 압축 + 이력 + 마지막 회차 갱신 (상한 2개씩, 배치 사이 휴식) ──
     repository.update_last_downloaded_no("1", 0); clear_history()
     reset(episodes=[EP(n) for n in range(1, 6)]); await run()
     assert state["attempts"] == [1, 2, 3, 4, 5] and len(state["zips"]) == 5 and get().last_downloaded_no == 5
-    assert sorted(history()) == [(n, "success") for n in range(1, 6)]
+    assert sorted(history()) == [(n, "success") for n in range(1, 6)] and state["xml"] == ["작품"] and state["cover"] == 1
     assert {r["trigger_type"] for r in repository.list_episode_history_since("2000-01-01") if r["title_id"] == "1"} == {"scheduled"}      # 정기 다운로드로 받은 이력은 "정기"로 남는다
+    assert state["xml_at_rest"] == ["작품"], "첫 배치를 받고 쉬는 동안에도 정보 파일이 있다"
     assert rests() == [7 * 60, 7 * 60] and "새 회차 5개 다운로드 시작" in logs() and "2화 받음, 남은 3화는 7분 쉬었다가 이어받기" in logs()   # 2+2+1 → 배치 사이 휴식 2번
     kw = state["download_kw"]; assert kw["title_id"] == "1" and kw["folder_zero_fill"] == 4 and kw["image_zero_fill"] == 3 and kw["max_concurrent_downloads"] == 2 and kw["download_root"] == DL
     print("4) 새 회차 다운로드 OK (순서, 압축, 이력, 배치 휴식)")
