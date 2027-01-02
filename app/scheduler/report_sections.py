@@ -47,6 +47,38 @@ def _is_new_not_yet_announced(platform: str, title_id, is_new: bool) -> bool:
     return is_new and not report_seen.is_new_announced(platform, title_id)
 
 
+def _naver_not_subscribed(title_id: str) -> bool:
+    """네이버 미구독: 기록이 없거나, 구독한 적이 있지만 "목록으로" 되돌려 "목록" 상태인 작품."""
+    record = repository.get(title_id)
+    return record is None or record.status == repository.STATUS_UNREGISTERED
+
+
+def _kakao_skipped_ids() -> set:
+    """카카오에서 알리지 않는 작품(구독 중, 구독해제, 제외됨) — 나머지가 네이버의 "미구독"과 같은 대상이다."""
+    return (
+        repository.get_kakao_excluded_title_ids()
+        | {wt["title_id"] for wt in repository.list_kakao_webtoons_by_status(repository.STATUS_UNSUBSCRIBED)}
+        | {wt["title_id"] for wt in repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE)}
+    )
+
+
+async def _fetch_latest(candidates: list, settings, fetch, log_failure) -> list[tuple]:
+    """후보마다 최신 회차를 동시 실행 수 제한 안에서 조회해 (후보, 결과)를 후보 순서대로 돌려준다. 조회 실패는 결과 None."""
+    semaphore = asyncio.Semaphore(settings.artist_scan_concurrency)
+
+    async def _fetch_one(item):
+        async with semaphore:
+            try:
+                latest = await fetch(item)
+            except Exception as e:
+                log_failure(item, e)
+                latest = None
+            await asyncio.sleep(settings.delay_seconds)
+            return item, latest
+
+    return await asyncio.gather(*[_fetch_one(item) for item in candidates])
+
+
 def _log_unchecked_adult(platform_label: str, titles: list[str], how_to_fix: str, job: str = "report") -> None:
     """성인 작품의 새 회차를 쿠키 문제로 확인하지 못했을 때 조용히 넘기지 않고 리포트 실행 로그에 남긴다(리포트 메시지에는 넣지 않는다)."""
     if not titles:
@@ -72,37 +104,25 @@ async def collect_unregistered_new_episodes(
         log.error("미등록 신규 에피소드 확인 중 목록 조회 실패(무시하고 계속): %s", e)
         return []
 
-    def _not_subscribed_in_list(title_id: str) -> bool:
-        record = repository.get(title_id)
-        return record is None or record.status == repository.STATUS_UNREGISTERED
-
     hidden = await daily_plus.current_ids(settings.request_timeout_seconds, session)  # 매일+ 작품은 화면에서 숨기므로 알리지도 않는다(목록을 모르면 거르지 않음)
     candidates = [
         item for item in items
-        if item.has_update and item.title_id not in hidden and _not_subscribed_in_list(item.title_id)
+        if item.has_update and item.title_id not in hidden and _naver_not_subscribed(item.title_id)
         and not _is_new_not_yet_announced("naver", item.title_id, item.is_new)  # 신규로 알리기 전의 신작은 신규 웹툰 섹션이 맡는다
     ]
     candidates = candidates[:_UNREGISTERED_NEW_EPISODE_LIMIT]
     if not candidates:
         return []
 
-    semaphore = asyncio.Semaphore(settings.artist_scan_concurrency)
     # 성인 작품은 성인 인증 쿠키가 없으면 회차 목록이 비어서 와서 최신 회차를 알 수 없다 — 다운로드와 같은 쿠키로 조회한다
     adult_cookies = get_adult_cookies(settings.cookie_file_path)
-
-    async def _fetch_one(item):
-        async with semaphore:
-            try:
-                episode_no = await naver_api.fetch_latest_episode_no(
-                    session, item.title_id, settings.request_timeout_seconds, cookies=adult_cookies if item.is_adult else None,
-                )
-            except Exception as e:
-                log.error("미등록 작품(titleId=%s) 최신 회차 조회 실패(건너뜀): %s", item.title_id, e)
-                episode_no = None
-            await asyncio.sleep(settings.delay_seconds)
-            return item, episode_no
-
-    results = await asyncio.gather(*[_fetch_one(item) for item in candidates])
+    results = await _fetch_latest(
+        candidates, settings,
+        lambda item: naver_api.fetch_latest_episode_no(
+            session, item.title_id, settings.request_timeout_seconds, cookies=adult_cookies if item.is_adult else None,
+        ),
+        lambda item, e: log.error("미등록 작품(titleId=%s) 최신 회차 조회 실패(건너뜀): %s", item.title_id, e),
+    )
     _log_unchecked_adult(
         "네이버", [item.title_name for item, episode_no in results if episode_no is None and item.is_adult],
         "성인 인증 쿠키 파일(COOKIE_DIR_HOST_PATH)이 없거나 만료됐을 수 있습니다", job,
@@ -131,11 +151,7 @@ async def collect_kakao_new_episodes(
         log.error("카카오 신규 에피소드 확인 중 목록 조회 실패(무시하고 계속): %s", e)
         return []
 
-    skipped_ids = (
-        repository.get_kakao_excluded_title_ids()
-        | {wt["title_id"] for wt in repository.list_kakao_webtoons_by_status(repository.STATUS_UNSUBSCRIBED)}
-        | {wt["title_id"] for wt in repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE)}
-    )
+    skipped_ids = _kakao_skipped_ids()
     candidates = [
         item for item in items
         if item["has_update"] and item["title_id"] not in skipped_ids
@@ -145,24 +161,16 @@ async def collect_kakao_new_episodes(
     if not candidates:
         return []
 
-    semaphore = asyncio.Semaphore(settings.artist_scan_concurrency)
     # 19세 작품은 로그인한 계정으로 조회한다(네이버 성인 작품과 같은 규칙) — 저장된 카카오페이지 로그인 쿠키가 없으면 로그인 없이 시도
     saved = kakao_page_auth.load_cookies()
     login_cookies = kakao_page_auth.cookie_map(saved) if saved else None
-
-    async def _fetch_one(item):
-        async with semaphore:
-            try:
-                url = await kakao_api.fetch_latest_episode_url(
-                    session, item["title_id"], settings.request_timeout_seconds, cookies=login_cookies if item["is_adult"] else None,
-                )
-            except Exception as e:
-                log.error("카카오 작품(title_id=%s) 최신 회차 조회 실패(건너뜀): %s", item["title_id"], e)
-                url = None
-            await asyncio.sleep(settings.delay_seconds)
-            return item, url
-
-    results = await asyncio.gather(*[_fetch_one(item) for item in candidates])
+    results = await _fetch_latest(
+        candidates, settings,
+        lambda item: kakao_api.fetch_latest_episode_url(
+            session, item["title_id"], settings.request_timeout_seconds, cookies=login_cookies if item["is_adult"] else None,
+        ),
+        lambda item, e: log.error("카카오 작품(title_id=%s) 최신 회차 조회 실패(건너뜀): %s", item["title_id"], e),
+    )
     _log_unchecked_adult(
         "카카오", [item["title_name"] for item, url in results if url is None and item["is_adult"]],
         "카카오페이지 로그인 쿠키가 없거나 만료됐을 수 있습니다(설정 > 카카오웹툰 관리)", job,
@@ -180,14 +188,22 @@ async def collect_kakao_new_episodes(
     return final
 
 
+async def _collect_both(collect_naver, collect_kakao) -> tuple[list, list]:
+    """네이버, 카카오 순으로 수집한다. 설정에서 이 알림을 껐으면 둘 다, 카카오웹툰 사용을 껐으면 카카오는 조회하지 않는다."""
+    enabled = repository.get_setting("report_unregistered_new_episodes_enabled") != "0"
+    kakao_enabled = repository.get_setting("kakao_webtoons_enabled") == "1"
+    naver_items = await collect_naver() if enabled else []
+    kakao_items = await collect_kakao() if enabled and kakao_enabled else []
+    return naver_items, kakao_items
+
+
 async def collect_new_episode_sections(session: aiohttp.ClientSession, settings, *, force_test: bool, job: str = "report") -> tuple[list, list]:
     """등록 안 한 작품의 새 에피소드(네이버, 카카오 순). 다운로드 기록과 무관하게(rows가 비어 있어도) 항상 확인한다 — 구독을 안 해서
     기록 자체가 없는 작품을 발견하는 게 이 섹션의 목적이라, "받은 게 없으니 리포트도 없음"에 묻히면 안 된다. 일반 발송에서는 이미
     같은 회차로 알린 작품을 뺀다(UP 표시가 남아 있는 동안 리포트마다 반복되지 않게) — 테스트 발송은 전부 보여준다."""
-    enabled = repository.get_setting("report_unregistered_new_episodes_enabled") != "0"
-    kakao_enabled = repository.get_setting("kakao_webtoons_enabled") == "1"
-    naver_items = await collect_unregistered_new_episodes(session, settings, job=job) if enabled else []
-    kakao_items = await collect_kakao_new_episodes(session, settings, job=job) if enabled and kakao_enabled else []
+    naver_items, kakao_items = await _collect_both(
+        lambda: collect_unregistered_new_episodes(session, settings, job=job), lambda: collect_kakao_new_episodes(session, settings, job=job),
+    )
     if not force_test:
         naver_items, kakao_items = report_seen.filter_unseen(naver_items, kakao_items)
     return naver_items, kakao_items
@@ -204,13 +220,9 @@ async def collect_naver_new_titles(session: aiohttp.ClientSession, settings) -> 
     hidden = await daily_plus.current_ids(settings.request_timeout_seconds, session)
     registered = _registered_author_names("naver")
 
-    def _not_subscribed_in_list(title_id: str) -> bool:
-        record = repository.get(title_id)
-        return record is None or record.status == repository.STATUS_UNREGISTERED
-
     return [
         (item.title_id, item.title_name) for item in items
-        if item.is_new and item.title_id not in hidden and _not_subscribed_in_list(item.title_id)
+        if item.is_new and item.title_id not in hidden and _naver_not_subscribed(item.title_id)
         and not _by_registered_author(_AUTHOR_SPLIT_RE.split(item.author_summary or ""), registered)
     ][:_NEW_TITLE_LIMIT]
 
@@ -222,11 +234,7 @@ async def collect_kakao_new_titles(session: aiohttp.ClientSession, settings) -> 
     except Exception as e:
         log.error("카카오 신규 웹툰 확인 중 목록 조회 실패(무시하고 계속): %s", e)
         return []
-    skipped_ids = (
-        repository.get_kakao_excluded_title_ids()
-        | {wt["title_id"] for wt in repository.list_kakao_webtoons_by_status(repository.STATUS_UNSUBSCRIBED)}
-        | {wt["title_id"] for wt in repository.list_kakao_webtoons_by_status(repository.STATUS_ACTIVE)}
-    )
+    skipped_ids = _kakao_skipped_ids()
     registered = _registered_author_names("kakao")
     return [
         (item["title_id"], item["title_name"]) for item in items
@@ -236,11 +244,9 @@ async def collect_kakao_new_titles(session: aiohttp.ClientSession, settings) -> 
 
 async def collect_new_title_section(session: aiohttp.ClientSession, settings, *, force_test: bool) -> tuple[list[report_seen.NewNaver], list[report_seen.NewKakao]]:
     """신규 웹툰 섹션(네이버, 카카오 순). 일반 발송에서는 이미 신규로 알린 작품을 뺀다 — 테스트 발송은 전부 보여준다."""
-    enabled = repository.get_setting("report_unregistered_new_episodes_enabled") != "0"
-    kakao_enabled = repository.get_setting("kakao_webtoons_enabled") == "1"
-    naver_items = await collect_naver_new_titles(session, settings) if enabled else []
-    kakao_items = await collect_kakao_new_titles(session, settings) if enabled and kakao_enabled else []
+    naver_items, kakao_items = await _collect_both(
+        lambda: collect_naver_new_titles(session, settings), lambda: collect_kakao_new_titles(session, settings),
+    )
     if not force_test:
         naver_items, kakao_items = report_seen.filter_unannounced_new(naver_items, kakao_items)
     return naver_items, kakao_items
-
