@@ -60,5 +60,21 @@ const { makeApp, idle, ok, done } = require("./harness");
   await load("loadAuthorList"); await load("loadKakaoAuthorList");
   ok($("author-registered-chips").textContent.startsWith("선택된 작가가 없습니다."), "네이버 빈 안내");
   ok($("kakao-author-registered-chips").textContent.startsWith("등록된 카카오웹툰 작가가 없습니다."), "카카오 빈 안내");
+
+  // 선택 목록 조회 실패: "선택됨" 칸에만 오류를 보인다
+  state.naver = [{ author_id: "1", author_name: "선택작가", enabled: true, is_origin: false }];
+  const fail = (path) => { const real = w.fetch; w.fetch = async (url, opts) => String(url) === path ? { ok: false, status: 502, json: async () => ({ detail: "조회 실패" }), text: async () => "" } : real(url, opts); return () => { w.fetch = real; }; };
+  const before = $("kakao-author-all-chips").innerHTML;
+  let restore = fail("/api/kakao/watched-authors");
+  await load("loadKakaoAuthorList"); restore();
+  ok($("kakao-author-registered-chips").querySelector(".error") !== null && $("kakao-author-all-chips").innerHTML === before, "카카오 선택 목록 실패: 선택됨 칸에만 오류");
+
+  // 후보 조회만 실패: "선택됨" 칩은 그대로, "사용 가능" 칸에 오류
+  const fresh = makeApp(routes); await idle();
+  const real = fresh.w.fetch;
+  fresh.w.fetch = async (url, opts) => String(url) === "/api/authors/candidates" ? { ok: false, status: 502, json: async () => ({ detail: "후보 실패" }), text: async () => "" } : real(url, opts);
+  fresh.run("window.__p = loadAuthorList();"); await fresh.w.__p; await idle();
+  const box = (id) => fresh.w.document.getElementById(id);
+  ok(box("author-registered-chips").querySelectorAll(".chip").length === 1 && box("author-all-chips").querySelector(".error") !== null, "네이버 후보만 실패: 선택됨 유지, 사용 가능 칸에 오류");
   done();
 })();
