@@ -8,6 +8,8 @@
 
 import re
 
+from app.author_rules import prefer_original
+
 _NAME_SEPARATORS = re.compile(r"[,，]")
 ROLES = {"writer": 0, "illustrator": 1, "original_author": 2}
 
@@ -33,4 +35,4 @@ def split_authors(about: dict | None) -> tuple[list[str], list[str], list[str]]:
 def authors_to_register(about: dict | None) -> list[str]:
     """구독할 때/재동기화 때 관심 작가로 등록할 이름 — 원작자가 있으면 원작자, 없으면 글 작가."""
     writers, _, originals = split_authors(about)
-    return originals or writers
+    return prefer_original(originals, writers)

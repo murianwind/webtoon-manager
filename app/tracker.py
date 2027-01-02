@@ -25,6 +25,7 @@ from app.config import Settings
 from app.discord_notify import send_webhook_notification
 from app.models import TitleInfo
 from app import kakao_authors, subscription_history
+from app.author_rules import prefer_original, role_label
 
 log = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ async def _fetch_info_and_others(
 def authors_to_register(info: TitleInfo) -> list[tuple[str, str]]:
     """관심 작가로 자동 등록할 (id, 이름) — 원작자가 있으면 원작자를, 없으면 작가를 등록한다(작가와 원작자가 둘 다
     있는 작품은 원작자만)."""
-    return list(info.origin_id_name_pairs) or list(info.writer_id_name_pairs)
+    return prefer_original(info.origin_id_name_pairs, info.writer_id_name_pairs)
 
 
 def _store_origin_authors(title_id: str, info: TitleInfo) -> None:
@@ -215,17 +216,15 @@ async def enrich_one(
         repository.update_writer_ids_and_names(title_id, list(ids), list(names))
     _store_origin_authors(title_id, info)
 
-    results = []
-    for author_id, author_name in authors_to_register(info):
-        state = repository.upsert_watched_author(author_id, author_name, enabled=register_authors_enabled)
-        _note_author(state, register_authors_enabled, info.title_name, author_name or author_id)
-        results.append((author_name or author_id, state))
+    results = subscription_history.register_authors(authors_to_register(info), register_authors_enabled)
+    for name, state in results:
+        _note_author(state, register_authors_enabled, info.title_name, name)
 
     if results:
-        role_label = "원작자" if info.origin_id_name_pairs else "작가"
+        label = role_label(info.origin_id_name_pairs)
         if report is not None:
-            report.append(subscription_history.describe_registration(role_label, results, register_authors_enabled))
-        return True, f"{role_label} 등록: {', '.join(name for name, _ in results)}"
+            report.append(subscription_history.describe_registration(label, results, register_authors_enabled))
+        return True, f"{label} 등록: {', '.join(name for name, _ in results)}"
     return True, "작가 정보 없음 (API 응답에 작가 필드가 비어있음)"
 
 
@@ -595,7 +594,7 @@ async def resync_kakao_registry(client: kakao_page_download.KakaoPageClient, set
                 return False
             for name in names:
                 repository.upsert_watched_author(name, name, enabled=False, platform="kakao")  # 이미 "선택됨"이면 그대로 남는다
-            label = "원작자 확인" if originals else "작가 확인"
+            label = f"{role_label(originals)} 확인"
             job_status.log_line("registry", f"[카카오] {title} — {label}: {', '.join(names)}")
             return True
 
@@ -621,8 +620,8 @@ async def refresh_kakao_authors(client: kakao_page_download.KakaoPageClient, set
         writers, _, originals = kakao_authors.split_authors(about)
         repository.set_kakao_authors(row["title_id"], writers, originals)
         enabled = auto_register and row["status"] == repository.STATUS_ACTIVE
-        for name in kakao_authors.authors_to_register(about):
-            state = repository.upsert_watched_author(name, name, enabled=enabled, platform="kakao")
+        names = kakao_authors.authors_to_register(about)
+        for name, state in subscription_history.register_authors([(n, n) for n in names], enabled, "kakao"):
             _note_author(state, enabled, row["title"], name, "카카오")
 
 
@@ -712,9 +711,8 @@ async def scan_subscriptions_for_updates(session: aiohttp.ClientSession, setting
 
         # 구독중인 작품의 작가(원작자가 있으면 원작자)는 레지스트리에 등록된다. "작가 자동 등록"이 꺼져 있으면 후보로만 올리고 켜지 않는다(사용자가 직접 끈 작가는 어느 경우에도 켜지 않는다).
         register_enabled = repository.is_author_auto_register_enabled()
-        for author_id, author_name in authors_to_register(info):
-            state = repository.upsert_watched_author(author_id, author_name, enabled=register_enabled)
-            _note_author(state, register_enabled, info.title_name, author_name or author_id)
+        for name, state in subscription_history.register_authors(authors_to_register(info), register_enabled):
+            _note_author(state, register_enabled, info.title_name, name)
 
         enabled_author_ids = repository.get_enabled_author_ids()
         added = await _add_discovered_titles(session, settings, others, enabled_author_ids)
