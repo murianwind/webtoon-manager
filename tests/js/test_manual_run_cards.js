@@ -29,7 +29,7 @@ const { makeApp, idle, ok, done } = require("./harness");
   // Scenario 4: ? 설명 — 첫 카드에 빠른 상태 스캔/메타 동기화/작가·태그 동기화, 둘째 카드에 다운로드/리포트
   const h1 = first.querySelector(".help-text"), h2 = second.querySelector(".help-text");
   ok(["신작 스캔 실행", "빠른 상태 스캔", "메타 동기화", "작가/태그 동기화"].every((k) => [...h1.querySelectorAll(".help-line b")].some((b) => b.textContent.trim() === k)), "첫 카드 ? 설명 항목: " + [...h1.querySelectorAll(".help-line b")].map((b) => b.textContent));
-  ok(h1.textContent.includes("작가/태그를 다시 채웁니다") && !h1.textContent.includes("전체 재동기화"), "작가/태그 동기화 설명(이름 변경 반영)");
+  ok(h1.textContent.includes("작가/태그 정보를 다시 채우고") && h1.textContent.includes("\"선택됨\"은 바꾸지 않습니다") && !h1.textContent.includes("전체 재동기화"), "작가/태그 동기화 설명(이름 변경 반영)");
   ok(["다운로드 실행", "리포트 발송"].every((k) => [...h2.querySelectorAll(".help-line b")].some((b) => b.textContent.trim() === k)), "둘째 카드 ? 설명 항목");
   const b1 = first.querySelector(".help-btn"), b2 = second.querySelector(".help-btn");
   ok(b1.getAttribute("aria-label") !== b2.getAttribute("aria-label") && b1.getAttribute("aria-controls") === h1.id && b2.getAttribute("aria-controls") === h2.id && h1.id !== h2.id, "?의 접근성 이름/aria-controls가 카드마다 다르다");
