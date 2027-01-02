@@ -6,8 +6,10 @@ from apscheduler.triggers.combining import OrTrigger
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
-from app import kakao_catalog, schedule_config, waitfree_sync
-from app.schedule_config import JobSchedule
+from app.catalog import kakao_catalog
+from app.core import schedule_config
+from app.download.kakao import waitfree_sync
+from app.core.schedule_config import JobSchedule
 
 from app.scheduler.waitfree_job import run_waitfree_due_job
 from app.scheduler.archive_job import (

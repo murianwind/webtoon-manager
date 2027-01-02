@@ -3,7 +3,8 @@ import asyncio
 import json
 import httpx
 
-from app import db, repository, schedule_config, scheduler as sch
+from app import db, repository, scheduler as sch
+from app.core import schedule_config
 db.get_connection()
 import app.main as m
 

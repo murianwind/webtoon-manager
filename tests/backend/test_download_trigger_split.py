@@ -9,7 +9,11 @@ import asyncio
 
 import httpx
 
-from app import cookie_health, daily_plus, db, job_status, report_dispatch, repository, waitfree_sync
+from app import db, repository
+from app.sites.naver import cookie_health, daily_plus
+from app.core import job_status
+from app.notify import report_dispatch
+from app.download.kakao import waitfree_sync
 db.get_connection()
 import app.main as m
 import app.scheduler.download_job as dj

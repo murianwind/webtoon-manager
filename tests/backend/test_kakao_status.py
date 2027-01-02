@@ -8,7 +8,10 @@ import asyncio
 
 import httpx
 
-from app import db, kakao_catalog, kakao_page_download as kp, kakao_status, repository, tracker
+from app import db, repository
+from app.catalog import kakao_catalog, kakao_status
+from app.download.kakao import engine as kp
+from app.subscription import tracker
 from app.config import get_settings
 db.get_connection()
 import app.main as m

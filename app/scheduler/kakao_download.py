@@ -7,7 +7,13 @@ from datetime import datetime, timezone
 
 import aiohttp
 
-from app import discord_bot, discord_notify, download_pacing, download_roots, job_status, kakao_completion, kakao_gifts, kakao_notices, kakao_page_auth, kakao_page_download, repository, stalled_episodes, waitfree_sync
+from app import repository
+from app.notify import discord_bot, discord_notify, kakao_notices, stalled_episodes
+from app.download import download_pacing, download_roots
+from app.core import job_status
+from app.catalog import kakao_completion
+from app.download.kakao import kakao_gifts, engine as kakao_page_download, waitfree_sync
+from app.sites.kakao import kakao_page_auth
 
 log = logging.getLogger(__name__)
 

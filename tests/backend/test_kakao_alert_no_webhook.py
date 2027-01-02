@@ -1,7 +1,9 @@
 """카카오 쿠키 알림 — 웹훅이 없으면 보낼 수 없으니 "보냈다"고 기록하지 않는다(나중에 웹훅을 달았을 때 알림이 하루 늦어지지 않게)."""
 import asyncio
 
-from app import db, discord_config, discord_notify, kakao_page_auth as auth, repository
+from app import db, repository
+from app.notify import discord_config, discord_notify
+from app.sites.kakao import kakao_page_auth as auth
 db.get_connection()
 
 sent = []

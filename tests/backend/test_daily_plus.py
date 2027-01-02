@@ -10,7 +10,8 @@ from pathlib import Path
 
 import httpx
 
-from app import daily_plus, db, naver_api, repository
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
 from app.models import NaverListItem, SearchResultItem
 db.get_connection()
 import app.main as m

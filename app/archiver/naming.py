@@ -6,9 +6,9 @@ import re
 import zipfile
 from pathlib import Path
 
-from app import rclone_client
-from app.file_utils import remove_forbidden_str
-from app.zipper import _LEADING_DIGITS_RE, _clean_name
+from app.archiver import rclone_client
+from app.core.file_utils import remove_forbidden_str
+from app.download.naver.zipper import _LEADING_DIGITS_RE, _clean_name
 
 from app.archiver.transfer import (
     _derive_folder_display_name,

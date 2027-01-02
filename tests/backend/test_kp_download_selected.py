@@ -8,7 +8,8 @@ from pathlib import Path
 
 from app import db
 db.get_connection()
-from app import kakao_cover, kakao_page_download as kp, repository
+from app import repository
+from app.download.kakao import kakao_cover, engine as kp
 from fake_kakao_rental_site import JPG, Site, item
 
 _orig = asyncio.sleep

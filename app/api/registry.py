@@ -8,14 +8,12 @@ import aiohttp
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 
-from app import (
-    job_status,
-    kakao_page_download,
-    naver_api,
-    repository,
-    tracker,
-)
-from app import kakao_api
+from app import repository
+from app.core import job_status
+from app.download.kakao import engine as kakao_page_download
+from app.sites.naver import naver_api
+from app.subscription import tracker
+from app.sites.kakao import kakao_api
 from app.api.common import start_background_once
 from app.config import get_settings
 

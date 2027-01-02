@@ -1,11 +1,11 @@
-"""설정에 JSON 한 덩어리로 저장하는 상태의 공용 도우미(app/json_setting.py) — 리포트 발송 상태, 뷰어 스캔 상태, 요일/카카오 상태 조회 결과가 같은 방식으로 쓴다.
+"""설정에 JSON 한 덩어리로 저장하는 상태의 공용 도우미(app/core/json_setting.py) — 리포트 발송 상태, 뷰어 스캔 상태, 요일/카카오 상태 조회 결과가 같은 방식으로 쓴다.
 약속: ① 없거나 깨진 값은 기본값 ② 필드 일부만 바꿔도 나머지는 그대로 ③ 여러 스레드가 동시에 바꿔도 서로의 변경을 지우지 않는다(읽고-바꾸고-쓰기를 잠금으로 한 덩어리로) ④ 키마다 독립.
 """
 from concurrent.futures import ThreadPoolExecutor
 
 from app import db, repository
 db.get_connection()
-from app.json_setting import JsonSetting
+from app.core.json_setting import JsonSetting
 
 # Scenario 1: 없으면 기본값(매번 새로 만든 사본 — 돌려받은 것을 바꿔도 기본값이 오염되지 않는다), 깨진 JSON/객체가 아닌 값도 기본값
 state = JsonSetting("test_state_a", lambda: {"count": 0, "name": None})

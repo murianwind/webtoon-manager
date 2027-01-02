@@ -1,7 +1,8 @@
 """공용 가짜 코드(fakes.py)가 약속대로 동작하는지 — 이 가짜를 믿고 쓰는 테스트가 많아서 가짜 자체를 먼저 고정한다."""
 import asyncio
 
-from app import db, discord_config, discord_notify, repository
+from app import db, repository
+from app.notify import discord_config, discord_notify
 db.get_connection()
 from fakes import AsyncResponse, capture_discord
 

@@ -6,9 +6,15 @@ import logging
 
 import aiohttp
 
-from app import auto_history, discord_bot, job_outcome, job_status, kakao_catalog, kakao_page_download, naver_api, new_episode_watch, repository, tracker
+from app import repository
+from app.core import auto_history, job_outcome, job_status
+from app.notify import discord_bot
+from app.catalog import kakao_catalog
+from app.download.kakao import engine as kakao_page_download
+from app.sites.naver import naver_api
+from app.subscription import new_episode_watch, tracker
 from app.config import get_settings
-from app.cookie_loader import get_adult_cookies
+from app.sites.naver.cookie_loader import get_adult_cookies
 
 from app.scheduler.split_job import SplitJob
 from app.scheduler.kakao_download import (

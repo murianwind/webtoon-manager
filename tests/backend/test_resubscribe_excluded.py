@@ -9,7 +9,11 @@ from types import SimpleNamespace as NS
 
 import httpx
 
-from app import daily_plus, db, discord_notify, kakao_api, naver_api, repository, tracker
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
+from app.notify import discord_notify
+from app.sites.kakao import kakao_api
+from app.subscription import tracker
 from fakes import discord_fake
 from app.config import get_settings
 db.get_connection()
@@ -117,7 +121,7 @@ kstatus = lambda tid: repository.get_kakao_webtoon(tid)["status"]
 
 
 async def kakao_authors():
-    from app import job_status
+    from app.core import job_status
     job_status.start("discovery")
     repository.set_setting("kakao_webtoons_enabled", "1")
     repository.upsert_watched_author("작가A", "작가A", True, "kakao"); repository.upsert_watched_author("작가B", "작가B", True, "kakao")

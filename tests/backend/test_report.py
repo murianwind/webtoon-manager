@@ -1,7 +1,8 @@
 import os
 import asyncio, copy, json
-from app import db, repository, scheduler, kakao_api
-from app import webtoon_server_client
+from app import db, repository, scheduler
+from app.sites.kakao import kakao_api
+from app.viewer import webtoon_server_client
 db.get_connection()
 kakao_api._REQUEST_INTERVAL_SECONDS = 0
 kakao_api._catalog_cache.update(at=0.0, items=None)

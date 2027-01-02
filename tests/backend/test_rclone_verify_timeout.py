@@ -1,4 +1,4 @@
-"""올라간 파일 크기 확인(app/rclone_client.move_file_to_remote)이 느린 원격에서 시간 초과로 쉽게 포기하지 않는지 — 실제로 파일은 올라갔는데 작품 폴더 목록 조회가 30초를 넘겨 실패로 기록된 일이 있었다.
+"""올라간 파일 크기 확인(app/archiver/rclone_client.move_file_to_remote)이 느린 원격에서 시간 초과로 쉽게 포기하지 않는지 — 실제로 파일은 올라갔는데 작품 폴더 목록 조회가 30초를 넘겨 실패로 기록된 일이 있었다.
 규칙: 확인 조회만 긴 대기(120초)를 쓰고, 시간 초과일 때만 최대 3번 확인한다. 끝내 못 하면 원본을 그대로 두고 "확인 시간 초과"로 구분해 알린다(크기가 다르다는 말과 섞지 않는다).
 subprocess.run을 가짜로 바꿔서 실제 rclone 없이 확인한다.
 """
@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from app import rclone_client as rc
+from app.archiver import rclone_client as rc
 
 CONFIG = "/cfg/rclone.conf"
 calls, script, sleeps = [], [], []

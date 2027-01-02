@@ -11,8 +11,8 @@ from pathlib import Path
 
 from app import db
 db.get_connection()
-from app import kakao_page_download as kp
-from app import kakao_cover
+from app.download.kakao import engine as kp
+from app.download.kakao import kakao_cover
 from fake_kakao_rental_site import JPG, Site, item
 
 _orig = asyncio.sleep
@@ -264,7 +264,9 @@ def no_purchase():
         assert forbidden not in source.replace("cash_amount", ""), forbidden
     assert kp.RENTAL_TICKET_TYPES == ("RT01", "RT02", "RT06") and kp.WAITFREE_TICKET_TYPE == "RT05"   # 쓰는 이용권 종류는 이것뿐(일반 대여권, 선물권, 기다무) — 늘리려면 이 테스트를 의식적으로 바꿔야 한다
     # 이 모듈만이 아니라 앱 전체(파이썬/자바스크립트)에 구매 주소가 없다
-    root = Path(kp.__file__).resolve().parent
+    import app
+    root = Path(app.__file__).resolve().parent
+    assert list((root / "static").rglob("*.js")) and (root / "main.py").exists(), root   # 앱 폴더 전체를 보고 있는지
     for path in list(root.rglob("*.py")) + list((root / "static").rglob("*.js")):
         text = path.read_text(encoding="utf-8")
         for forbidden in ("ticket/buy", "store/view", "store/get", "inven/open"):

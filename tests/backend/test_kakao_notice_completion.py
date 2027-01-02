@@ -1,10 +1,12 @@
-"""소식 공지 제목으로 카카오 작품의 완결을 알아내 화면과 완결 알림에 반영한다(app/kakao_completion.py).
+"""소식 공지 제목으로 카카오 작품의 완결을 알아내 화면과 완결 알림에 반영한다(app/catalog/kakao_completion.py).
 
 공지 제목은 2026-12-28에 카카오페이지 소식 API에서 실제로 조회한 것이다.
 """
 import asyncio
 
-from app import db, kakao_catalog, kakao_completion, kakao_page_download, kakao_status, repository, waitfree_sync
+from app import db, repository
+from app.catalog import kakao_catalog, kakao_completion, kakao_status
+from app.download.kakao import engine as kakao_page_download, waitfree_sync
 from app.api import kakao_webtoons as api
 from app.scheduler import kakao_download
 

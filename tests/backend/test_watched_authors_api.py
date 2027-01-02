@@ -4,7 +4,8 @@ from urllib.parse import quote
 
 import httpx
 
-from app import db, kakao_api, repository
+from app import db, repository
+from app.sites.kakao import kakao_api
 db.get_connection()
 import app.main as m
 

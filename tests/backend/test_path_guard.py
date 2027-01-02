@@ -1,11 +1,11 @@
-"""경로 검사 공용 함수(app/path_guard.py) — 루트 폴더 아래의 상대경로를 실제 경로로 바꾸되 루트 밖으로 못 나가게 한다.
+"""경로 검사 공용 함수(app/core/path_guard.py) — 루트 폴더 아래의 상대경로를 실제 경로로 바꾸되 루트 밖으로 못 나가게 한다.
 폴더 조회/생성 API와 일괄 이동/아카이빙(archiver)이 모두 이 한 곳을 쓴다(예전에는 같은 네 줄이 세 곳에 복사돼 있었다). 모든 호출 경로를 통한 공격 방어는 test_path_escape가 확인한다.
 """
 import os
 import tempfile
 from pathlib import Path
 
-from app.path_guard import PathOutsideRootError, resolve_under_root
+from app.core.path_guard import PathOutsideRootError, resolve_under_root
 
 tmp = Path(tempfile.mkdtemp()).resolve(); root = tmp / "root"; outside = tmp / "outside"; sibling = tmp / "root_evil"
 for d in (root / "a" / "b", outside, sibling): d.mkdir(parents=True)

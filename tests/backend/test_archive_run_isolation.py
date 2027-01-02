@@ -5,7 +5,8 @@ from pathlib import Path
 
 import httpx
 
-from app import archiver, db, rclone_updater, repository
+from app import archiver, db, repository
+from app.archiver import rclone_updater
 from app.archiver import cancel, title_archive
 from app.config import get_settings
 from app.scheduler import archive_job
@@ -84,7 +85,7 @@ print("3) 폴더 대상 완결 이동 중단 시 대상 유지 OK")
 
 # Scenario 3-2 (#69 리뷰): 원본에 남은 파일 판정은 실제로 옮기는 파일(번호로 시작하는 zip, 정보 파일)만 센다 — 원격도 로컬과 같다.
 # 목록을 읽지 못하면 None(모름)이라 대상을 지우지 않는다. 대상을 남길 때는 이유를 로그에 남긴다.
-from app import rclone_client
+from app.archiver import rclone_client
 from app.archiver.folder_archive import folder_source_has_files
 real_list = rclone_client.list_top_level_files
 remote_target = type("T", (), {"source_dest_type": "rclone", "source_path": "remote:원본"})()
@@ -163,7 +164,7 @@ async def api_scenarios():
         print("5) 일괄 이동 잠금 OK")
 
         # Scenario 5-2 (#69 리뷰): 일괄 이동이 잠금을 잡고 있으면 "지금 이동"의 409와 정기 실행 건너뜀 이력이 일괄 이동 때문이라고 알린다
-        from app import job_status
+        from app.core import job_status
         await archive_job.archive_lock.acquire()
         job_status.start("bulk_move")
         r = await c.post("/api/archive/run", json={})

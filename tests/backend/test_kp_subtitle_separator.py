@@ -2,7 +2,7 @@
 실제 사례: 작품 '이계 검왕 생존기', 회차 제목 '이계 검왕 생존기- 88화' → 0089_88화.zip (예전엔 0089_-88화.zip)."""
 from app import db
 db.get_connection()
-from app.kakao_page_download.models import derive_subtitle, episode_zip_name
+from app.download.kakao.engine.models import derive_subtitle, episode_zip_name
 
 S = "이계 검왕 생존기"
 

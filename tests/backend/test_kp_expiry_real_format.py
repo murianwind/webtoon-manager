@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app import db
-from app import kakao_page_download as kp
+from app.download.kakao import engine as kp
 db.get_connection()
 
 FIXTURE = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "kakao_waitfree_reopen.json").read_text(encoding="utf-8"))
@@ -39,7 +39,7 @@ assert kp._is_accessible(item(None, "not_purchased"), now) is False
 records = []
 class Capture(logging.Handler):
     def emit(self, record): records.append(record.getMessage())
-logging.getLogger("app.kakao_page_download").addHandler(Capture()); logging.getLogger("app.kakao_page_download").setLevel(logging.WARNING)
+logging.getLogger("app.download.kakao.engine").addHandler(Capture()); logging.getLogger("app.download.kakao.engine").setLevel(logging.WARNING)
 kp._warned_expire_formats.clear()
 assert kp._is_accessible(item("내일 오후"), now) is False and kp._is_accessible(item("내일 오후"), now) is False
 assert len(records) == 1 and "내일 오후" in records[0] and "만료일" in records[0], records

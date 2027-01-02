@@ -6,11 +6,13 @@ import asyncio
 
 import httpx
 
-from app import db, job_status, quick_scan, repository
+from app import db, repository
+from app.core import job_status
+from app.catalog import quick_scan
 db.get_connection()
 import app.main as m
 from app.scheduler import quick_scan_job as qj
-from app.quick_scan import ScanStats, Target
+from app.catalog.quick_scan import ScanStats, Target
 
 snap = lambda name: job_status.snapshot()[name]
 text = lambda name: "\n".join(snap(name)["log"])

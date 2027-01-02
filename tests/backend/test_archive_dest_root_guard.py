@@ -12,7 +12,7 @@ import httpx
 from app import db, repository
 from app.archiver import transfer
 from app.config import get_settings
-from app.path_guard import PathOutsideRootError
+from app.core.path_guard import PathOutsideRootError
 db.get_connection()
 import app.main as m
 

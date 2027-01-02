@@ -2,7 +2,7 @@
 import asyncio
 import logging
 
-from app import webtoon_server_client as client
+from app.viewer import webtoon_server_client as client
 from fakes import AsyncResponse
 
 

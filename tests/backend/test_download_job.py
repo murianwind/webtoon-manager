@@ -3,7 +3,10 @@
 """
 import asyncio
 
-from app import cookie_health, daily_plus, db, job_status, repository, waitfree_sync
+from app import db, repository
+from app.sites.naver import cookie_health, daily_plus
+from app.core import job_status
+from app.download.kakao import waitfree_sync
 db.get_connection()
 import app.scheduler.download_job as dj
 from app.scheduler.split_job import JobBusy

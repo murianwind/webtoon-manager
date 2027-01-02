@@ -1,8 +1,12 @@
 """수동 실행의 카카오 카드 — "카카오 선물 받기"와 "카카오 이벤트 알림" 버튼(app/scheduler/kakao_manual.py)."""
 import asyncio
 
-from app import db, discord_config, discord_notify, job_status, kakao_events, kakao_gifts, kakao_page_auth, kakao_page_download, repository
-from app.kakao_page_download.models import TodayGift
+from app import db, repository
+from app.notify import discord_config, discord_notify, kakao_events
+from app.core import job_status
+from app.download.kakao import kakao_gifts, engine as kakao_page_download
+from app.sites.kakao import kakao_page_auth
+from app.download.kakao.engine.models import TodayGift
 from app.scheduler import kakao_manual, report_job
 from app.scheduler.split_job import JobBusy
 from fakes import discord_fake

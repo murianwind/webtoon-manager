@@ -4,7 +4,7 @@
 import json
 
 from app.db import LEGACY_KAKAO_ID_LIMIT, fetchall, fetchone, write_transaction
-from app.file_utils import title_key
+from app.core.file_utils import title_key
 
 from app.repository.common import (
     STATUS_ACTIVE,

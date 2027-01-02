@@ -11,13 +11,14 @@ import aiohttp
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app import (
-    download_roots,
-    repository,
-)
-from app import discord_config, download_pacing, kakao_events, kakao_gifts, kakao_page_download, list_alert, report_dispatch, stalled_episodes, viewer_scan, waitfree_sync
-from app import webtoon_server_client
-from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
+from app import repository
+from app.download import download_roots
+from app.notify import discord_config, kakao_events, list_alert, report_dispatch, stalled_episodes
+from app.download import download_pacing
+from app.download.kakao import kakao_gifts, engine as kakao_page_download, waitfree_sync
+from app.viewer import viewer_scan
+from app.viewer import webtoon_server_client
+from app.core.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from app.config import get_settings
 
 from app.api.common import (

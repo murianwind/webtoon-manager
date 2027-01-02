@@ -4,7 +4,10 @@ from types import SimpleNamespace as NS
 
 import httpx
 
-from app import db, repository, naver_api, tracker, kakao_page_download as kpd
+from app import db, repository
+from app.sites.naver import naver_api
+from app.subscription import tracker
+from app.download.kakao import engine as kpd
 db.get_connection()
 import app.main as m
 from app.api import webtoons as webtoons_api

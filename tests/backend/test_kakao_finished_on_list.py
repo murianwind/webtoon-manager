@@ -4,7 +4,9 @@
 """
 import asyncio
 
-from app import db, kakao_catalog, kakao_completion, kakao_page_download, repository
+from app import db, repository
+from app.catalog import kakao_catalog, kakao_completion
+from app.download.kakao import engine as kakao_page_download
 from app.api import kakao_webtoons as api
 
 db.get_connection()

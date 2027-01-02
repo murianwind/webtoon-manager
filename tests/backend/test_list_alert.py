@@ -1,4 +1,4 @@
-"""웹툰 전체목록 알림(신규 웹툰 + 새 에피소드)의 "언제 나가나" 규칙 — app/list_alert.py. 하루(한국시간) 한 번만 나간다.
+"""웹툰 전체목록 알림(신규 웹툰 + 새 에피소드)의 "언제 나가나" 규칙 — app/notify/list_alert.py. 하루(한국시간) 한 번만 나간다.
 - 새 에피소드 발송 시각이 설정돼 있으면(명시) 그 시각에 이 알림만 단독으로 나간다(다운로드 리포트에는 안 얹는다).
 - 시각 설정이 없고 발송하지 않는 시간이 있으면 → 그날 발송하지 않는 시간이 끝나는 시각 중 가장 빠른 시각 이후 처음 나가는 다운로드 리포트에 얹고, 그 시각 뒤 30분 안에 다운로드 리포트가 안 나가면 단독으로 보낸다.
   (그날 끝나는 발송하지 않는 시간이 없는 요일이면 그날 첫 리포트에 얹고 단독 발송은 안 한다.)
@@ -7,7 +7,8 @@
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from app import db, discord_config, list_alert, report_dispatch, repository
+from app import db, repository
+from app.notify import discord_config, list_alert, report_dispatch
 db.get_connection()
 
 KST = ZoneInfo("Asia/Seoul")

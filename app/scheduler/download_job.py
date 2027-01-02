@@ -8,7 +8,10 @@ from contextlib import contextmanager
 
 import aiohttp
 
-from app import auto_history, background, cookie_health, daily_plus, job_status, repository, retention, waitfree_sync
+from app import repository
+from app.core import auto_history, background, job_status, retention
+from app.sites.naver import cookie_health, daily_plus
+from app.download.kakao import waitfree_sync
 from app.config import get_settings
 from app.scheduler.split_job import JobBusy, run_guarded
 

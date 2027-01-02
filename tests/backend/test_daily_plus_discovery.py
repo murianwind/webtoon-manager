@@ -5,10 +5,12 @@
 """
 import asyncio
 
-from app import daily_plus, db, naver_api, repository, scheduler, tracker
+from app import db, repository, scheduler
+from app.sites.naver import daily_plus, naver_api
+from app.subscription import tracker
 from fakes import discord_fake
-from app import new_episode_watch
-from app import cookie_health
+from app.subscription import new_episode_watch
+from app.sites.naver import cookie_health
 from app.config import get_settings
 db.get_connection()
 

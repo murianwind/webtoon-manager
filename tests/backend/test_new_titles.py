@@ -8,7 +8,10 @@ import asyncio
 
 import httpx
 
-from app import daily_plus, db, kakao_api, naver_api, report_seen, repository
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
+from app.sites.kakao import kakao_api
+from app.notify import report_seen
 from app.config import get_settings
 from app.models import NaverListItem
 db.get_connection()

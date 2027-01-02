@@ -1,9 +1,10 @@
-"""성인 인증 쿠키 만료 판단(app/cookie_health.py) — 별도 호출 없이, 이번 다운로드에서 시도한 성인 웹툰들의 결과로 판단한다.
+"""성인 인증 쿠키 만료 판단(app/sites/naver/cookie_health.py) — 별도 호출 없이, 이번 다운로드에서 시도한 성인 웹툰들의 결과로 판단한다.
 시도한 성인 웹툰이 전부 회차를 하나도 못 가져왔을 때만(전멸) 만료로 의심하고, 한 번 알리면 복구될 때까지 다시 알리지 않는다(복구되면 플래그를 지워 다음 만료 때 다시 1회).
 """
 import asyncio
 
-from app import cookie_health as ch, db, repository
+from app import db, repository
+from app.sites.naver import cookie_health as ch
 db.get_connection()
 from fakes import discord_fake
 

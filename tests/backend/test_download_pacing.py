@@ -9,9 +9,11 @@ from types import SimpleNamespace as NS
 
 import httpx
 
-from app import db, download_pacing, download_roots, job_status, repository, scheduler
-from app import kakao_page_auth as auth
-from app import kakao_page_download as kp
+from app import db, repository, scheduler
+from app.download import download_pacing, download_roots
+from app.core import job_status
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import engine as kp
 db.get_connection()
 import app.main as m
 

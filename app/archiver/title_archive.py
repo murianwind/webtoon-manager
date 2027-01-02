@@ -6,13 +6,16 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
-from app import kakao_completion, kakao_cover, rclone_client, repository
+from app import repository
+from app.catalog import kakao_completion
+from app.download.kakao import kakao_cover
+from app.archiver import rclone_client
 from app.archiver import cancel
 from app.archiver.episode_match import has_every_episode, names_title
 from app.archiver.history_record import record_failed_move
-from app import kakao_records
-from app.file_utils import remove_forbidden_str
-from app.path_guard import PathOutsideRootError
+from app.download.kakao import kakao_records
+from app.core.file_utils import remove_forbidden_str
+from app.core.path_guard import PathOutsideRootError
 
 from app.archiver.folder_archive import (
     _archive_folder_target,

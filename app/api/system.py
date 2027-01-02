@@ -8,7 +8,10 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from app import backup_restore, help_page, kakao_catalog, kakao_records, repository
+from app import repository
+from app.core import backup_restore, help_page
+from app.catalog import kakao_catalog
+from app.download.kakao import kakao_records
 from app import scheduler as scheduler_mod
 from app.config import get_settings
 
@@ -21,7 +24,7 @@ router = APIRouter()
 
 @router.get("/help", response_class=HTMLResponse)
 async def get_help_page():
-    """"도움말" 탭에 보여줄 README(일반 사용자 설명서)를 목차가 붙은 HTML로 바꿔서 준다. 변환 규칙은 app/help_page.py."""
+    """"도움말" 탭에 보여줄 README(일반 사용자 설명서)를 목차가 붙은 HTML로 바꿔서 준다. 변환 규칙은 app/core/help_page.py."""
     readme_path = Path(__file__).resolve().parent.parent.parent / "README.md"
     try:
         text = await asyncio.to_thread(readme_path.read_text, encoding="utf-8")

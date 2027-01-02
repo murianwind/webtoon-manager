@@ -9,7 +9,10 @@ from datetime import datetime, timedelta, timezone
 
 import aiohttp
 
-from app import discord_config, job_status, kakao_events, kakao_notices, list_alert, report_dispatch, report_seen, repository, stalled_episodes, viewer_scan
+from app import repository
+from app.notify import discord_config, kakao_events, kakao_notices, list_alert, report_dispatch, report_seen, stalled_episodes
+from app.core import job_status
+from app.viewer import viewer_scan
 
 
 from app.config import get_settings

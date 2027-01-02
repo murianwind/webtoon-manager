@@ -3,7 +3,9 @@ _record_kakao_batch가 error/failed만 보고 연속 실패 횟수를 지우면 
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, job_status, kakao_page_download as kp, repository, waitfree_sync
+from app import db, repository
+from app.core import job_status
+from app.download.kakao import engine as kp, waitfree_sync
 from app.scheduler import kakao_download, waitfree_job
 db.get_connection()
 

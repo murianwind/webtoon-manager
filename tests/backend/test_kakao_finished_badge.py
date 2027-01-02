@@ -14,7 +14,12 @@ from pathlib import Path
 
 import aiohttp
 
-from app import db, job_status, kakao_catalog, kakao_completion, kakao_cover, kakao_page_auth as auth, kakao_page_download as kp, kakao_status, repository, scheduler, tracker, waitfree_sync
+from app import db, repository, scheduler
+from app.core import job_status
+from app.catalog import kakao_catalog, kakao_completion, kakao_status
+from app.download.kakao import kakao_cover, engine as kp, waitfree_sync
+from app.sites.kakao import kakao_page_auth as auth
+from app.subscription import tracker
 from app.api import kakao_webtoons as api
 from app.config import get_settings
 

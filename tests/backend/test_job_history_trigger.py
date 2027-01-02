@@ -3,7 +3,8 @@
 - 수동 전용 작업(manual/registry/metadata_sync/bulk_move/subscription)은 구분이 항상 manual, 아직 나누지 않은 작업(download 등)은 구분 없음("")
 - 이력 목록: 구분으로 거를 수 있고, 한 작업의 정기 기록과 수동 기록은 서로의 보관 한도(30건)/표시 한도를 밀어내지 않는다
 - 앱 시작 때 복원: 수동 칸은 그 작업의 마지막 수동 실행으로만 채운다(정기 실행이나 구분 없는 옛 기록은 수동 칸에 넣지 않는다)"""
-from app import db, job_status, repository
+from app import db, repository
+from app.core import job_status
 db.get_connection()
 
 rows = lambda **kw: repository.list_job_history(50, **kw)

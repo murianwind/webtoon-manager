@@ -6,8 +6,9 @@ import aiohttp, httpx
 
 from app import db, repository
 from fakes import discord_fake
-from app import kakao_page_auth as auth, kakao_page_download as kp
-from app import kakao_cover
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import engine as kp
+from app.download.kakao import kakao_cover
 from app.config import get_settings
 db.get_connection()
 import app.main as m
@@ -88,7 +89,7 @@ async def main():
         r = r.json(); assert r["naver"]["effective"] == str(NROOT) and r["kakao"]["effective"] == str(KROOT)          # 완전히 다른 폴더
         r = (await c.post("/api/settings/download-roots", json={"naver": str(NROOT), "kakao": ""})).json()
         assert r["kakao"]["effective"] == str(NROOT)                                                                   # 카카오를 비우면 네이버 폴더를 쓴다
-        from app import download_roots
+        from app.download import download_roots
         st = get_settings()
         assert download_roots.naver_root(st) == str(NROOT) and download_roots.kakao_root(st) == str(NROOT)
         await c.post("/api/settings/download-roots", json={"naver": str(NROOT), "kakao": str(KROOT)})

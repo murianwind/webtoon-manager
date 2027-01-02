@@ -6,9 +6,10 @@ import os
 import shutil
 from pathlib import Path, PurePosixPath
 
-from app import rclone_client, repository
-from app.file_utils import move_file_safely, remove_forbidden_str, remove_forbidden_str_kakao
-from app.path_guard import resolve_under_root
+from app import repository
+from app.archiver import rclone_client
+from app.core.file_utils import move_file_safely, remove_forbidden_str, remove_forbidden_str_kakao
+from app.core.path_guard import resolve_under_root
 
 log = logging.getLogger(__name__)
 

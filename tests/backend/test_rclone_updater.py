@@ -1,4 +1,4 @@
-"""rclone 자체 업데이트(app/rclone_updater.py) — 아카이빙이 시작될 때마다 최신 버전을 확인해서 다르면 바이너리를 교체한다.
+"""rclone 자체 업데이트(app/archiver/rclone_updater.py) — 아카이빙이 시작될 때마다 최신 버전을 확인해서 다르면 바이너리를 교체한다.
 핵심 약속: 어떤 실패(네트워크/형식/압축/교체)도 예외가 아니라 "기존 버전 유지" 메시지로 돌려준다 — 이 확인 때문에 아카이빙이 멈추면 안 된다.
 """
 import asyncio
@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from app import rclone_updater as ru
+from app.archiver import rclone_updater as ru
 from fakes import AsyncResponse
 
 # Scenario 1: 현재 버전 — 첫 줄 "rclone v1.75.0-322"에서 태그만. 실패/이상한 출력은 None

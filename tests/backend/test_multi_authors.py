@@ -1,10 +1,14 @@
 """원작/글 작가가 여러 명일 때: 관심 작가는 한 명씩 따로 등록되고, info.xml/{author}에도 전부 들어간다(카카오 + 네이버)."""
 import asyncio
 import httpx
-from app import db, repository, tracker, naver_api, kakao_page_download as kp, comicinfo
+from app import db, repository
+from app.subscription import tracker
+from app.sites.naver import naver_api
+from app.download.kakao import engine as kp
+from app.download import comicinfo
 db.get_connection()
 import app.main as m
-from app import kakao_authors
+from app.sites.kakao import kakao_authors
 
 def names(platform): return {a.author_id: a.enabled for a in repository.list_watched_authors(platform)}
 

@@ -2,7 +2,8 @@
 import tempfile
 from pathlib import Path
 
-from app import db, repository, archiver, kakao_cover
+from app import db, repository, archiver
+from app.download.kakao import kakao_cover
 from app.archiver.params import ProgressReport, TitleArchiveJob
 from app.config import get_settings
 from fake_rclone import FakeRclone   # tests/backend 안의 도우미

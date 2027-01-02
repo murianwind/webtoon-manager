@@ -7,7 +7,9 @@ from types import SimpleNamespace as NS
 
 import httpx
 
-from app import db, job_status, rclone_updater, repository, archiver
+from app import db, repository, archiver
+from app.core import job_status
+from app.archiver import rclone_updater
 from app.archiver import cancel
 from app.archiver.params import ProgressReport, TitleArchiveJob
 from app.config import get_settings

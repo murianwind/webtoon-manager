@@ -7,7 +7,8 @@ from pathlib import Path
 import httpx
 import yaml
 
-from app import db, help_page
+from app import db
+from app.core import help_page
 
 ROOT = Path(__file__).resolve().parents[2]
 README = (ROOT / "README.md").read_text(encoding="utf-8")

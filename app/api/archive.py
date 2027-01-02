@@ -12,20 +12,19 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 
-from app import (
-    download_roots,
-    job_status,
-    repository,
-    viewer_scan,
-)
+from app import repository
+from app.download import download_roots
+from app.core import job_status
+from app.viewer import viewer_scan
 from app import archiver
 from app.archiver import cancel
-from app import background, rclone_client
-from app import rclone_updater
+from app.core import background
+from app.archiver import rclone_client
+from app.archiver import rclone_updater
 from app.config import get_settings
 from app.scheduler import archive_job
 from app.scheduler.archive_job import log_failure_summary, read_numbers_provider_for
-from app.path_guard import PathOutsideRootError, resolve_under_root
+from app.core.path_guard import PathOutsideRootError, resolve_under_root
 
 from app.api.common import (
     RetentionDaysIn,

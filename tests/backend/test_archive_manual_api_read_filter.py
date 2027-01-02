@@ -5,7 +5,10 @@ from pathlib import Path
 
 import httpx
 
-from app import db, job_status, rclone_updater, repository, webtoon_server_client
+from app import db, repository
+from app.core import job_status
+from app.archiver import rclone_updater
+from app.viewer import webtoon_server_client
 db.get_connection()
 import app.main as m
 from app.config import get_settings

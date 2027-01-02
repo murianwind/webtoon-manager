@@ -9,13 +9,16 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 
-from app import daily_schedule, discord_notify, job_status, kakao_events, kakao_notices, list_alert, report_dispatch, report_seen, repository, stalled_episodes, webtoon_server_client
+from app import repository
+from app.core import daily_schedule, job_status
+from app.notify import discord_notify, kakao_events, kakao_notices, list_alert, report_dispatch, report_seen, stalled_episodes
+from app.viewer import webtoon_server_client
 
 
 from app.config import get_settings
 
 
-from app.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
+from app.core.file_utils import remove_forbidden_str, remove_forbidden_str_kakao
 from app.scheduler.report_message import build_event_message, build_list_alert_message, build_report_message, build_stalled_message, report_log_lines
 from app.scheduler.split_job import SplitJob
 from app.scheduler.report_sections import collect_new_episode_sections, collect_new_title_section

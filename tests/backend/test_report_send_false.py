@@ -3,7 +3,9 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, discord_config, job_status, list_alert, report_seen, repository, scheduler, discord_notify
+from app import db, repository, scheduler
+from app.notify import discord_config, list_alert, report_seen, discord_notify
+from app.core import job_status
 from fakes import discord_fake
 db.get_connection()
 

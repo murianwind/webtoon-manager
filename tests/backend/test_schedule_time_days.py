@@ -11,8 +11,9 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from app import db, repository, schedule_config
-from app.schedule_config import JobSchedule
+from app import db, repository
+from app.core import schedule_config
+from app.core.schedule_config import JobSchedule
 from app.scheduler import schedule as sched_mod
 db.get_connection()
 import app.main as m

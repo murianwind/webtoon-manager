@@ -2,10 +2,13 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from app import db, repository, scheduler, job_status, discord_notify, report_seen
+from app import db, repository, scheduler
+from app.core import job_status
+from app.notify import discord_notify, report_seen
 from fakes import discord_fake, run_manual_report
 db.get_connection()
-from app import kakao_events, kakao_gifts
+from app.notify import kakao_events
+from app.download.kakao import kakao_gifts
 kakao_events.set_enabled(False)  # 카카오 이벤트·선물 안내는 이 테스트의 관심사가 아니다(메시지 수에 섞이지 않게)
 kakao_gifts.set_enabled(False)
 

@@ -1,6 +1,9 @@
 """작가/태그 동기화(네이버) — 버튼은 작가/태그 관리의 "사용 가능"만 채운다. "선택됨"에 올리는 것은 "작가 자동 등록"(구독할 때와 신작 스캔의 구독 중 작품)과 사용자의 직접 선택이다."""
 import asyncio
-from app import db, repository, tracker, job_status, naver_api
+from app import db, repository
+from app.subscription import tracker
+from app.core import job_status
+from app.sites.naver import naver_api
 db.get_connection()
 from app.config import get_settings
 from app.models import TitleInfo

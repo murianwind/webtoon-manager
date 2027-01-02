@@ -1,9 +1,12 @@
-"""카카오페이지 선물함 자동 받기 — 자동 다운로드 직전에 구독중인 작품의 선물만 받는다(app/kakao_gifts.py)."""
+"""카카오페이지 선물함 자동 받기 — 자동 다운로드 직전에 구독중인 작품의 선물만 받는다(app/download/kakao/kakao_gifts.py)."""
 import asyncio
 
-from app import db, discord_config, discord_notify, kakao_gifts, kakao_notices, kakao_page_auth, kakao_page_download, repository
+from app import db, repository
+from app.notify import discord_config, discord_notify, kakao_notices
+from app.download.kakao import kakao_gifts, engine as kakao_page_download
+from app.sites.kakao import kakao_page_auth
 from app.config import get_settings
-from app.kakao_page_download import client as client_module
+from app.download.kakao.engine import client as client_module
 from app.scheduler import kakao_download
 from fakes import AsyncResponse, discord_fake
 

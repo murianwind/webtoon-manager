@@ -6,7 +6,9 @@ import asyncio
 
 import httpx
 
-from app import daily_plus, db, kakao_api, naver_api, repository
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
+from app.sites.kakao import kakao_api
 from app.models import TitleInfo
 db.get_connection()
 import app.main as m

@@ -8,7 +8,9 @@ import asyncio
 import json
 from pathlib import Path
 
-from app import db, kakao_page_download as kp, kakao_status
+from app import db
+from app.download.kakao import engine as kp
+from app.catalog import kakao_status
 db.get_connection()
 from fakes import AsyncResponse
 

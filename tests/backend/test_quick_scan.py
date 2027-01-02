@@ -1,4 +1,4 @@
-"""빠른 상태 스캔(app/quick_scan.py) — 완결/휴재/요일만 가볍게 확인한다(작가/태그 등록 같은 무거운 일은 안 한다).
+"""빠른 상태 스캔(app/catalog/quick_scan.py) — 완결/휴재/요일만 가볍게 확인한다(작가/태그 등록 같은 무거운 일은 안 한다).
 
 대상: 완결이 아닌 추적 작품 중 "요일별 목록(네이버)/요일 목록(카카오)에 없어서 이 앱이 직접 확인해야 하는 것"(장기 휴재 등) — 목록에 있는 작품은 목록이 이미 최신이다. 매일+ 숨김, 이미 완결인 작품 제외.
 순서: **요일을 모르는 작품("기타")을 먼저**, 그다음 오늘 요일부터 요일별로 차례로. 최근에 확인한 작품은 건너뛴다(눌러도 매번 전부 다시 하지 않게; 실패는 15분 뒤 다시). 한 작품이 실패해도 계속한다.
@@ -7,7 +7,10 @@
 import asyncio
 from datetime import datetime, timezone
 
-from app import daily_plus, db, kakao_catalog, kakao_page_download as kp, kakao_status, naver_api, quick_scan, repository, weekdays
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
+from app.catalog import kakao_catalog, kakao_status, quick_scan, weekdays
+from app.download.kakao import engine as kp
 from app.config import get_settings
 from app.models import TitlePage
 db.get_connection()

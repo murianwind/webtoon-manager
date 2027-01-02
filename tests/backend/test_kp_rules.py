@@ -8,8 +8,8 @@ from pathlib import Path
 
 from app import db
 db.get_connection()
-from app import kakao_page_download as kp
-from app import kakao_cover
+from app.download.kakao import engine as kp
+from app.download.kakao import kakao_cover
 
 real = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "kakao_webtoon_files.json"), encoding='utf-8'))
 
@@ -193,7 +193,7 @@ async def t7():
     print("6) 수동 선택 다운로드 OK (이미 받은 회차도 다시 받아 교체, 실패하면 원본 유지, 잠긴 회차 건너뜀, 표식 폴더)")
 asyncio.run(t7())
 # ═════ 8. 카카오 info.xml — 연령 표기(15세/18세/전체이용가)와 표지 ═════
-from app import comicinfo
+from app.download import comicinfo
 assert [comicinfo.kakao_age_rating(a) for a in (0, 12, 15, 18, 19, None)] == ["전체이용가", "전체이용가", "15세 이용가", "18세 이용가", "18세 이용가", "전체이용가"]
 assert "<AgeRating>18세 이용가</AgeRating>" in comicinfo.build_kakao_comicinfo_xml({**SERIES_ITEM, "age_grade": 19}, 1)
 assert "<SeriesStatus>완결</SeriesStatus>" in comicinfo.build_kakao_comicinfo_xml({**SERIES_ITEM, "on_issue": "N"}, 1)

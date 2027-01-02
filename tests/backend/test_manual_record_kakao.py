@@ -10,9 +10,10 @@ from pathlib import Path
 
 import httpx
 
-from app import db, kakao_records, repository
-from app import kakao_page_download as kp
-from app import kakao_cover
+from app import db, repository
+from app.download.kakao import kakao_records
+from app.download.kakao import engine as kp
+from app.download.kakao import kakao_cover
 from fake_kakao_rental_site import JPG, Site, item
 db.get_connection()
 import app.main as m

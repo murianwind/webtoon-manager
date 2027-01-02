@@ -3,7 +3,8 @@
 import asyncio
 from datetime import datetime, timezone
 
-from app import db, list_alert
+from app import db
+from app.notify import list_alert
 db.get_connection()
 from app.scheduler import report_tick
 
@@ -31,7 +32,7 @@ print("2) 알림 단계 오류가 새로고침을 막지 않음 OK")
 report_tick._list_alert_step = real[2]
 import app.repository as repository
 repository.set_setting(list_alert.SETTING_RETRY, "날짜아님"); repository.set_setting(list_alert.SETTING_TIME, "00:00")
-from app import discord_config
+from app.notify import discord_config
 discord_config.set_webhook_url("https://discord.test/hook")
 order.clear(); asyncio.run(report_tick.run_report_tick(NOW)); assert order == ["report", "scan"], order
 print("3) 깨진 설정에서도 새로고침 진행 OK")

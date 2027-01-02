@@ -7,7 +7,7 @@ import logging
 import tempfile
 from pathlib import Path
 
-from app import downloader
+from app.download.naver import downloader
 from app.constants import DEFAULT_HEADERS, IMAGE_DOWNLOAD_MAX_RETRIES, NAVER_DETAIL_URL_TEMPLATES, RETRY_BACKOFF_BASE_SECONDS
 from app.models import EpisodeInfo
 from fake_naver_http import FakeResponse, FakeSession, InflightTracker
@@ -15,7 +15,7 @@ from fake_naver_http import FakeResponse, FakeSession, InflightTracker
 logs = []
 class Capture(logging.Handler):
     def emit(self, record): logs.append(record.getMessage())
-logging.getLogger("app.downloader").addHandler(Capture()); logging.getLogger("app.downloader").setLevel(logging.WARNING)
+logging.getLogger("app.download.naver.downloader").addHandler(Capture()); logging.getLogger("app.download.naver.downloader").setLevel(logging.WARNING)
 sleeps = []
 async def fake_sleep(seconds): sleeps.append(seconds)
 downloader.asyncio.sleep = fake_sleep

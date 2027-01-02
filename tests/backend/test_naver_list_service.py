@@ -4,7 +4,9 @@
 import asyncio
 import logging
 
-from app import daily_plus, db, naver_api, naver_list_service as svc, repository
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
+from app.catalog import naver_list_service as svc
 from app.models import NaverListItem
 db.get_connection()
 

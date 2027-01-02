@@ -4,7 +4,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 
-from app import job_outcome
+from app.core import job_outcome
 from app.db import fetchall, read_lock, write_transaction
 
 from app.repository.common import (

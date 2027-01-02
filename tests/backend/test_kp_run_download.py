@@ -8,9 +8,10 @@ import os
 import tempfile
 from pathlib import Path
 
-from app import db, kakao_cover, repository, waitfree_sync
+from app import db, repository
+from app.download.kakao import kakao_cover, waitfree_sync
 db.get_connection()
-from app import kakao_page_download as kp
+from app.download.kakao import engine as kp
 from fake_kakao_rental_site import JPG, Site, item
 
 _o = asyncio.sleep

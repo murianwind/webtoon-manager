@@ -8,10 +8,14 @@ import re
 
 import aiohttp
 
-from app import daily_plus, job_status, kakao_api, kakao_page_auth, naver_api, report_seen, repository
+from app import repository
+from app.sites.naver import daily_plus, naver_api
+from app.core import job_status
+from app.sites.kakao import kakao_api, kakao_page_auth
+from app.notify import report_seen
 
 
-from app.cookie_loader import get_adult_cookies
+from app.sites.naver.cookie_loader import get_adult_cookies
 
 
 log = logging.getLogger(__name__)

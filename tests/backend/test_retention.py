@@ -1,7 +1,8 @@
-"""이력 보관 기간 정리(app/retention.py) — 실행 이력/다운로드 이력/아카이빙 이력 세 곳이 같은 규칙을 쓴다(예전에는 같은 함수가 세 군데에 복사돼 있었다).
+"""이력 보관 기간 정리(app/core/retention.py) — 실행 이력/다운로드 이력/아카이빙 이력 세 곳이 같은 규칙을 쓴다(예전에는 같은 함수가 세 군데에 복사돼 있었다).
 설정(일수)이 없거나 0 이하이거나 숫자가 아니면 아무것도 지우지 않고, 양수면 그 일수보다 오래된 이력을 지우고 지운 개수가 있으면 해당 작업 로그에 남긴다.
 """
-from app import db, job_status, repository, retention
+from app import db, repository
+from app.core import job_status, retention
 db.get_connection()
 
 deleted_calls = []

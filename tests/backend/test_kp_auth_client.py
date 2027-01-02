@@ -8,8 +8,8 @@ from http.cookies import SimpleCookie
 from app import repository, db
 from fakes import discord_fake
 db.get_connection()
-from app import kakao_page_auth as auth
-from app import kakao_page_download as kp
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import engine as kp
 
 # ── 공용 가짜 HTTP ────────────────────────────────────────────────────
 class FakeResp:
@@ -171,7 +171,10 @@ async def t4b():
 asyncio.run(t4b())
 # 알림을 보내는 모든 곳(스케줄러/수동 다운로드/분석/로그인 확인)이 한 번 더 확인하는 check_login_confirmed를 쓴다 — client.check_login()을 직접 부르는 곳이 없어야 한다
 from pathlib import Path
-direct = [str(f) for f in Path(auth.__file__).parent.rglob("*.py") if ".check_login()" in f.read_text(encoding="utf-8") and f.name not in ("kakao_page_auth.py",)]
+import app
+root = Path(app.__file__).resolve().parent
+assert (root / "main.py").exists(), root   # 앱 폴더 전체를 보고 있는지
+direct = [str(f) for f in root.rglob("*.py") if ".check_login()" in f.read_text(encoding="utf-8") and f.name not in ("kakao_page_auth.py",)]
 assert direct == [], f"check_login()을 직접 부르는 곳: {direct} — check_login_confirmed(client)를 쓴다"
 print("4b) 풀림 이유 로그 + 두 번 연속 풀림 확인 OK")
 

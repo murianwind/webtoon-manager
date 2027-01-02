@@ -4,8 +4,10 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 import httpx
 
-from app import db, repository, kakao_page_download as kp, kakao_page_auth as auth
-from app import kakao_cover
+from app import db, repository
+from app.download.kakao import engine as kp
+from app.sites.kakao import kakao_page_auth as auth
+from app.download.kakao import kakao_cover
 db.get_connection()
 import app.main as m
 

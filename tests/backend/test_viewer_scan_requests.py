@@ -11,7 +11,8 @@ import httpx
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from app import db, repository, scheduler, viewer_scan, webtoon_server_client
+from app import db, repository, scheduler
+from app.viewer import viewer_scan, webtoon_server_client
 from app.config import get_settings
 db.get_connection()
 import app.main as m

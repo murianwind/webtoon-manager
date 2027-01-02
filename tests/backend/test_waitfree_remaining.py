@@ -9,10 +9,11 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from app import db, kakao_cover, repository, waitfree_sync
+from app import db, repository
+from app.download.kakao import kakao_cover, waitfree_sync
 db.get_connection()
-from app import kakao_page_download as kp
-from app.kakao_page_download.models import Episode, count_remaining_locked
+from app.download.kakao import engine as kp
+from app.download.kakao.engine.models import Episode, count_remaining_locked
 from fake_kakao_rental_site import JPG, Site, item
 import app.main as m
 

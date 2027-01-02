@@ -3,7 +3,8 @@ import asyncio
 
 import httpx
 
-from app import db, repository, stalled_episodes
+from app import db, repository
+from app.notify import stalled_episodes
 db.get_connection()
 import app.main as m
 

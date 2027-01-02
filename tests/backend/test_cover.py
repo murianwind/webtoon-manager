@@ -4,7 +4,9 @@ from pathlib import Path
 from unittest import mock
 import httpx
 from PIL import Image
-from app import kakao_api, kakao_cover, archiver
+from app import archiver
+from app.sites.kakao import kakao_api
+from app.download.kakao import kakao_cover
 
 SAMPLES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "kakao_page_samples.json"), encoding='utf-8'))
 real_products = SAMPLES['content_product_list']

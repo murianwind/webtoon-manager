@@ -5,7 +5,11 @@ from pathlib import Path
 
 import httpx
 
-from app import archiver, db, discord_notify, job_status, rclone_updater, repository, viewer_scan
+from app import archiver, db, repository
+from app.notify import discord_notify
+from app.core import job_status
+from app.archiver import rclone_updater
+from app.viewer import viewer_scan
 db.get_connection()
 import app.main as m
 import app.scheduler.archive_job as aj

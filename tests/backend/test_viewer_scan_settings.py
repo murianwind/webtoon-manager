@@ -6,7 +6,8 @@ import asyncio
 
 import httpx
 
-from app import db, repository, viewer_scan, webtoon_server_client as client
+from app import db, repository
+from app.viewer import viewer_scan, webtoon_server_client as client
 db.get_connection()
 import app.main as m
 

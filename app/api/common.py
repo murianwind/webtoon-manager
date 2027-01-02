@@ -9,11 +9,10 @@ from fastapi import HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, field_validator
 
-from app import background, metadata_zip
-from app import (
-    job_status,
-    repository,
-)
+from app.core import background
+from app.download import metadata_zip
+from app import repository
+from app.core import job_status
 
 
 log = logging.getLogger(__name__)

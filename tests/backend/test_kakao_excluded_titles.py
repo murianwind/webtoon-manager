@@ -7,7 +7,11 @@ from pathlib import Path
 
 import httpx
 
-from app import db, kakao_api, kakao_catalog, kakao_cover, kakao_page_download as kp, new_episode_watch, quick_scan, repository
+from app import db, repository
+from app.sites.kakao import kakao_api
+from app.catalog import kakao_catalog, quick_scan
+from app.download.kakao import kakao_cover, engine as kp
+from app.subscription import new_episode_watch
 db.get_connection()
 import app.main as m
 from app.config import get_settings
@@ -22,12 +26,12 @@ aiohttp.ClientSession = FakeSession
 EX, UN, AC = repository.STATUS_EXCLUDED, repository.STATUS_UNSUBSCRIBED, repository.STATUS_ACTIVE
 
 try:
-    from app import kakao_filters as kf
+    from app.sites.kakao import kakao_filters as kf
 except ImportError:
     kf = None
 
 # Scenario 1: 판정 — 제목에 "단행본"이 그대로 들어 있으면 거른다(앞/중간/끝/괄호), 비슷하지만 다른 글자나 빈 값은 거르지 않는다
-assert kf is not None, "app/kakao_filters.py가 필요하다"
+assert kf is not None, "app/sites/kakao/kakao_filters.py가 필요하다"
 for title in ("단행본", "나 혼자 레벨업 단행본", "[단행본] 신의 탑", "제목(단행본판)", "제목 단행본 1권"): assert kf.is_excluded_title(title), title
 for title in ("단행", "행본", "단 행 본", "정상 작품", "", None): assert not kf.is_excluded_title(title), repr(title)
 print("1) 판정 OK")

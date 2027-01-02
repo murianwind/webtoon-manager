@@ -8,21 +8,20 @@ import aiohttp
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 
-from app import (
-    download_roots,
-    job_status,
-    manual_download,
-    repository,
-    waitfree_sync,
-)
-from app import kakao_api, kakao_records
-from app import kakao_page_auth
-from app import kakao_page_download
-from app import auto_history
-from app.kakao_filters import EXCLUDED_MESSAGE, is_excluded_title
+from app import repository
+from app.download import download_roots
+from app.core import job_status
+from app.download.naver import manual_download
+from app.download.kakao import waitfree_sync
+from app.sites.kakao import kakao_api
+from app.download.kakao import kakao_records
+from app.sites.kakao import kakao_page_auth
+from app.download.kakao import engine as kakao_page_download
+from app.core import auto_history
+from app.sites.kakao.kakao_filters import EXCLUDED_MESSAGE, is_excluded_title
 from app.api.common import metadata_zip_response
 from app.config import get_settings
-from app.file_utils import remove_forbidden_str_kakao
+from app.core.file_utils import remove_forbidden_str_kakao
 
 
 

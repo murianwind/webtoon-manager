@@ -7,11 +7,7 @@ import logging
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app import (
-    discord_bot,
-    discord_config,
-    discord_notify,
-)
+from app.notify import discord_bot, discord_config, discord_notify
 
 
 log = logging.getLogger(__name__)

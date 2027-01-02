@@ -2,11 +2,14 @@
 import asyncio
 import httpx
 
-from app import db, repository, comicinfo, tracker, kakao_page_download as kp
+from app import db, repository
+from app.download import comicinfo
+from app.subscription import tracker
+from app.download.kakao import engine as kp
 db.get_connection()
 import app.main as m
 from app.config import get_settings
-from app import kakao_authors
+from app.sites.kakao import kakao_authors
 
 # ── 1. 이름 나누기: "연상호, 민홍남, 황은영"이 한 항목의 이름으로 와도 세 명 ──
 about = {"author_list": [{"name": "글쓴이", "role": "writer"}, {"name": "그림쓴이", "role": "illustrator"},
@@ -59,7 +62,7 @@ print("3) 원작자 저장/표시 API OK")
 
 # ── 4. 작가/태그 동기화/메타 동기화도 원작자를 저장한다 ──
 async def resync():
-    from app import job_status
+    from app.core import job_status
     job_status.start("registry")
     repository.upsert_new_kakao_webtoon(71000003, "재동기화작", status=repository.STATUS_ACTIVE)
     await tracker.resync_kakao_registry(kp.KakaoPageClient(None, {}, 5), get_settings())

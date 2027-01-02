@@ -1,5 +1,5 @@
 """완결작에서 기다무/무료 전환으로 받을 회차를 다 받고 대여권 회차만 남았을 때의 회차 목록(RunResult.rental_only_remaining)과 알림 문구."""
-from app.kakao_page_download.models import DownloadPlan, Episode, RunResult
+from app.download.kakao.engine.models import DownloadPlan, Episode, RunResult
 from app.scheduler import kakao_download
 
 
@@ -28,7 +28,8 @@ assert numbers(result([ep(89)], rental_skip_mode=True, rental_remaining=0)) == [
 
 # 업데이트 전에 예전 알림("N번부터 대여권 충전")을 받은 작품에도 새 알림은 한 번 간다
 import asyncio
-from app import db, discord_notify, repository
+from app import db, repository
+from app.notify import discord_notify
 db.get_connection()
 messages = []
 

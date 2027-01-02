@@ -11,7 +11,10 @@ import time
 
 import httpx
 
-from app import daily_plus, db, kakao_api, kakao_catalog, naver_api, repository, weekday_lookup, weekdays
+from app import db, repository
+from app.sites.naver import daily_plus, naver_api
+from app.sites.kakao import kakao_api
+from app.catalog import kakao_catalog, weekday_lookup, weekdays
 from app.models import NaverListItem
 db.get_connection()
 import app.main as m

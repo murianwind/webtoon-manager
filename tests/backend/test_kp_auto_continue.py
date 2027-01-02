@@ -2,7 +2,10 @@
 import asyncio
 from types import SimpleNamespace as NS
 
-from app import db, repository, scheduler, job_status, kakao_page_download as kp, kakao_page_auth as auth
+from app import db, repository, scheduler
+from app.core import job_status
+from app.download.kakao import engine as kp
+from app.sites.kakao import kakao_page_auth as auth
 db.get_connection()
 
 import tempfile

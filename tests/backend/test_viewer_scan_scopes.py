@@ -11,7 +11,10 @@ import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 
-from app import db, discord_config, job_status, repository, report_dispatch as rd, viewer_scan, webtoon_server_client
+from app import db, repository
+from app.notify import discord_config, report_dispatch as rd
+from app.core import job_status
+from app.viewer import viewer_scan, webtoon_server_client
 db.get_connection()
 from app.scheduler import report_job
 
@@ -88,10 +91,11 @@ tick(T0 + MIN(1)); assert SCAN["start"] == []
 print("5) 옛 상태 호환 OK")
 
 # Scenario 6: 다운로드 리포트는 로컬 레인만 기다린다 — 원격 스캔(아카이빙)이 도는 중이라도 로컬 스캔이 끝나면 바로 보낸다. 묶음 확정 때의 스캔 요청은 scope=fast다
-from app import discord_notify, scheduler
+from app import scheduler
+from app.notify import discord_notify
 from fakes import discord_fake
 sent = []; discord_notify.send_webhook_notification = discord_fake(sent, result=None)
-from app import list_alert; list_alert.should_attach = lambda now: False
+from app.notify import list_alert; list_alert.should_attach = lambda now: False
 async def _no_new(session, settings): return []
 scheduler.report_sections.collect_naver_new_titles = scheduler.report_sections.collect_kakao_new_titles = _no_new
 async def fake_sections(session, settings, *, force_test, **k): return [], []

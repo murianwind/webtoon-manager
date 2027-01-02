@@ -4,7 +4,8 @@
 """
 
 
-from app import db, kakao_catalog, kakao_status, repository, weekdays, weekday_diagnostics
+from app import db, repository
+from app.catalog import kakao_catalog, kakao_status, weekdays, weekday_diagnostics
 db.get_connection()
 
 # ── 네이버 작품 ──

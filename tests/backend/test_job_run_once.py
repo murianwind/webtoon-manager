@@ -3,7 +3,10 @@ import asyncio
 
 import httpx
 
-from app import db, job_status, naver_api, tracker
+from app import db
+from app.core import job_status
+from app.sites.naver import naver_api
+from app.subscription import tracker
 db.get_connection()
 import app.main as m
 

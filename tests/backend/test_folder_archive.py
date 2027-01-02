@@ -3,7 +3,9 @@ import io, tempfile, zipfile
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-from app import db, repository, archiver, kakao_cover, rclone_client
+from app import db, repository, archiver
+from app.download.kakao import kakao_cover
+from app.archiver import rclone_client
 from app.config import get_settings
 from fake_rclone import FakeRclone
 
