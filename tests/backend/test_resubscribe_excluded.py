@@ -105,7 +105,7 @@ S = NS(request_timeout_seconds=5, delay_seconds=0)
 results = {}
 async def fake_search(session, author_name, timeout): return list(results.get(author_name, []))
 kakao_api.search_by_author = fake_search
-async def no_authors(title_id, settings_): return None
+async def no_authors(title_id, settings_, job="discovery"): return None
 tracker._record_kakao_title_authors = no_authors
 
 
